@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Simbot · kamera</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0c0c0e; color: #f2f2f3; font: 16px/1.4 -apple-system, system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #666; flex: none; }
+  .dot.ok { background: #3ddc84; } .dot.bad { background: #ff5d5d; }
+  #status { flex: 1; min-width: 0; font-size: 14px; color: #b9b9c0; }
+  select, button { font: inherit; color: inherit; background: #1d1d22; border: 1px solid #34343c; border-radius: 10px; padding: 9px 12px; max-width: 46vw; }
+  button.go { background: #f2f2f3; color: #0c0c0e; border: 0; font-weight: 600; }
+  .start { position: fixed; inset: 0; display: grid; place-items: center; background: #0c0c0e; text-align: center; padding: 24px; }
+  .start p { color: #b9b9c0; max-width: 30ch; margin: 0 auto 18px; }
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<div class="bar"><span class="dot" id="dot"></span><span id="status">…</span><select id="cams" hidden></select></div>
+<div class="start" id="start"><div><p>Telefon będzie okiem simów. Obraz idzie tylko do Simbota na Twoim komputerze i nie jest nagrywany.</p><button class="go" id="go">Włącz kamerę</button></div></div>
+<script>
+const t = new URLSearchParams(location.search).get('t') || '';
+const v = document.getElementById('v'), dot = document.getElementById('dot'), statusEl = document.getElementById('status'), cams = document.getElementById('cams');
+const canvas = document.createElement('canvas');
+const EVERY_MS = 400, MAX_SIDE = 1280;
+let stream = null, sent = 0, busy = false;
+const say = (text, cls) => { statusEl.textContent = text; dot.className = 'dot ' + (cls || ''); };
+
+async function open(deviceId) {
+  stream?.getTracks().forEach(x => x.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 } } : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } } });
+  v.srcObject = stream;
+  await v.play().catch(() => {});
+}
+async function listCams() {
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  if (all.length < 2) return;
+  const cur = stream?.getVideoTracks()[0]?.getSettings().deviceId;
+  cams.innerHTML = '';
+  all.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `kamera ${i + 1}`; o.selected = d.deviceId === cur; cams.append(o); });
+  cams.hidden = false;
+}
+cams.onchange = () => open(cams.value).catch(e => say('Nie udało się przełączyć: ' + e.message, 'bad'));
+
+async function tick() {
+  if (busy || !stream || !v.videoWidth) return;
+  busy = true;
+  try {
+    const k = Math.min(1, MAX_SIDE / Math.max(v.videoWidth, v.videoHeight));
+    canvas.width = Math.round(v.videoWidth * k); canvas.height = Math.round(v.videoHeight * k);
+    canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.72));
+    const res = await fetch('/cam/frame?t=' + encodeURIComponent(t), { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob });
+    if (res.status === 403) { say('Ten adres wygasł. Zeskanuj kod z Simbota jeszcze raz.', 'bad'); stream.getTracks().forEach(x => x.stop()); stream = null; return; }
+    if (!res.ok) throw new Error('serwer: ' + res.status);
+    say(`Nadaję · ${++sent} klatek`, 'ok');
+  } catch (e) { say('Brak połączenia z Simbotem — próbuję dalej', 'bad'); }
+  finally { busy = false; }
+}
+
+document.getElementById('go').onclick = async () => {
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('ta przeglądarka nie daje kamery tej stronie');
+    await open();
+    document.getElementById('start').remove();
+    say('Kamera działa', 'ok');
+    listCams();
+    setInterval(tick, EVERY_MS);
+    // ekran nie może zgasnąć, bo przeglądarka zatrzyma kamerę
+    const lock = () => navigator.wakeLock?.request('screen').catch(() => {});
+    lock(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lock(); });
+  } catch (e) { say('Kamera nie ruszyła: ' + e.message, 'bad'); document.getElementById('start').querySelector('p').textContent = 'Kamera nie ruszyła: ' + e.message; }
+};
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@ sources:
   - packages/core/src/mcp.ts
   - packages/mcp/src/client.ts
   - packages/mcp/src/manager.ts
+  - apps/chat/src/chat.ts
   - apps/agent/src/index.ts
   - apps/agent/src/runtime.ts
   - apps/chat/src/mcp.ts
@@ -102,7 +103,9 @@ Argumenty (`mcpArguments`): JSON w treści jest podstawą. Dodatkowo atrybuty ta
 | serwer nie działa / wyłączony | `false` | `unavailable` |
 | sim nie ma dostępu | `false` | `forbidden` |
 
-Bloki `text` idą do modelu (limit 12 000 znaków), obrazy są zapisywane jak zrzuty ekranu (`/api/screenshots/:id`), `structuredContent` trafia do `data.structured`.
+Bloki `text` idą do modelu (limit 12 000 znaków), obrazy są zapisywane jak zrzuty ekranu (`/api/screenshots/:id`), a ich id wracają w `data.images`; `structuredContent` trafia do `data.structured`.
+
+**Obraz z narzędzia widzi też sim.** Chat server zapisuje id przy wyniku narzędzia (`meta.shots` wiadomości `tool`) i w następnym kroku dokłada obraz do promptu z `<data>/screenshots` — tak jak plik po `files.look`. Warunki: model rozmowy ma vision, a obraz jest jednym z ostatnich 4 w rozmowie i ma mniej niż 10 minut (`SHOTS_MAX`, `SHOTS_TTL_MS` w `apps/chat/src/chat.ts`); każdy widoczny obraz ma numer (`[obraz 2 z 4 — najnowszy: …]`, od najstarszego), starsze zostają jako notka `[obraz z narzędzia: … — starszy, już nie w kontekście]`. Dzięki temu serwer MCP może oddać np. klatkę z kamery, a sim ją opisze.
 
 ## Prompt sima
 

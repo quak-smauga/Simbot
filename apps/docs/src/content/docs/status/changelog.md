@@ -7,6 +7,109 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-11-28 — budżet narzędzi zamiast sztywnego limitu 3
+
+- `MAX_HOPS = 3` zastąpione budżetem: 8 wywołań w zwykłej wypowiedzi, 30 przy `@sim.task`, pole workflow `workflows.tools` (do 200 = „Do Stopu”). Stałe `TOOLS_DEFAULT`, `TOOLS_TASK`, `TOOLS_MAX` w `store.ts`.
+- Nowy event `tools.limit { bot, limit }` i WS `{ t: "tools.continue", bot }` — linia „Kontynuuj” w wątku; REST workflowów przyjmuje `tools`, `/api/config` zwraca `tools: { default, task, max }`.
+- Obrazy z narzędzi (`meta.shots`) zostają w kontekście także po kolejnej wiadomości usera; wygasają po 10 minutach.
+
+## 2026-11-28 — kamera z telefonu (`camera.look`)
+
+- Nowy, opcjonalny **serwer kamery** w procesie chat servera: HTTPS na `QWE_CAM_PORT` (3443), widoczny w sieci lokalnej, tylko z tokenem; wstaje po włączeniu kamery w UI. Chat server zostaje na `127.0.0.1`.
+- Telefon (`/cam`) wysyła klatki JPEG; Simbot trzyma ostatnią w pamięci. Nowe endpointy `GET/POST /api/camera`, `GET /api/camera/frame`.
+- Nowe lokalne narzędzie simów `camera.look` — świeża klatka trafia do modelu torem `meta.shots`.
+- Nowa zależność `qrcode` (kod QR z adresem strony).
+
+## 2026-11-28 — obrazy z wyników MCP trafiają do modelu
+
+- Blok `image` w wyniku narzędzia MCP był dotąd tylko pokazywany userowi. Teraz chat server zapisuje id obrazów przy wiadomości `tool` (`meta.shots`, z `data.images` wyniku) i dokłada je do promptu w następnym kroku — ostatnie 4 w turze, tylko dla modeli z vision.
+- Bez nowych endpointów i eventów; `BotRunnerOptions.shotsDir` = `<data>/screenshots`.
+
+## 2026-11-28 — pole wiadomości z plakietkami
+
+- `public/ui/editor.js`: `textarea` zastąpione edytorem `contenteditable` z atomowymi plakietkami (sim z awatarem, Ty, plik, folder). Format wysyłki (WS `text`) bez zmian — edytor serializuje plakietki do `@nazwa` / `@[ścieżka]`.
+- `mentions.js` wstawia plakietki; ręcznie wpisane i wklejone wzmianki też się zamieniają; kopiowanie daje tekst.
+- Przycisk wysyłania chowa się przy pustym, nieaktywnym polu; chip „Odpowiada” bliżej ramki; pod polem krótka podpowiedź bez składni.
+- Strony docsów: [UI](/components/ui/), [Mentions](/contracts/mentions/). Analiza: `design/composer-ux.md`.
+
+## 2026-11-28 — wzmianki jako dane (`meta.mentions`, `<mention>`)
+
+- Core: `markMentions()` (simy, user, pliki, foldery; zawołany vs `ref`) i `tagMentions()` → `<mention sim|user|file|folder="…">`; typy `MentionMark`, `MentionKind`.
+- Chat: `meta.mentions` przy wiadomościach usera i simów (`Session.mark()`, `BotRunnerOptions.mark`); historia dla modelu z `<mention>` w cudzych wiadomościach; `to` w `<msg>` z wzmianek. Eventy `user.text` i `assistant.message` niosą `mentions`.
+- UI: pigułki z `meta.mentions` po pozycjach (`holdMarks` / `fillMarks`) — `@` w kodzie i cudzysłowie zostaje tekstem, sim tylko wspomniany bez pigułki.
+- Strony docsów: [Mentions](/contracts/mentions/), [WS](/api/chat-ws/), [UI](/components/ui/).
+
+## 2026-11-28 — limit łańcucha jako pole workflow
+
+- Kolumna `workflows.chain` (`null` = domyślnie 3, `CHAIN_MAX` = 100 = „Do Stopu”) zamiast linii `łańcuch:` w treści; migracja przenosi stare linie do pola i wycina je z tekstu. `chainLimitOf()` usunięte.
+- REST: `POST/PATCH /api/workflows` przyjmują `chain`; `/api/config` zwraca `workflows[].chain` i `chain: { default, max }`.
+- UI: w edytorze workflow przełącznik „simy wołają się bez Ciebie”: 3 · 10 · 30 · Do Stopu (z opisem pod spodem); plakietka „↻ …” na liście workflowów.
+- Strony docsów: [Mentions](/contracts/mentions/), [REST](/api/chat-rest/), [Pojęcia](/overview/concepts/), [Cykl życia](/architecture/lifecycle/).
+
+## 2026-11-28 — Simbot.app (electron-builder)
+
+- `apps/desktop/scripts/stage.mjs`: runtime dla paczki (esbuild, układ jak w monorepo, playwright, helper, simy z `examples/`); electron-builder w `apps/desktop/package.json`; skróty `pnpm app`, `pnpm app:dmg`.
+- Spakowana aplikacja: `ROOT` = `Resources/runtime`, chat i agent na binarce Simbota w trybie Node (`ELECTRON_RUN_AS_NODE`), PATH z Homebrew.
+- Serwery MCP startują w domu usera (`QWE_HOME`), nie w katalogu kodu; `qwe home import` dopisuje `cwd` = repo serwerom ze ścieżkami względnymi.
+- Zamknięcie aplikacji: po zatrzymaniu chatu `app.exit(0)` (drugie `app.quit()` w `will-quit` Electron 45 ignorował — proces wisiał).
+- Strony docsów: [Desktop](/components/desktop/), [CLI](/components/cli/), [Konfiguracja](/development/configuration/).
+
+## 2026-11-28 — klucze API w pęku kluczy, powitanie Simbot.app
+
+- `apps/desktop/src/secrets.js`: klucze szyfrowane `safeStorage` (async API) w `userData/secrets.json`; Electron wkłada je do env chatu przed startem, zmiana = restart chatu i przeładowanie okien.
+- Nowe IPC (invoke, tylko z okna głównego): `secrets:status|test|set`, `perms:status|request`; kanał `qwe:keys`. `window.qwe.secrets` / `window.qwe.perms`.
+- UI: `welcome.js` — powitanie (klucz Anthropic sprawdzany od razu, opcjonalne klucze, zgody macOS) i „Klucze API” w menu. Menu aplikacji: Klucze API…, Pokaż dane w Finderze.
+- Strony docsów: [Desktop](/components/desktop/), [Desktop API](/api/desktop/), [UI](/components/ui/), [CLI](/components/cli/), [Konfiguracja](/development/configuration/).
+
+## 2026-11-28 — dom usera poza repo (`QWE_HOME`)
+
+- Rozdzielone korzenie: `REPO_ROOT` (kod) i `QWE_HOME` (dane, simy, `.env`). W repo bez zmian; spakowany Simbot.app ustawia `~/Library/Application Support/simbot`.
+- `ensureHome()`: pierwszy start w nowym domu zakłada `data/` i kopiuje domyślne simy, nie nadpisując istniejących. `QWE_AGENT_DIR` domyślnie podąża za `QWE_AGENTS_DIR`.
+- CLI: `qwe home`, `qwe home import [--to] [--force]`; `pnpm qwe …` nie gubi już komendy przez doklejone `--`.
+- Strony docsów: [Konfiguracja](/development/configuration/), [Dane](/architecture/data/).
+
+## 2026-11-28 — Stop i limit łańcucha z workflow
+
+- **Stop**: przycisk wysyłania zamienia się w Stop, gdy simy myślą/mówią (pole puste). `interrupt` (Stop/Esc) kończy teraz też łańcuch sim→sim; nowa wiadomość usera kończy łańcuch po bieżącej wypowiedzi.
+- **Limit łańcucha z workflow**: `łańcuch: N` / `łańcuch: bez limitu` (bezpiecznik 100), domyślnie 3 (`chainLimitOf()` w `session.ts`, zamiast `MAX_CHAIN`).
+- Nowy event `chain.limit { hops, limit, next, by }` i WS `{ t: "chain.continue" }` — linia „simy wymieniły N wiadomości bez Ciebie · Kontynuuj”.
+- Strony docsów: [Mentions](/contracts/mentions/), [WS](/api/chat-ws/), [Eventy](/events/), [Pojęcia](/overview/concepts/).
+
+## 2026-11-27 — `<msg from to>` w prompcie, sim woła tylko @ na początku zdania
+
+- **Historia pokoju w znacznikach**: wiadomości usera i innych simów idą do modelu jako `<msg from="…" to="…">` zamiast `@nazwa: …`; `to` liczy aplikacja (u usera `meta.to` zapisane przy wiadomości). Nowa opcja `BotRunnerOptions.room`.
+- **Sim woła sima tylko `@nazwa` otwierającą zdanie/linię** (`Mention.opens`); w środku zdania to wzmianka. Wcześniej „napisał @sima” wywoływał Simę.
+- **Cudzysłów nie woła**: `„@sima → @ksiegowy”` maskowane w `maskQuoted()` (core i podgląd chipa w UI).
+- **Głos**: `voiceAddress()` — „Księgowy, …”, „hej Simo, …” woła sima bez @.
+- UI: kolejne zmiany prowadzącego z rzędu zwijają się w jedną linię „@a → @b · prowadzi”.
+- Strony docsów: [Mentions](/contracts/mentions/), [Cykl życia](/architecture/lifecycle/).
+
+## 2026-11-27 — prowadzący rozmowy, @ w kodzie nie woła
+
+- **Prowadzący przyklejony**: `@sim` od usera zmienia prowadzącego (`members[0]`, `Session.setLead()`), kolejne wiadomości bez @ idą do niego. Sim wołający sima go nie zmienia. Dodany przez usera sim od razu prowadzi.
+- WS `{ t: "lead", bot }`; `session.members` niesie `lead` i `prev`; `Targets.defaulted`.
+- **`@` w `kodzie`, bloku ``` i cytacie `>` nie woła** (`maskQuoted()` w `packages/core/src/mentions.ts`, test regresji w selftest). Prompt rozmowy: `@nazwa` tylko, gdy sim ma odpowiedzieć.
+- UI: chip „Odpowiada: @sim” nad polem (podgląd przed wysłaniem, wybór, ×), linie „@sima → @ksiegowy · prowadzi” w wątku, wzmianki w kolorze sima.
+- Strony docsów: [Mentions](/contracts/mentions/), [WS](/api/chat-ws/), [UI](/components/ui/).
+
+## 2026-11-27 — panel plików, @[ścieżka], @sim przejmuje rozmowę
+
+- **Panel plików rozmowy** (`public/ui/files.js`): przełącznik w nagłówku obok ⋮, prawa kolumna (współdzielona z panelem komputera). Folder rozmowy ma teraz **podfoldery**; nazwy plików w API, `meta` i narzędziach to ścieżki względne.
+- REST: `GET /api/sessions/:id/files` zwraca `{ dir, entries[] }` (`?dir=`, `?all=1`) zamiast `{ dir, files[] }`; upload przyjmuje `&dir=`; nowe `POST …/files/mkdir`, `…/move`, `…/delete`; `…/open` przyjmuje `{ path }`. PDF serwowany bez `CSP: sandbox`.
+- **`@[ścieżka]`** w wiadomości usera: plik albo cały folder idzie do tej tury (`meta.scope`, ten sam budżet co załączniki). `files.list` przyjmuje podfolder. Plan z samych lokalnych narzędzi wykonuje się w chat serverze.
+- **@sim spoza rozmowy od usera przejmuje rozmowę**: `resolveTargets({ adopt: true })` → `joined`, `Session.takeOver()` (Sima wychodzi, `session.members` z `joined` i `left`). Przycisk „Dodaj sima” w nagłówku i dialog „obok / zamiast Simy” usunięte.
+- Obrazy zmniejszane do 1568 px (było 1600).
+- Strony docsów: [Pliki rozmowy](/capabilities/files/), [Mentions](/contracts/mentions/), [REST](/api/chat-rest/), [UI](/components/ui/), [Chat](/components/chat/).
+
+## 2026-11-27 — modele lokalne (Ollama) i pliki rozmowy
+
+- **Wybór modeli w UI**: przycisk pod polem wiadomości. Jeden model do wszystkiego, opcjonalnie osobny do narzędzi (podmenu). Dostawcy: Claude i **Ollama** (`packages/core/src/ollama.ts`): status, start serwera, lista modeli z capabilities (`/api/show`: vision, kontekst), pobieranie z postępem.
+- `createLlm()` zwraca `SwitchableLlm` (`caps()`, `select()`, `selection()`); `LlmAdapter.caps?()` mówi, czy model slotu widzi obrazy. Wybór w `settings["llm"]`, nowe endpointy `GET/PUT /api/llm`, `POST /api/llm/ollama/start|pull` (chat) i `GET/POST /api/llm` (agent); agent dostaje wybór też w env `QWE_LLM`. Nowe env: `QWE_OLLAMA_URL`, `QWE_OLLAMA_NUM_CTX`.
+- computer: model narzędzi bez vision → decydent i planner bez zrzutu, tryb desktop zwraca błąd zamiast działać na ślepo.
+- **Pliki rozmowy**: folder `<data>/sessions/<id>/files`, endpointy `/api/sessions/:id/files…`, WS `text` z `files[]`, `Turn.parts` z `Media` (obraz / PDF). Pliki w treści tylko w turze, w której przyszły (budżet tokenów), potem odnośniki. Nowe lokalne narzędzia `files.list`, `files.read`, `files.look`.
+- UI: drop-zone, wklejanie, pasek miniatur nad polem, miniatury w dymku, „Otwórz folder plików” w menu rozmowy.
+- Strony docsów: [Core](/components/core/), [Chat](/components/chat/), [UI](/components/ui/), [Pliki rozmowy](/capabilities/files/), [REST](/api/chat-rest/), [WS](/api/chat-ws/), [Agent API](/api/agent/), [Konfiguracja](/development/configuration/), [Dane](/architecture/data/).
+
 ## 2026-11-24 — computer: status mówi prawdę (faza 2)
 
 Druga powtórka testów: na leafly etap „Filtr ustawiony” zaliczył się sam, bo planner dał mu warunek „adres zawiera /strains”, a raport twierdził, że filtr został użyty. Na xkcd etap „opis odczytany” zaliczył sam adres.

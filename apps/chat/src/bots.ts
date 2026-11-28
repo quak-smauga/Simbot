@@ -27,9 +27,11 @@ import {
 } from "@qwe/core";
 import { readFileSync } from "node:fs";
 import { MEMORY_SEARCH_USAGE } from "./recall.js";
+import { FILES_USAGE } from "./files.js";
+import { CAMERA_PROMPT, CAMERA_USAGE } from "./camera.js";
 import { resolve } from "node:path";
 
-const MAX_HOPS = 3;
+import { TOOLS_DEFAULT } from "./store.js";
 /** Wspólna pamięć o userze — maks. linii (najstarsze wypadają). */
 const USER_MEMORY_MAX = 150;
 
@@ -73,7 +75,7 @@ export function memoryPrompt(bot: string, who: string, mem: MemoryView): string 
 export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""): string {
   const tpl = readFileSync(resolve(import.meta.dirname, "..", "prompts", "system.md"), "utf8");
   // + narzędzia chat servera, które ma każdy sim (pamięć poprzednich rozmów) + serwery MCP tego sima (z katalogu na dysku)
-  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor)), `- ${MEMORY_SEARCH_USAGE.usage}\n  ${MEMORY_SEARCH_USAGE.notes}`, mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
+  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor)), `- ${MEMORY_SEARCH_USAGE.usage}\n  ${MEMORY_SEARCH_USAGE.notes}`, `- ${FILES_USAGE.usage}\n  ${FILES_USAGE.notes}`, `- ${CAMERA_USAGE.usage}\n  ${CAMERA_USAGE.notes}`, mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
   const skills = spec.skills.length
     ? "## Umiejętności (jak podchodzić do zadań)\n" + spec.skills.map((s) => `### ${s.name}${s.description ? ` — ${s.description}` : ""}\n${s.body}`).join("\n\n")
     : "";
@@ -84,7 +86,7 @@ export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""):
       .replaceAll("{{USER_SLUG}}", user.slug)
       .replaceAll("{{BOT}}", spec.manifest.name)
       .replace("{{TOOLS}}", tools || "(brak narzędzi)")
-      .replace("{{MAX_HOPS}}", String(MAX_HOPS))
+      .replace("{{MAX_HOPS}}", String(TOOLS_DEFAULT))
       .replace("{{SKILLS}}", skills),
     spec.persona,
   ]
@@ -93,17 +95,19 @@ export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""):
 }
 
 /** Kontekst tej konkretnej rozmowy (zmienny, poza cache'owanym promptem): kto jest w rozmowie, workflow. */
-export function conversationPrompt(o: { bot: string; members: { name: string; description: string }[]; user: UserProfile; workflow?: { name: string; body: string } | null; recent?: { title: string; day: string }[] }): string {
+export function conversationPrompt(o: { bot: string; members: { name: string; description: string }[]; user: UserProfile; workflow?: { name: string; body: string } | null; /** kamera z telefonu włączona → sim dostaje camera.look */ camera?: boolean; recent?: { title: string; day: string }[] }): string {
   const others = o.members.filter((m) => m.name !== o.bot);
   const lines = [
     `## Ta rozmowa`,
     `Jesteś @${o.bot}. Rozmawiasz z ${o.user.name || "użytkownikiem"} (@${o.user.slug}).` +
       (others.length ? ` W rozmowie są też inne simy: ${others.map((m) => `@${m.name}${m.description ? ` (${m.description})` : ""}`).join(", ")}.` : " Jesteś jedynym simem w tej rozmowie."),
     others.length
-      ? `Wiadomości innych simów widzisz jako „@nazwa: …”. Żeby przekazać coś innemu simowi, napisz @nazwa w swojej wypowiedzi — odpowie po Tobie. Nie powtarzaj cudzej roboty, nie odpowiadaj za innych. Jak user zwrócił się do kogoś innego, a nie do Ciebie — nie wtrącasz się.`
+      ? `Wiadomości w tej rozmowie widzisz jako <msg from="kto" to="kogo wołał">…</msg>. Atrybut to ustala aplikacja: u usera to simy, które mają odpowiedzieć (zawołani przez @ albo prowadzący, gdy @ nie było), u sima — kogo zawołał. To jest jedyne źródło prawdy, do kogo mówiono; @ w kodzie, cytacie czy cudzysłowie nikogo nie woła. Sam piszesz zwykły tekst, bez znaczników <msg>. Żeby zawołać innego sima (odpowie zaraz po Tobie), ZACZNIJ zdanie albo linię od @nazwa: „@ksiegowy, sprawdź sumy.” — rób to tylko wtedy, gdy naprawdę ma teraz coś zrobić albo odpowiedzieć. @nazwa w środku zdania to tylko wzmianka i nikogo nie woła; gdy o kimś mówisz, najlepiej pisz nazwę bez @ („księgowy się tym zajmie”). Nie powtarzaj cudzej roboty, nie odpowiadaj za innych. Jak user zwrócił się do kogoś innego, a nie do Ciebie — nie wtrącasz się.`
       : "",
     `Żeby zawołać ${o.user.name || "usera"} (np. potrzebujesz potwierdzenia albo decyzji), napisz @${o.user.slug} w wypowiedzi — dostanie powiadomienie.`,
+    `Wzmianki w cudzych wiadomościach aplikacja oznacza: <mention sim="nazwa"> (sim; z atrybutem ref = tylko wspomniany, nie zawołany), <mention user="…"> (user), <mention file="ścieżka"> i <mention folder="ścieżka"> (plik / folder z folderu rozmowy — czytasz je przez files.read / files.list). Goły „@coś” bez znacznika to zwykły tekst. Sam piszesz naturalnie: @nazwa, @[ścieżka] — bez znaczników.`,
   ];
+  if (o.camera) lines.push(CAMERA_PROMPT);
   if (o.workflow) lines.push("", `## Workflow tej rozmowy: ${o.workflow.name}`, o.workflow.body.trim());
   if (o.recent?.length) lines.push("", `## Ostatnie wcześniejsze rozmowy (szczegóły: memory.search)`, ...o.recent.map((r) => `- ${r.day} · ${r.title}`));
   return lines.filter((l) => l !== "").join("\n");

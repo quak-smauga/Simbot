@@ -3,7 +3,7 @@
 // W rozmowie może być wielu simów — eventy sima niosą `bot` (kto mówi / pracuje).
 // Eventy z agent servera przychodzą SSE i są re-emitowane 1:1 pod swoją nazwą (payload = AgentEvent).
 import type { FoundConversation } from "./recall.js";
-import type { AgentEvent, EventBus, MentionAction } from "@qwe/core";
+import type { AgentEvent, EventBus, MentionAction, MentionMark } from "@qwe/core";
 import type { VoiceEvents } from "@qwe/voice";
 
 export type AgentState = "idle" | "listening" | "thinking" | "speaking" | "working" | "waiting_user";
@@ -13,7 +13,7 @@ export interface ChatEvents extends VoiceEvents {
   "user.utterance": { pcm: Buffer; sampleRate: number; durationMs: number };
   /** VAD zamknął wypowiedź — UI mruga, zanim przyjdzie transkrypcja. */
   "user.heard": { durationMs: number };
-  "user.text": { text: string; source: "stt" | "typed"; messageId?: string; author: string };
+  "user.text": { text: string; source: "stt" | "typed"; messageId?: string; author: string; files?: string[]; mentions?: MentionMark[] };
   "user.level": { rms: number; speaking: boolean };
   "user.interrupt": {};
   "user.command": { command: string; text: string };
@@ -25,9 +25,13 @@ export interface ChatEvents extends VoiceEvents {
   "bot.turn": { bot: string; action: MentionAction; by: string; joined?: boolean };
   /** User wspomniał simy, których nie ma w rozmowie — nie odpowiadają; UI proponuje „dodaj”. */
   "mention.absent": { names: string[] };
+  /** łańcuch sim→sim stanął na limicie (workflow: „łańcuch: N”); `next` czeka na „Kontynuuj” (WS `chain.continue`) */
+  "chain.limit": { hops: number; limit: number; next: string[]; by: string };
+  /** sim wyczerpał budżet narzędzi w jednej wypowiedzi; „Kontynuuj” (WS `tools.continue`) daje mu nowy budżet */
+  "tools.limit": { bot: string; limit: number };
   "agent.thinking": { turn: number; bot: string };
   "agent.error": { message: string; bot?: string };
-  "assistant.message": { messageId: string; text: string; bot: string };
+  "assistant.message": { messageId: string; text: string; bot: string; mentions?: MentionMark[] };
   /** Sim zawołał usera (@imię) — powiadomienie. */
   "mention.user": { bot: string; text: string; messageId: string };
 
@@ -44,7 +48,7 @@ export interface ChatEvents extends VoiceEvents {
   "session.title": { title: string; emoji?: string; pending?: boolean };
   "session.reset": {};
   /** Skład rozmowy się zmienił (ktoś dołączył przez @, dodany ręcznie, usunięty). */
-  "session.members": { members: string[]; joined?: string; left?: string; /** kto dodał: slug usera albo nazwa sima (@ w łańcuchu) */ by?: string };
+  "session.members": { members: string[]; joined?: string; left?: string; /** kto dodał: slug usera albo nazwa sima (@ w łańcuchu) */ by?: string; /** nowy prowadzący (members[0]) i poprzedni */ lead?: string; prev?: string };
   /** Workflow rozmowy zmieniony. */
   "session.workflow": { workflowId: string | null; name?: string };
   /** Pamięć sima po turze (async): co doszło / co wyleciało. */

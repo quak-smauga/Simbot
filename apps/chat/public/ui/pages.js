@@ -1,7 +1,6 @@
-// PAGES — profil usera (onboarding), dodanie sima do rozmowy z Simą, workflowy (lista + edytor), puste stany.
+// PAGES — profil usera (onboarding), workflowy (lista + edytor), puste stany.
 import { $, api, confirmBox, esc, modal, timeAgo, toast } from './dom.js';
 import { makeAvatar, randomConfig } from './avatar.js';
-import { EXAMPLES, exampleBody, freeExamples } from './sims.js';
 import { cfgOf, renderBuilder } from './builder.js';
 
 /** Profil: imię + awatar. locked = onboarding (nie da się zamknąć bez imienia). */
@@ -43,50 +42,51 @@ async function renderUserMemory(host) {
   draw();
 }
 
-/** „Dodaj sima” w rozmowie z Simą: wybór sima + obok Simy albo zamiast niej. Zwraca { bot, replace } albo undefined. */
-export function addSimToChatDialog(app) {
-  let replace = false;
-  const sima = app.sima?.name;
-  const inChat = app.members.filter(m => m !== sima);
-  return modal((box, close) => {
-    const render = () => {
-      const list = app.bots.filter(b => !inChat.includes(b.name));
-      const examples = freeExamples(app);
-      box.innerHTML = `<h3>Dodaj sima</h3><p>Sim to agent z własną rolą, narzędziami i pamięcią. Dołączy do tej rozmowy — obok Simy albo zamiast niej.</p>
-        ${app.members.includes(sima) ? `<div class="seg" role="tablist"><button class="${replace ? '' : 'on'}" data-mode="add">Obok Simy</button><button class="${replace ? 'on' : ''}" data-mode="replace">Zamiast Simy</button></div>` : ''}
-        ${list.length ? '<div class="pick-k">Twoje simy</div>' : ''}<div class="pick">${list.map(b => `<button class="pb" data-b="${esc(b.name)}"><span class="a"></span><span style="min-width:0"><b>@${esc(b.name)}</b><small>${esc(b.description || 'bez opisu')}</small></span></button>`).join('')}<button class="pb" data-new><span class="a" style="display:grid;place-items:center;font-size:22px;color:var(--ink-3)">+</span><span><b>Nowy sim</b><small>stwórz i dodaj</small></span></button></div>
-        ${examples.length ? `<div class="pick-k">Gotowe przykłady — kliknij, żeby dodać</div><div class="pick">${examples.map(ex => `<button class="pb" data-ex="${esc(ex.name)}"><span class="a"></span><span style="min-width:0"><b>@${esc(ex.name)}</b><small>${esc(ex.description)}</small></span></button>`).join('')}</div>` : ''}
-        <div class="modal__foot"><span class="muted" id="asErr"></span><button class="btn" data-c>Anuluj</button></div>`;
-      box.querySelectorAll('[data-mode]').forEach(el => el.onclick = () => { replace = el.dataset.mode === 'replace'; render(); });
-      box.querySelectorAll('.pb[data-b]').forEach(el => { const b = app.bots.find(x => x.name === el.dataset.b); el.querySelector('.a').append(makeAvatar({ ...cfgOf(b.look), id: '' }, 40)); el.onclick = () => close({ bot: b.name, replace }); });
-      box.querySelectorAll('.pb[data-ex]').forEach(el => {
-        const ex = EXAMPLES.find(x => x.name === el.dataset.ex);
-        el.querySelector('.a').append(makeAvatar({ ...ex.look, id: '' }, 40));
-        el.onclick = async () => {
-          el.disabled = true;
-          try { const b = await api.post('/api/bots', exampleBody(ex)); await app.loadBots(); close({ bot: b.name, replace }); }
-          catch (e) { el.disabled = false; box.querySelector('#asErr').textContent = e.message; }
-        };
-      });
-      box.querySelector('[data-new]').onclick = async () => { const b = await app.addSim({ quiet: true }); if (b) close({ bot: b.name, replace }); };
-      box.querySelector('[data-c]').onclick = () => close(undefined);
-    };
-    render();
-  }, { wide: true });
-}
+/**
+ * Limit łańcucha sim→sim: ile razy simy mogą się zawołać bez Ciebie. Chipy zamiast pola liczbowego — typowe wybory od razu
+ * widać i nie da się wpisać bzdury. null = domyślny (3), max = „Do Stopu” (bezpiecznik po stronie serwera).
+ */
+const CHAIN_HINT = {
+  default: 'Krótka wymiana — potem simy czekają na Ciebie (w wątku pojawi się „Kontynuuj”).',
+  10: 'Dłuższa narada, np. księgowy ↔ audytor sprawdzają się nawzajem.',
+  30: 'Długa praca w parze, np. kameramen ↔ kierowca krok po kroku.',
+  max: 'Grają, aż klikniesz Stop albo napiszesz. Bezpiecznik: 100 wymian.',
+};
+const chainChoices = app => { const { default: d = 3, max = 100 } = app.config.chain || {}; return [{ v: null, label: String(d), hint: CHAIN_HINT.default }, { v: 10, label: '10', hint: CHAIN_HINT[10] }, { v: 30, label: '30', hint: CHAIN_HINT[30] }, { v: max, label: 'Do Stopu', hint: CHAIN_HINT.max }]; };
+const toolsChoices = app => { const { default: d = 8, task = 30, max = 200 } = app.config.tools || {}; return [{ v: null, label: String(d), hint: `Zwykła wypowiedź: do ${d} narzędzi; zlecenie (@sim.task): do ${task}. Potem sim mówi, na czym stanął, i czeka na „Kontynuuj”.` }, { v: 30, label: '30', hint: 'Dłuższa samodzielna praca, np. sim sam patrzy przez kamerę i jedzie krok po kroku.' }, { v: max, label: 'Do Stopu', hint: `Pracuje, aż skończy albo klikniesz Stop. Bezpiecznik: ${max} narzędzi.` }]; };
+/** Plakietka na liście workflowów — tylko gdy limit nie jest domyślny. */
+export const chainBadge = (app, chain) => (chain == null ? '' : chain >= (app.config.chain?.max ?? 100) ? '↻ do Stopu' : `↻ ${chain}`);
 
 /** Edytor workflow (nowy albo istniejący). Zwraca zapisany workflow. */
 export function workflowEditor(app, wf) {
   return modal((box, close) => {
+    const choices = chainChoices(app);
+    let chain = wf ? wf.chain ?? null : null;
+    const tchoices = toolsChoices(app);
+    let tools = wf ? wf.tools ?? null : null;
+    if (tools != null && !tchoices.some(c => c.v === tools)) tchoices.splice(tchoices.length - 1, 0, { v: tools, label: String(tools), hint: 'Twój limit.' });
+    // wartość spoza chipów (np. przeniesiona z dawnej linii „łańcuch: 20”) — pokazujemy ją jako dodatkowy chip
+    if (chain != null && !choices.some(c => c.v === chain)) choices.splice(choices.length - 1, 0, { v: chain, label: String(chain), hint: 'Twój limit.' });
     box.innerHTML = `<h3>${wf ? 'Workflow' : 'Nowy workflow'}</h3><p>Instrukcja dla simów w rozmowie: kto za co odpowiada, w jakiej kolejności, co wymaga potwierdzenia. Trafia do promptu każdego sima w tej rozmowie.</p>
       <div class="form"><label class="field"><span>nazwa</span><input id="wfName" value="${esc(wf?.name || '')}" placeholder="np. Faktura z kontrolą" /></label>
+      <div class="field"><span>simy wołają się bez Ciebie</span><div class="seg" id="wfChain" role="radiogroup">${choices.map(c => `<button type="button" role="radio" data-v="${c.v ?? ''}">${esc(c.label)}${c.v === null ? '<i> · domyślnie</i>' : ''}</button>`).join('')}</div><small class="muted" id="wfChainHint"></small></div>
+      <div class="field"><span>narzędzi w jednej wypowiedzi sima</span><div class="seg" id="wfTools" role="radiogroup">${tchoices.map(c => `<button type="button" role="radio" data-v="${c.v ?? ''}">${esc(c.label)}${c.v === null ? '<i> · domyślnie</i>' : ''}</button>`).join('')}</div><small class="muted" id="wfToolsHint"></small></div>
       <label class="field"><span>treść (markdown)</span><textarea id="wfBody" style="min-height:220px" placeholder="1. @ksiegowy wystawia fakturę w inFakcie.&#10;2. Zanim kliknie „Wystaw”, @audytor sprawdza kontrahenta, kwoty i VAT.&#10;3. Audytor woła @kacper do potwierdzenia.">${esc(wf?.body || '')}</textarea></label></div>
       <div class="modal__foot"><span class="muted" id="wfErr"></span>${wf ? '<button class="btn btn--danger" data-del>Usuń</button>' : ''}<button class="btn" data-c>Anuluj</button><button class="btn btn--primary" data-ok>Zapisz</button></div>`;
+    const paint = () => {
+      box.querySelectorAll('#wfChain [data-v]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.v === '' ? null : Number(b.dataset.v)) === chain)));
+      box.querySelector('#wfChainHint').textContent = choices.find(c => c.v === chain)?.hint || '';
+      box.querySelectorAll('#wfTools [data-v]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.v === '' ? null : Number(b.dataset.v)) === tools)));
+      box.querySelector('#wfToolsHint').textContent = tchoices.find(c => c.v === tools)?.hint || '';
+    };
+    box.querySelectorAll('#wfChain [data-v]').forEach(b => b.onclick = () => { chain = b.dataset.v === '' ? null : Number(b.dataset.v); paint(); });
+    box.querySelectorAll('#wfTools [data-v]').forEach(b => b.onclick = () => { tools = b.dataset.v === '' ? null : Number(b.dataset.v); paint(); });
+    paint();
     box.querySelector('[data-c]').onclick = () => close(undefined);
     box.querySelector('[data-ok]').onclick = async () => {
       const name = box.querySelector('#wfName').value.trim(), body = box.querySelector('#wfBody').value;
       if (!name) { box.querySelector('#wfErr').textContent = 'podaj nazwę'; return; }
-      try { const w = wf ? await api.patch(`/api/workflows/${wf.id}`, { name, body }) : await api.post('/api/workflows', { name, body }); await app.loadConfig(); close(w); } catch (e) { box.querySelector('#wfErr').textContent = e.message; }
+      try { const w = wf ? await api.patch(`/api/workflows/${wf.id}`, { name, body, chain, tools }) : await api.post('/api/workflows', { name, body, chain, tools }); await app.loadConfig(); close(w); } catch (e) { box.querySelector('#wfErr').textContent = e.message; }
     };
     const del = box.querySelector('[data-del]'); if (del) del.onclick = async () => { if (!(await confirmBox('Usunąć workflow?', `„${wf.name}” zniknie z rozmów, które go mają.`))) return; await api.del(`/api/workflows/${wf.id}`); await app.loadConfig(); close(null); };
   }, { wide: true });
@@ -96,7 +96,7 @@ export async function renderWorkflowsPage(app) {
   const { workflows } = await api.get('/api/workflows');
   const page = $('page');
   page.innerHTML = `<div class="pg"><div class="pg__head"><div style="flex:1"><div class="pg__name">Workflowy</div><div class="muted" style="margin-top:4px">Scenariusze dla simów: dopinasz do rozmowy, a simy wiedzą, kto za co odpowiada i co wymaga Twojego potwierdzenia.</div><div class="pg__actions"><button class="btn btn--primary" id="wfNew">+ Nowy workflow</button></div></div></div>
-    <section><div class="wfl">${workflows.length ? workflows.map(w => `<button class="wfr" data-id="${esc(w.id)}"><span style="min-width:0;flex:1"><b>${esc(w.name)}</b><small>${esc(w.body.split('\n').find(l => l.trim()) || 'pusty')}</small></span><span class="t">${timeAgo(w.updated_at)}</span></button>`).join('') : '<div class="muted">Jeszcze żadnego. Przykład: „@ksiegowy wystawia, @audytor sprawdza, potem woła mnie do potwierdzenia”.</div>'}</div></section></div>`;
+    <section><div class="wfl">${workflows.length ? workflows.map(w => `<button class="wfr" data-id="${esc(w.id)}"><span style="min-width:0;flex:1"><b>${esc(w.name)}${chainBadge(app, w.chain) ? ` <em class="wfr__chain">${chainBadge(app, w.chain)}</em>` : ''}</b><small>${esc(w.body.split('\n').find(l => l.trim()) || 'pusty')}</small></span><span class="t">${timeAgo(w.updated_at)}</span></button>`).join('') : '<div class="muted">Jeszcze żadnego. Przykład: „@ksiegowy wystawia, @audytor sprawdza, potem woła mnie do potwierdzenia”.</div>'}</div></section></div>`;
   $('wfNew').onclick = async () => { await workflowEditor(app); renderWorkflowsPage(app); };
   page.querySelectorAll('.wfr').forEach(b => b.onclick = async () => { await workflowEditor(app, workflows.find(w => w.id === b.dataset.id)); renderWorkflowsPage(app); });
 }

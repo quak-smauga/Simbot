@@ -14,7 +14,7 @@ Bazowy adres: `http://127.0.0.1:3100`. JSON w obie strony. Błędy: `{ "error": 
 
 | Metoda | Ścieżka | Odpowiedź |
 |---|---|---|
-| `GET` | `/api/config` | `{ mock, llm, voice, agent: { url, mode, status }, me, bots[], sima, builtinAvailable, workflows[] }` — bootstrap UI; Electron używa go też do wykrycia działającego chatu |
+| `GET` | `/api/config` | `{ mock, llm, voice, agent: { url, mode, status }, me, bots[], sima, builtinAvailable, workflows[]: { id, name, chain, tools }, chain: { default, max }, tools: { default, task, max } }` — bootstrap UI; Electron używa go też do wykrycia działającego chatu |
 | `GET` | `/healthz` | `{ ok: true }` |
 
 ## User
@@ -46,8 +46,8 @@ CRUD dookoła folderów `agents/<name>`.
 | Metoda | Ścieżka | Body | Opis |
 |---|---|---|---|
 | `GET` | `/api/workflows` | — | `{ workflows[] }` |
-| `POST` | `/api/workflows` | `{ name, body? }` | → 201; nazwa max 60 zn. |
-| `PATCH` | `/api/workflows/:id` | `{ name?, body? }` | edycja |
+| `POST` | `/api/workflows` | `{ name, body?, chain?, tools? }` | → 201; nazwa max 60 zn.; `tools` = budżet narzędzi na jedną wypowiedź sima (`null` = domyślny 8, zlecenie 30; liczba przycinana do 1…200, 200 = „Do Stopu”); `chain` = limit łańcucha sim→sim (`null` = domyślny, liczba przycinana do 0…100, 100 = „Do Stopu”) |
+| `PATCH` | `/api/workflows/:id` | `{ name?, body?, chain?, tools? }` | edycja; brak `chain` / `tools` = bez zmiany, `null` = domyślny |
 | `DELETE` | `/api/workflows/:id` | — | usuwa i odświeża listę rozmów w lobby |
 
 ## Serwery MCP
@@ -62,6 +62,17 @@ Tylko z własnego UI: `Host` lokalny, `Origin` (jeśli jest) równy `Host` — i
 | `POST` | `/api/mcp/:name/reconnect` | — | zamyka i łączy od nowa → `{ server, agent }` |
 
 `PATCH /api/bots/:name` przyjmuje też `mcp: string[]` (serwery sima).
+
+## Modele (LLM)
+
+Wybór z przycisku modelu pod polem wiadomości. Zapis w `settings` (`llm`), przełączenie w locie w chacie i w agencie.
+
+| Metoda | Ścieżka | Body | Opis |
+|---|---|---|---|
+| `GET` | `/api/llm` | — | `{ mock, selection, chat, tools, anthropic: { available, models[] }, ollama: { url, installed, running, version?, models[] } }`. `chat` / `tools` = `ModelCaps` (`provider`, `model`, `vision`, `ctx`, `mock`). Model Ollamy: `id`, `size`, `params`, `family`, `vision`, `ctx` |
+| `PUT` | `/api/llm` | `{ chat: { provider, model }, tools?: { provider, model } \| null }` | zapisuje wybór; `tools` puste = ten sam model. Sprawdza, czy model istnieje (Ollama: `/api/show`; Claude: klucz API). Bez `chat` = powrót do env → `{ selection, chat, tools }` |
+| `POST` | `/api/llm/ollama/start` | — | uruchamia Ollamę (`open -a Ollama` na macu, inaczej `ollama serve`), czeka do 15 s. Tylko z UI |
+| `POST` | `/api/llm/ollama/pull` | `{ model }` | pobiera model; odpowiedź NDJSON: `{ status, total?, completed? }` … `{ done: true }` albo `{ error }`. Tylko z UI |
 
 ## Agent
 
@@ -78,7 +89,14 @@ Tylko z własnego UI: `Host` lokalny, `Origin` (jeśli jest) równy `Host` — i
 | `POST` | `/api/sessions` | `{ title?, bots?: string[], workflowId? }` | → 201; bez `bots` → rozmowa z Simą |
 | `GET` | `/api/sessions/:id` | — | odtworzenie wątku (niżej) |
 | `PATCH` | `/api/sessions/:id` | `{ title?, bots?, workflowId? }` | zmiana tytułu (ręczny tytuł blokuje auto-tytuł z recapu), składu, workflow |
-| `DELETE` | `/api/sessions/:id` | — | zamyka i usuwa |
+| `DELETE` | `/api/sessions/:id` | — | zamyka i usuwa (razem z folderem plików) |
+| `GET` | `/api/sessions/:id/files?dir=` | — | `{ dir, entries[] }` — zawartość folderu (`dir` = ścieżka względna, puste = korzeń; foldery najpierw): `name`, `path`, `type` (`dir` · `file`), `size`, `mtime`, `kind` (`image` · `pdf` · `text` · `other`), `w`/`h`, `items` (folder). `?all=1` — wszystko rekurencyjnie (maks. 2000). 404, gdy folderu nie ma |
+| `POST` | `/api/sessions/:id/files?name=&dir=` | surowe bajty | zapis do folderu `dir` (maks. 25 MB; nazwa zajęta → „x (2).png”) → 201 + `FileInfo` (`name` = ścieżka względna). Tylko z UI |
+| `POST` | `/api/sessions/:id/files/mkdir` | `{ parent?, name? }` | nowy folder (domyślnie „nowy folder”, zajęte → „(2)”) → 201 `{ path }`. Tylko z UI |
+| `POST` | `/api/sessions/:id/files/move` | `{ from, to }` | zmiana nazwy albo przeniesienie (pliku lub folderu); `to` = pełna nowa ścieżka. Błąd, gdy cel istnieje albo folder do własnego środka → `{ path }`. Tylko z UI |
+| `POST` | `/api/sessions/:id/files/delete` | `{ paths[] }` | usuwa pliki / foldery (rekurencyjnie, trwale; maks. 500) → `{ removed }`. Tylko z UI |
+| `GET` | `/api/sessions/:id/files/:path` | — | plik (ścieżka zakodowana `encodeURIComponent`, `/` jako `%2F`): obrazy i PDF jako takie, tekst/HTML/SVG jako `text/plain`, reszta do pobrania (`nosniff`; `CSP: sandbox` poza PDF — z nim przeglądarka PDF pokazuje pustą stronę) |
+| `POST` | `/api/sessions/:id/files/open` | `{ path? }` | Finder / menedżer plików: bez `path` folder rozmowy, z `path` — ten element (na macOS zaznaczony, `open -R`). Tylko z UI |
 | `POST` | `/api/sessions/:id/control` | `{ op: "pause" \| "resume" \| "cancel", taskId? }` | sterowanie zadaniem (bez `taskId` — aktywne zadanie rozmowy) |
 
 Odpowiedź `GET /api/sessions/:id`:
@@ -101,6 +119,8 @@ Treść wiadomości `role: "tool"` jest pusta w odpowiedzi — pełne wyniki zos
 | Metoda | Ścieżka | Opis |
 |---|---|---|
 | `GET` | `/api/screenshots/:id` | najpierw plik z `data/screenshots/` (działa, gdy agent śpi), potem proxy do agenta; `cache-control: max-age=86400`; 502, gdy agent offline |
+| `GET` / `POST` | `/api/camera` | [kamera z telefonu](/capabilities/camera/): stan, adres strony i kod QR; `POST { on }` włącza / wyłącza serwer kamery (tylko z UI) |
+| `GET` | `/api/camera/frame` | ostatnia klatka z telefonu (`image/jpeg`), 404 gdy brak |
 
 ## UI
 

@@ -34,7 +34,7 @@ Jesteś simem o nazwie @{{BOT}} — jednym z simów użytkownika ({{USER}}, w ro
   <web.query>tu zapytanie</web.query>
 </nativeapi>
 
-Wynik dostaniesz w następnej wiadomości jako <nativeresult>…</nativeresult>. Wtedy odpowiedz normalnie, własnymi słowami, bez bloku — chyba że naprawdę trzeba dopytać narzędzie (max {{MAX_HOPS}} razy w jednej turze).
+Wynik dostaniesz w następnej wiadomości jako <nativeresult>…</nativeresult>. Wtedy odpowiedz normalnie, własnymi słowami, bez bloku — chyba że potrzebujesz kolejnego narzędzia: możesz wołać je po kolei, krok po kroku (zwykle do {{MAX_HOPS}} wywołań w jednej wypowiedzi; przy zleceniu i w niektórych workflowach więcej). Gdy budżet się skończy, dostaniesz o tym informację — napisz wtedy, co zostało.
 
 ## Plan — kilka narzędzi w jednej turze
 Jak zadanie wymaga kilku kroków (np. najpierw znaleźć adres, potem wejść na stronę), zamiast pojedynczego wywołania daj plan. Tag = nazwa narzędzia, `id` identyfikuje krok, `after` mówi, na co krok czeka. Kroki bez `after` lecą równolegle. Krok dostaje wyniki kroków, na które czekał.

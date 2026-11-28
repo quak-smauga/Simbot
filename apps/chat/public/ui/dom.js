@@ -7,12 +7,53 @@ export const clock = iso => new Date(iso).toLocaleTimeString('pl-PL', { hour: '2
 export const splitTitle = t => { const m = /^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*)\s+(.*)$/u.exec(t || ''); return m ? { emoji: m[1], text: m[2] } : { emoji: '', text: t || '' }; };
 export const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/** @nazwa / @nazwa.akcja → <span class="mention"> (user → mention--me). Działa na tekście już po esc(). */
-export function mentions(html, { user, known } = {}) {
+/** @nazwa / @nazwa.akcja → <span class="mention"> (user → mention--me); @[ścieżka] → chip pliku (klik = panel plików).
+ *  Działa na tekście już po esc(). */
+let mentionColor = () => '';
+/** Kolor sima dla pigułek @nazwa (ustawia app.js — wie, jak wyglądają simy). */
+export const setMentionColor = fn => { mentionColor = fn; };
+// pigułki — wspólne dla starego trybu (regex po tekście) i nowego (meta.mentions z pozycjami); path/name już po esc()
+export const filePill = (path, dir) => {
+  const name = path.replace(/\/+$/, '').split('/').pop();
+  return `<button type="button" class="mention mention--file" data-fpath="${path}" title="${path}"><svg class="ic" width="13" height="13" viewBox="0 0 24 24">${dir ? '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' : '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'}</svg>${name}</button>`;
+};
+export const simPill = (n, label, act, { me = false, ref = false } = {}) => {
+  const c = me ? '' : mentionColor(n);
+  return `<span class="mention${me ? ' mention--me' : ''}${c ? ' mention--sim' : ''}${ref ? ' mention--ref' : ''}"${c ? ` style="--mc:${c}"` : ''}${ref ? ' title="wspomniany, nie zawołany"' : ''}>${label}${act ? `<span class="mention--act">${act}</span>` : ''}</span>`;
+};
+
+export function mentions(html, { user, known, marks } = {}) {
+  if (marks) return html; // wzmianki z meta.mentions wstawia fillMarks — goły @ zostaje tekstem
+  html = html.replace(/@\[([^\]\n]{1,300})\]/g, (m, path) => filePill(path, !/\.[a-z0-9]{1,6}$/i.test(path.replace(/\/+$/, '').split('/').pop())));
   return html.replace(/(^|[^\p{L}\p{N}_@])@([a-z0-9][a-z0-9-]*)(\.[a-z]+)?/giu, (m, pre, name, act) => {
     const n = name.toLowerCase();
     if (known && !known.includes(n) && n !== user) return m;
-    return `${pre}<span class="mention${n === user ? ' mention--me' : ''}">@${name}${act ? `<span class="mention--act">${act}</span>` : ''}</span>`;
+    return pre + simPill(n, `@${name}`, act, { me: n === user });
+  });
+}
+
+/**
+ * Wzmianki z meta.mentions (pozycje w surowym tekście, ustala serwer tymi samymi regułami co routing):
+ * holdMarks podmienia je na zastępniki PRZED markdownem/esc, fillMarks wstawia pigułki PO — pozycje zgadzają się co do znaku,
+ * a @ w kodzie, cytacie czy cudzysłowie (bez wpisu w meta) zostaje zwykłym tekstem.
+ */
+export function holdMarks(text, marks) {
+  let out = '', at = 0;
+  marks.forEach((m, k) => {
+    if (m.i < at || m.i + m.n > text.length || text[m.i] !== '@') return;
+    out += text.slice(at, m.i) + `\uE000${k}\uE001`;
+    at = m.i + m.n;
+  });
+  return out + text.slice(at);
+}
+export function fillMarks(html, text, marks) {
+  return html.replace(/\uE000(\d+)\uE001/g, (_, k) => {
+    const m = marks[Number(k)];
+    if (!m) return '';
+    const raw = esc(text.slice(m.i, m.i + m.n));
+    if (m.kind === 'file' || m.kind === 'folder') return filePill(esc(m.id), m.kind === 'folder');
+    const dot = m.kind === 'sim' && m.action ? raw.lastIndexOf('.') : -1;
+    return simPill(m.id, dot > 0 ? raw.slice(0, dot) : raw, dot > 0 ? raw.slice(dot) : '', { me: m.kind === 'user', ref: !!m.ref });
   });
 }
 

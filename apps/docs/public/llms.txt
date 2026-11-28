@@ -42,6 +42,7 @@
 - [computer.run](/capabilities/computer/)
 - [skill.save](/capabilities/skills/)
 - [Serwery MCP](/capabilities/mcp/): wiele serwerów Model Context Protocol, tagi mcp.<serwer>.<narzędzie>
+- [Kamera z telefonu](/capabilities/camera/): telefon jako oko simów, serwer HTTPS z tokenem, narzędzie camera.look
 - [Pamięć i memory.search](/capabilities/memory/)
 - [Napisz własną capability](/capabilities/writing-plugins/)
 

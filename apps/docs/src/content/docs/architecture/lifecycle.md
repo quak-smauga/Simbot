@@ -54,7 +54,7 @@ sequenceDiagram
 - `@user` → event `mention.user` (toast / powiadomienie), nikt nie odpowiada;
 - `@sim` spoza rozmowy → `mention.absent`, UI proponuje „dodaj”.
 
-Każdy sim może w odpowiedzi zawołać następnego (`@audytor sprawdź sumy`). Łańcuch ma limit **3 ogniw** po wiadomości usera (`MAX_CHAIN`).
+Każdy sim może w odpowiedzi zawołać następnego (`@audytor sprawdź sumy`). Łańcuch ma domyślnie limit **3 przekazań** po wiadomości usera; workflow może go zmienić (pole „simy wołają się bez Ciebie”), na limicie UI pokazuje **Kontynuuj**. Stop/Esc i nowa wiadomość usera kończą łańcuch — zob. [Mentions](/contracts/mentions/#łańcuch-sim--sim).
 
 :::note[Podczas pracy komputera]
 Kiedy rozmowa jest w stanie `working` (computer task), wypowiedzi głosowe **nie idą do LLM** — trafiają do command routera (`matchVoiceCommand`): „zatrzymaj komputer”, „wznów”, „anuluj zadanie”, „przejmuję kontrolę”. Zob. [Komendy głosowe](/components/core/#command-router).
@@ -68,13 +68,13 @@ Kiedy rozmowa jest w stanie `working` (computer task), wypowiedzi głosowe **nie
 |---|---|
 | wiadomość usera | `user` |
 | moja odpowiedź | `assistant` (pełny tekst z blokiem) |
-| odpowiedź innego sima | `user`, jako `@nazwa: tekst` (bez bloków) |
+| odpowiedź innego sima | `user`, jako `<msg from="nazwa" to="…">tekst</msg>` (bez bloków); w pokoju z kilkoma simami tak samo wiadomość usera |
 | mój wynik narzędzia | `user` (`<nativeresult>`) — w całości tylko w bieżącej turze, starsze skrócone |
 | cudzy wynik narzędzia | pominięty |
 
 Na początek historii trafia kroczące **streszczenie** starszej części rozmowy (jeśli jest). Początek historii zmienia się rzadko, więc łapie się w cache promptu. Szczegóły: [Dane i pamięć](/architecture/data/#kontekst-modelu).
 
-Strumień z modelu przechodzi przez `ToolStreamParser`: tekst przed `<nativeapi>` leci na bieżąco jako `say.*` (UI i TTS), a blok jest zbierany do końca. Model ma `stop_sequences: ["</nativeapi>"]`. Jedna tura może mieć do **3 wywołań** narzędzi z rzędu (`MAX_HOPS`).
+Strumień z modelu przechodzi przez `ToolStreamParser`: tekst przed `<nativeapi>` leci na bieżąco jako `say.*` (UI i TTS), a blok jest zbierany do końca. Model ma `stop_sequences: ["</nativeapi>"]`. Jedna wypowiedź ma budżet wywołań narzędzi z rzędu: 8, przy `@sim.task` 30, albo wartość z workflow (zob. [Mentions](/contracts/mentions/#budżet-narzędzi-w-jednej-wypowiedzi)); po jego wyczerpaniu event `tools.limit` i „Kontynuuj”.
 
 ### 3. Task w agencie
 
