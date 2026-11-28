@@ -1,6 +1,7 @@
 // APP — user → simy → rozmowy (jeden sim albo grupa) → @ → powiadomienia. Sidebar (simy + rozmowy), wątek, composer z @,
 // panel work (desktop), głos (kropka), strony: sim / workflowy / puste stany. Lobby WS trzyma listę rozmów na żywo.
-import { $, api, confirmBox, esc, fillMarks, holdMarks, isDesktop, mentions, setMentionColor, splitTitle, timeAgo, toast } from './dom.js';
+import { $, api, confirmBox, esc, filePill, fillMarks, holdMarks, isDesktop, mentions, setMentionColor, simPill, splitTitle, timeAgo, toast } from './dom.js';
+import { createEditor } from './editor.js';
 import { md } from './markdown.js';
 import { connect } from './net.js';
 import { makePlayer, openMic } from './audio.js';
@@ -173,7 +174,7 @@ app.newSession = async (bots, workflowId = null) => {
     await loadSessions();
     openSession(s.id);
     if (!isDesktop()) nav.set(false);
-    setTimeout(() => input.focus(), 300);
+    setTimeout(() => editor.focus(), 300);
   } catch (e) { toast(e.message); }
 };
 /** Nowa rozmowa = od razu z Simą (bez wyboru). Innego sima dodaje się / podmienia już w rozmowie. */
@@ -572,7 +573,7 @@ function calledIn(text) {
 function renderLead() {
   const el = $('lead');
   const lead = app.members[0];
-  const called = app.config && calledIn(input.value);
+  const called = app.config && calledIn(editor.value);
   const show = !!lead && app.page === 'chat' && (app.members.length > 1 || (called && called !== lead));
   el.hidden = !show;
   if (!show) return;
@@ -594,13 +595,27 @@ function leadMenu() {
   if (menu) { menu.remove(); return; }
   menu = document.createElement('div'); menu.className = 'lead__menu';
   menu.innerHTML = `<div class="k">kto odpowiada bez @</div>${app.members.map((n, i) => `<button data-lead="${esc(n)}" class="${i === 0 ? 'on' : ''}"><span class="av"></span>@${esc(n)}<small>${esc(botOf(n)?.description || '')}</small></button>`).join('')}`;
-  menu.querySelectorAll('[data-lead]').forEach(btn => { const a = avatarOf(btn.dataset.lead, 20); if (a) btn.querySelector('.av').append(a); btn.onclick = () => { app.net && app.net.send({ t: 'lead', bot: btn.dataset.lead }); menu.remove(); input.focus(); }; });
+  menu.querySelectorAll('[data-lead]').forEach(btn => { const a = avatarOf(btn.dataset.lead, 20); if (a) btn.querySelector('.av').append(a); btn.onclick = () => { app.net && app.net.send({ t: 'lead', bot: btn.dataset.lead }); menu.remove(); editor.focus(); }; });
   el.append(menu);
 }
 document.addEventListener('mousedown', e => { const m = document.querySelector('.lead__menu'); if (m && !e.target.closest('#lead')) m.remove(); });
 
-// ───────── wysyłanie + @ ─────────
-const mention = attachMentions(input, {
+// ───────── pole wiadomości: edytor z plakietkami + @ ─────────
+/** Wnętrze plakietki w polu — ten sam wygląd co pigułki w wątku, sim dodatkowo z mini-awatarem. null = to nie wzmianka (zostaje tekst). */
+function tokenInner(spec) {
+  if (spec.kind === 'path') {
+    const e = files && files.all().find(f => f.path === spec.id.replace(/\/+$/, ''));
+    return e ? filePill(esc(e.path), e.type === 'dir') : null;
+  }
+  if (!app.config) return null;
+  const act = spec.action ? `.${esc(spec.action)}` : '';
+  if (spec.id === app.config.me.slug) return act ? null : simPill(spec.id, `@${esc(spec.id)}`, '', { me: true });
+  if (!botOf(spec.id) || (spec.action && spec.action !== 'task')) return null;
+  const av = avatarOf(spec.id, 16);
+  return simPill(spec.id, `${av ? `<span class="tok__av">${av.outerHTML}</span>` : ''}@${esc(spec.id)}`, act);
+}
+const editor = createEditor(input, { resolve: tokenInner });
+const mention = attachMentions(editor, {
   anchor: $('cbox'),
   items: () => [...app.allBots().map(b => ({ name: b.name, label: `@${b.name}`, desc: app.members.includes(b.name) ? (b.description || 'w rozmowie') : `przejmie rozmowę${b.description ? ' · ' + b.description : ''}`, cfg: cfgOf(b.look), kind: 'sim' })), { name: app.config.me.slug, label: `@${app.config.me.slug}`, desc: 'Ty', cfg: meCfg(), kind: 'user' }],
   files: () => (files ? files.all() : []),
@@ -614,11 +629,9 @@ files = initFiles({
 });
 /** Wstawia tekst w miejscu kursora (ze spacją przed, jeśli trzeba) i oddaje fokus polu. */
 function insertAtCaret(text) {
-  const v = input.value, a = input.selectionStart ?? v.length, b = input.selectionEnd ?? v.length;
-  const pre = a > 0 && !/\s$/.test(v.slice(0, a)) ? ' ' : '';
-  input.value = v.slice(0, a) + pre + text + v.slice(b);
-  const pos = a + pre.length + text.length;
-  input.focus(); input.setSelectionRange(pos, pos); autosize();
+  editor.focus();
+  const b = editor.before();
+  editor.insertText((b && b.text && !/\s$/.test(b.text) ? ' ' : '') + text);
 }
 // @[ścieżka] w wątku → pokaż w panelu plików
 tl.addEventListener('click', e => { const f = e.target.closest('[data-fpath]'); if (f) { e.preventDefault(); files.reveal(f.dataset.fpath); } });
@@ -632,12 +645,12 @@ attach = initAttach({
 });
 input.addEventListener('paste', e => attach.paste(e));
 function send() {
-  const text = input.value.trim();
+  const text = editor.value.trim();
   if ((!text && !attach.count) || !app.net) return;
   if (attach.busy) { toast('Chwila — pliki jeszcze się wysyłają'); return; }
   const files = attach.ready();
   if (!text && !files.length) return;
-  input.value = ''; autosize(); renderLead();
+  editor.value = '';
   app.net.send({ t: 'text', text, files });
   attach.clear();
 }
@@ -645,16 +658,21 @@ function send() {
 const isBusy = () => app.state === 'thinking' || app.state === 'speaking';
 function syncSend() {
   const b = $('sendBtn'); if (!b) return;
-  const has = !!input.value.trim() || !!(attach && attach.count);
+  const has = !editor.empty || !!(attach && attach.count);
   const stop = isBusy() && !has;
+  // puste, nieaktywne pole w spoczynku → bez przycisku (spokojny pasek); pojawia się, gdy jest sens: fokus, treść albo Stop
+  $('cbox').classList.toggle('is-rest', !stop && !has && !$('cbox').contains(document.activeElement));
   if (b.classList.contains('send--stop') !== stop || !b.firstElementChild) { b.classList.toggle('send--stop', stop); b.innerHTML = icon(stop ? 'square' : 'arrow-up', stop ? 14 : undefined); }
   b.disabled = !stop && !has;
   b.title = stop ? 'Zatrzymaj simy (Esc)' : 'Wyślij (Enter)';
 }
 $('sendBtn').onclick = () => { if ($('sendBtn').classList.contains('send--stop')) { app.net && app.net.interrupt(); return; } send(); };
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !mention.open) { e.preventDefault(); send(); } });
-input.addEventListener('input', () => { autosize(); renderLead(); });
-function autosize() { input.style.height = 'auto'; input.style.height = Math.min(160, input.scrollHeight) + 'px'; syncSend(); }
+input.addEventListener('ed:change', () => { syncSend(); renderLead(); });
+$('cbox').addEventListener('focusin', syncSend);
+$('cbox').addEventListener('focusout', () => setTimeout(syncSend, 0));
+/** Pole rośnie samo (contenteditable) — zostaje tylko odświeżenie przycisku. */
+function autosize() { syncSend(); }
 
 // ───────── głos ─────────
 const voiceUi = {
@@ -696,7 +714,7 @@ $('voicePanel').addEventListener('touchstart', e => { vSwipe = e.touches[0].clie
 $('voicePanel').addEventListener('touchend', e => { if (vSwipe != null && e.changedTouches[0].clientY - vSwipe > 90 && $('voicePanel').classList.contains('full')) setVoiceFull(false); vSwipe = null; }, { passive: true });
 $('voiceBtn').onclick = () => setVoice(!app.voiceOn);
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input,textarea,select')) { if (e.key === 'Escape' && e.target === input) { input.blur(); app.net && app.net.interrupt(); } return; }
+  if (e.target.matches('input,textarea,select') || e.target.isContentEditable) { if (e.key === 'Escape' && e.target === input) { input.blur(); app.net && app.net.interrupt(); } return; }
   if (document.querySelector('.modal')) return;
   if (e.key === 'm' || e.key === 'M') setVoice(!app.voiceOn);
   if ((e.key === 'f' || e.key === 'F') && app.voiceOn) setVoiceFull(!$('voicePanel').classList.contains('full'));

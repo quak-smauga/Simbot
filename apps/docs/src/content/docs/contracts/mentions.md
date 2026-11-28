@@ -85,6 +85,8 @@ Pomijane: `@` w kodzie, cytacie i cudzysłowie, nieznane nazwy, nieistniejące p
 
 Znaczniki dostają tylko cudze wiadomości (user i inne simy); własne wypowiedzi sim widzi jak napisał. Ręcznie wpisane `<mention` w tekście jest rozbrajane (`&lt;mention`). Stare wiadomości bez `meta.mentions` — liczone przy budowaniu historii (prompt) albo regex po tekście (UI). Odpowiedź sima: w trakcie strumienia regex, po zapisie event `assistant.message` z `mentions` przerysowuje treść. Sim pisze naturalnie `@nazwa` / `@[ścieżka]` — znaczników nie zna z własnego pisania, tylko z opisu w prompcie rozmowy.
 
+W polu wiadomości wzmianki są plakietkami (`public/ui/editor.js`), ale to tylko widok: wysyłany tekst ma dalej `@nazwa` / `@[ścieżka]`, a `meta.mentions` liczy serwer. Głos i wklejony tekst działają tak samo.
+
 ## Łańcuch sim → sim
 
 Odpowiedź sima jest przepuszczana przez ten sam parser (`from` = ten sim). Wołani simy odpowiadają po nim i widzą jego wypowiedź. Limit: domyślnie **3 przekazania** po wiadomości usera (`CHAIN_DEFAULT` w `session.ts`); workflow rozmowy zmienia go polem **„simy wołają się bez Ciebie”** (`workflows.chain`: `null` = domyślnie 3, 10, 30 albo `CHAIN_MAX` = 100 = „Do Stopu”; stałe w `store.ts`). Na limicie event `chain.limit` → linia w wątku z przyciskiem **Kontynuuj** (WS `chain.continue`).

@@ -69,19 +69,20 @@
       </section>
 
       <section class="timeline" id="timeline"><div class="tl" id="tl"></div></section>
-      <button class="jump" id="jumpBtn" hidden data-icon="arrow-down"></button>
 
       <!-- strony zamiast wątku: sim, workflowy, pusto -->
       <section class="page" id="page" hidden></section>
 
       <footer class="composer" id="composer">
         <div class="lead" id="lead" hidden></div>
+        <!-- w stopce, żeby jechał w górę razem z rosnącym polem -->
+        <button class="jump" id="jumpBtn" hidden data-icon="arrow-down" title="Na dół"></button>
         <div class="cbox" id="cbox">
-          <textarea id="input" rows="1" placeholder="Napisz… @ woła sima albo plik" enterkeyhint="send"></textarea>
+          <div class="ed" id="input" data-placeholder="Napisz… @ woła sima albo plik" enterkeyhint="send" aria-label="Wiadomość"></div>
           <button class="ib" id="voiceBtn" title="Głos (M)" data-icon="mic"></button>
           <button class="send" id="sendBtn" title="Wyślij (Enter)" data-icon="arrow-up" disabled></button>
         </div>
-        <div class="cmeta"><span id="metaLeft"><code>@sim</code> rozmawia · <code>@sim.task</code> zleca · <code>@[plik]</code> pokazuje · Shift+Enter nowa linia</span><span class="cmeta__r"><span id="metaRight"></span><button class="mpick" id="modelBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Model"></button></span></div>
+        <div class="cmeta"><span id="metaLeft">@ zawoła sima albo plik · Shift+Enter nowa linia</span><span class="cmeta__r"><span id="metaRight"></span><button class="mpick" id="modelBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Model"></button></span></div>
       </footer>
     </main>
 

@@ -336,7 +336,7 @@ body[data-nav="open"] .nav { transform: none; }
 .memo__det > div { overflow: hidden; }
 .memo__det ul { margin: 6px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 2px; color: var(--ink); }
 .memo__det p { margin: 6px 0 0; font-size: 11.5px; color: var(--ink-3); }
-.jump { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 5; width: 36px; height: 36px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow); animation: up 0.3s var(--ease); }
+.jump { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); z-index: 5; width: 36px; height: 36px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow); animation: up 0.3s var(--ease); }
 
 /* ───────── task: kompaktowy wiersz w czacie + szczegóły (inline na mobile / panel na desktop) ───────── */
 .task { margin: 0 0 0 44px; animation: up 0.35s var(--ease); }
@@ -402,9 +402,22 @@ body[data-nav="open"] .nav { transform: none; }
 body[data-scrolled] .composer::before { opacity: 1; }
 .cbox { max-width: 780px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px 6px 6px 16px; transition: box-shadow 0.25s, border-color 0.25s; position: relative; }
 .cbox:focus-within { border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); box-shadow: var(--shadow); }
-.cbox textarea { flex: 1; resize: none; border: 0; background: transparent; color: var(--ink); font: 16px var(--sans); outline: 0; max-height: 160px; padding: 8px 0; }
-.cbox textarea::placeholder { color: var(--ink-3); }
-.cbox .send { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; transition: transform 0.15s var(--ease), opacity 0.2s; }
+/* pole wiadomości = edytor z plakietkami (editor.js): tekst + <br> + .tok */
+.cbox .ed { flex: 1; min-width: 0; align-self: center; color: var(--ink); font: 16px/1.5 var(--sans); outline: 0; max-height: 160px; overflow-y: auto; padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.cbox .ed.is-empty::before { content: attr(data-placeholder); color: var(--ink-3); pointer-events: none; }
+/* plakietka: atomowa (contenteditable=false), wygląd jak pigułki w wątku; wnętrze nieklikalne, żeby kursor zawsze stawał obok */
+.tok { display: inline-block; vertical-align: baseline; user-select: all; -webkit-user-select: all; border-radius: 6px; margin: 0 1px; }
+.tok > * { pointer-events: none; }
+.tok .mention { display: inline-flex; align-items: center; gap: 4px; line-height: 1.35; }
+.tok__av { display: inline-flex; }
+.tok__av .avatar { --s: 16px; display: block; }
+.ed .tok::selection, .ed .tok *::selection { background: transparent; }
+/* zaznaczona plakietka (Shift+strzałki, ⌘A) — obwódka zamiast systemowego podświetlenia tekstu */
+.ed:focus .tok:has(::selection) { outline: 0; }
+/* wyślij: przy pustym, nieaktywnym polu w spoczynku chowa się — pojawia się przy fokusie, treści albo jako Stop */
+.cbox .send { overflow: hidden; }
+.cbox.is-rest .send { width: 0; margin-left: -8px; opacity: 0; transform: scale(0.6); pointer-events: none; visibility: hidden; transition: transform 0.2s var(--ease), opacity 0.2s, width 0.22s var(--ease), margin 0.22s var(--ease), visibility 0s 0.22s; }
+.cbox .send { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; flex: none; transition: transform 0.2s var(--ease), opacity 0.2s, width 0.22s var(--ease), margin 0.22s var(--ease); }
 .cbox .send:active { transform: scale(0.92); }
 .cbox .send:disabled { opacity: 0.3; }
 .sys__go { margin-left: 4px; padding: 1px 9px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 500; }
@@ -575,7 +588,6 @@ body[data-scrolled] .composer::before { opacity: 1; }
   .work__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 8px 16px; height: 56px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
   .work__body { flex: 1; overflow: auto; padding: 0 16px 24px; }
   .work__body > .full { animation: up 0.3s var(--ease); }
-  .jump { bottom: 90px; }
 }
 @media (min-width: 960px) { .main { grid-column: 2; } .work { grid-column: 3; } }
 /* za wąsko na sidebar + komputer: sidebar zwinięty, przycisk menu wysuwa go jako nakładkę (data-peek) */
@@ -1151,7 +1163,7 @@ body:not([data-page="chat"]) .fpanel { visibility: hidden; }
 
 /* ───────── „Odpowiada: @sim” nad polem (kto usłyszy wiadomość bez @) ───────── */
 /* chip unosi się nad polem (bez tła pod spodem — wątek przewija się za nim, widać tylko pigułkę); klikalne są tylko przyciski */
-.lead { position: absolute; left: 12px; right: 12px; bottom: 100%; max-width: 780px; margin: 0 auto 6px; display: flex; align-items: center; gap: 2px; pointer-events: none; z-index: 4; --lc: var(--ink-3); animation: up 0.25s var(--ease); }
+.lead { position: absolute; left: 12px; right: 12px; bottom: calc(100% - 6px); max-width: 780px; margin: 0 auto 3px; display: flex; align-items: center; gap: 2px; pointer-events: none; z-index: 4; --lc: var(--ink-3); animation: up 0.25s var(--ease); }
 .lead > * { pointer-events: auto; }
 .lead__b { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 5px; border-radius: 999px; font-size: 12.5px; color: var(--ink-2); background: color-mix(in srgb, var(--lc) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--lc) 30%, var(--line)); transition: background 0.2s, border-color 0.2s; }
 .lead__b:hover { background: color-mix(in srgb, var(--lc) 18%, var(--panel)); }

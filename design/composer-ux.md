@@ -1,5 +1,7 @@
 # Kompozytor (pole wiadomości): co mamy, co boli, dokąd idziemy
 
+> **Stan 28.11.2026 (wieczór):** wdrożone wprost w aplikacji, bez osobnego prototypu — `apps/chat/public/ui/editor.js` (wariant A), szybkie zmiany z §4.3–4.5 i plakietki z §4.1. Otwarte: jeden model pliku (§4.2 — tacka załączników została jak była), `picked` od klienta, test na dotyku i z dyktowaniem macOS.
+
 Analiza i brief na przebudowę pola wiadomości Simbota. Stan kodu z 28.11.2026 (gałąź `feat/models-files-room`, po wprowadzeniu `meta.mentions` i `<mention>`). Cel: pole, które zachowuje się jak w Slacku czy Google Chat. Wołany sim albo wskazany plik **wskakuje do pola jako plakietka** (awatar albo ikona plus nazwa), a nie zostaje surowym tekstem `@[raporty/q3.pdf]`.
 
 ## 1. Co jest dziś

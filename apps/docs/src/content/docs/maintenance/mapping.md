@@ -23,6 +23,7 @@ sidebar:
 | `apps/chat/src/bots.ts` | [Chat server → prompt](/components/chat/#prompt-systemowy-sima), [Pamięć](/capabilities/memory/) |
 | `apps/chat/src/store.ts`, `context.ts` | [Dane i pamięć](/architecture/data/) |
 | `apps/chat/src/recall.ts` | [Pamięć i memory.search](/capabilities/memory/) |
+| `apps/chat/public/ui/editor.js`, `public/ui/mentions.js` | [UI](/components/ui/), [Mentions](/contracts/mentions/) |
 | `apps/chat/src/files.ts`, `public/ui/attach.js`, `public/ui/files.js` | [Pliki rozmowy](/capabilities/files/), [REST](/api/chat-rest/), [UI](/components/ui/) |
 | `apps/chat/src/models.ts`, `public/ui/models.js` | [REST](/api/chat-rest/), [UI](/components/ui/), [Konfiguracja](/development/configuration/) |
 | `apps/chat/src/agent-link.ts` | [Procesy i komunikacja](/architecture/system/) |

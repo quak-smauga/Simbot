@@ -7,6 +7,13 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-11-28 — pole wiadomości z plakietkami
+
+- `public/ui/editor.js`: `textarea` zastąpione edytorem `contenteditable` z atomowymi plakietkami (sim z awatarem, Ty, plik, folder). Format wysyłki (WS `text`) bez zmian — edytor serializuje plakietki do `@nazwa` / `@[ścieżka]`.
+- `mentions.js` wstawia plakietki; ręcznie wpisane i wklejone wzmianki też się zamieniają; kopiowanie daje tekst.
+- Przycisk wysyłania chowa się przy pustym, nieaktywnym polu; chip „Odpowiada” bliżej ramki; pod polem krótka podpowiedź bez składni.
+- Strony docsów: [UI](/components/ui/), [Mentions](/contracts/mentions/). Analiza: `design/composer-ux.md`.
+
 ## 2026-11-28 — wzmianki jako dane (`meta.mentions`, `<mention>`)
 
 - Core: `markMentions()` (simy, user, pliki, foldery; zawołany vs `ref`) i `tagMentions()` → `<mention sim|user|file|folder="…">`; typy `MentionMark`, `MentionKind`.

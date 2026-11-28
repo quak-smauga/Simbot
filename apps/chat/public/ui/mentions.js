@@ -1,7 +1,7 @@
 // MENTIONS — podpowiedzi @ w composerze. Piszesz "@" → lista simów (+ Ty), filtrowana w locie; po wybraniu sima
 // "." → akcje (@sim.task). Pliki i foldery rozmowy też: "@ra" podpowiada simy, a pod nimi pasujące pliki; "@[" — same
-// pliki (dowolne znaki w nazwie). Wybrany plik wstawia się jako @[ścieżka] — serwer dorzuca go (folder: całą
-// zawartość) do tej tury. Strzałki / Tab / Enter wybierają, Esc chowa. Parser po stronie serwera robi resztę.
+// pliki (dowolne znaki w nazwie). Wybór wskakuje do pola jako plakietka (editor.js); w wysyłanym tekście to dalej
+// @nazwa / @[ścieżka] — serwer dorzuca plik (folder: całą zawartość) do tej tury. Strzałki / Tab / Enter wybierają, Esc chowa.
 import { esc } from './dom.js';
 import { makeAvatar } from './avatar.js';
 import { icon } from './icons.js';
@@ -15,25 +15,29 @@ function matchFiles(all, q, n) {
   const hit = all.filter(e => !s || e.name.toLowerCase().includes(s) || e.path.toLowerCase().includes(s));
   const rank = e => (e.name.toLowerCase().startsWith(s) ? 0 : 1) * 2 + (e.type === 'dir' ? 0 : 1);
   return hit.sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path, 'pl')).slice(0, n)
-    .map(e => ({ name: e.path, label: e.name + (e.type === 'dir' ? '/' : ''), desc: e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : '', kind: 'file', icon: fileIcon(e), insert: `@[${e.path}]`, entry: e }));
+    .map(e => ({ name: e.path, label: e.name + (e.type === 'dir' ? '/' : ''), desc: e.path.includes('/') ? e.path.slice(0, e.path.lastIndexOf('/')) : '', kind: 'file', icon: fileIcon(e), spec: { kind: 'path', id: e.path }, entry: e }));
 }
 
-/** items(): [{ name, label, desc, cfg, kind:'sim'|'user' }]; files(): wpisy z folderu rozmowy ({ name, path, type, kind }). */
-export function attachMentions(textarea, { items, anchor, files = () => [] }) {
+/**
+ * items(): [{ name, label, desc, cfg, kind:'sim'|'user' }]; files(): wpisy z folderu rozmowy ({ name, path, type, kind }).
+ * `editor` = pole z plakietkami (editor.js): czytamy tekst przed kursorem, a wybór wstawiamy jako plakietkę.
+ */
+export function attachMentions(editor, { items, anchor, files = () => [] }) {
+  const field = editor.el;
   const pop = document.createElement('div'); pop.className = 'mpop'; pop.hidden = true;
   anchor.append(pop);
-  let list = [], idx = 0, range = null; // range = { start, end, mode:'name'|'action', name }
+  let list = [], idx = 0, range = null; // range = { len, mode:'name'|'action'|'file', name, q } — len znaków przed kursorem do podmiany
 
   function scan() {
-    const v = textarea.value, c = textarea.selectionStart;
-    const before = v.slice(0, c);
-    const f = /(^|[^\p{L}\p{N}_@])@\[([^\]\n]*)$/u.exec(before);
-    if (f) return { start: c - f[0].length + f[1].length, end: c, mode: 'file', q: f[2] };
-    const m = /(^|[^\p{L}\p{N}_@])@([a-z0-9-]*)(?:\.([a-z]*))?$/iu.exec(before);
+    const b = editor.before();
+    if (!b) return null;
+    const f = /(^|[^\p{L}\p{N}_@])@\[([^\]\n]*)$/u.exec(b.text);
+    if (f) return { len: f[0].length - f[1].length, mode: 'file', q: f[2] };
+    const m = /(^|[^\p{L}\p{N}_@])@([a-z0-9-]*)(?:\.([a-z]*))?$/iu.exec(b.text);
     if (!m) return null;
-    const start = c - m[0].length + m[1].length;
-    if (m[3] !== undefined) return { start, end: c, mode: 'action', name: m[2].toLowerCase(), q: m[3].toLowerCase() };
-    return { start, end: c, mode: 'name', q: m[2].toLowerCase() };
+    const len = m[0].length - m[1].length;
+    if (m[3] !== undefined) return { len, mode: 'action', name: m[2].toLowerCase(), q: m[3].toLowerCase() };
+    return { len, mode: 'name', q: m[2].toLowerCase() };
   }
   function render() {
     range = scan();
@@ -41,11 +45,11 @@ export function attachMentions(textarea, { items, anchor, files = () => [] }) {
     if (range.mode === 'file') {
       list = matchFiles(files(), range.q, 10);
     } else if (range.mode === 'name') {
-      const sims = items().filter(i => i.name.startsWith(range.q)).slice(0, 8).map(i => ({ ...i, insert: `@${i.name}` }));
+      const sims = items().filter(i => i.name.startsWith(range.q)).slice(0, 8).map(i => ({ ...i, spec: { kind: 'name', id: i.name } }));
       list = [...sims, ...matchFiles(files(), range.q, Math.max(3, 9 - sims.length))];
     } else {
       const sim = items().find(i => i.name === range.name && i.kind === 'sim');
-      list = sim ? ACTIONS.filter(a => a.name.startsWith(range.q)).map(a => ({ name: a.name, label: `@${sim.name}.${a.name}`, desc: `${a.label} — ${a.desc}`, cfg: sim.cfg, insert: `@${sim.name}.${a.name}` })) : [];
+      list = sim ? ACTIONS.filter(a => a.name.startsWith(range.q)).map(a => ({ name: a.name, label: `@${sim.name}.${a.name}`, desc: `${a.label} — ${a.desc}`, cfg: sim.cfg, spec: { kind: 'name', id: sim.name, action: a.name } })) : [];
     }
     if (!list.length) return hide();
     idx = Math.min(idx, list.length - 1);
@@ -56,28 +60,15 @@ export function attachMentions(textarea, { items, anchor, files = () => [] }) {
   function hide() { pop.hidden = true; list = []; range = null; }
   function pick(n) {
     const it = list[n]; if (!it || !range) return;
-    const v = textarea.value;
-    const tail = v.slice(range.end);
-    const ins = it.insert + (tail.startsWith(' ') ? '' : ' ');
-    textarea.value = v.slice(0, range.start) + ins + tail;
-    const pos = range.start + ins.length;
-    textarea.setSelectionRange(pos, pos);
-    textarea.dispatchEvent(new Event('input'));
+    const len = range.len;
     hide();
-    textarea.focus();
+    editor.insertToken(it.spec, { replace: len });
   }
-  textarea.addEventListener('input', e => {
-    // po wyborze sima wstawiamy spację; kropka zaraz po niej = akcja → sklej "@sim ." w "@sim."
-    if (e.inputType === 'insertText' && e.data === '.') {
-      const c = textarea.selectionStart, v = textarea.value;
-      const m = /@[a-z0-9-]+ \.$/i.exec(v.slice(0, c));
-      if (m) { textarea.value = v.slice(0, c - 2) + '.' + v.slice(c); textarea.setSelectionRange(c - 1, c - 1); }
-    }
-    render();
-  });
-  textarea.addEventListener('click', render);
-  textarea.addEventListener('blur', () => setTimeout(hide, 120));
-  textarea.addEventListener('keydown', e => {
+  field.addEventListener('ed:change', render);
+  field.addEventListener('click', render);
+  field.addEventListener('keyup', e => { if (/^(Arrow(Left|Right)|Home|End)$/.test(e.key)) render(); });
+  field.addEventListener('blur', () => setTimeout(hide, 120));
+  field.addEventListener('keydown', e => {
     if (pop.hidden) return;
     if (e.key === 'ArrowDown') { idx = (idx + 1) % list.length; render(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { idx = (idx - 1 + list.length) % list.length; render(); e.preventDefault(); }
