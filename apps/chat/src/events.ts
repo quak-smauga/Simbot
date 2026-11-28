@@ -3,7 +3,7 @@
 // W rozmowie może być wielu simów — eventy sima niosą `bot` (kto mówi / pracuje).
 // Eventy z agent servera przychodzą SSE i są re-emitowane 1:1 pod swoją nazwą (payload = AgentEvent).
 import type { FoundConversation } from "./recall.js";
-import type { AgentEvent, EventBus, MentionAction } from "@qwe/core";
+import type { AgentEvent, EventBus, MentionAction, MentionMark } from "@qwe/core";
 import type { VoiceEvents } from "@qwe/voice";
 
 export type AgentState = "idle" | "listening" | "thinking" | "speaking" | "working" | "waiting_user";
@@ -13,7 +13,7 @@ export interface ChatEvents extends VoiceEvents {
   "user.utterance": { pcm: Buffer; sampleRate: number; durationMs: number };
   /** VAD zamknął wypowiedź — UI mruga, zanim przyjdzie transkrypcja. */
   "user.heard": { durationMs: number };
-  "user.text": { text: string; source: "stt" | "typed"; messageId?: string; author: string; files?: string[] };
+  "user.text": { text: string; source: "stt" | "typed"; messageId?: string; author: string; files?: string[]; mentions?: MentionMark[] };
   "user.level": { rms: number; speaking: boolean };
   "user.interrupt": {};
   "user.command": { command: string; text: string };
@@ -29,7 +29,7 @@ export interface ChatEvents extends VoiceEvents {
   "chain.limit": { hops: number; limit: number; next: string[]; by: string };
   "agent.thinking": { turn: number; bot: string };
   "agent.error": { message: string; bot?: string };
-  "assistant.message": { messageId: string; text: string; bot: string };
+  "assistant.message": { messageId: string; text: string; bot: string; mentions?: MentionMark[] };
   /** Sim zawołał usera (@imię) — powiadomienie. */
   "mention.user": { bot: string; text: string; messageId: string };
 

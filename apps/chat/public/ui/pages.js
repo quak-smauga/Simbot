@@ -42,18 +42,43 @@ async function renderUserMemory(host) {
   draw();
 }
 
+/**
+ * Limit łańcucha sim→sim: ile razy simy mogą się zawołać bez Ciebie. Chipy zamiast pola liczbowego — typowe wybory od razu
+ * widać i nie da się wpisać bzdury. null = domyślny (3), max = „Do Stopu” (bezpiecznik po stronie serwera).
+ */
+const CHAIN_HINT = {
+  default: 'Krótka wymiana — potem simy czekają na Ciebie (w wątku pojawi się „Kontynuuj”).',
+  10: 'Dłuższa narada, np. księgowy ↔ audytor sprawdzają się nawzajem.',
+  30: 'Długa praca w parze, np. kameramen ↔ kierowca krok po kroku.',
+  max: 'Grają, aż klikniesz Stop albo napiszesz. Bezpiecznik: 100 wymian.',
+};
+const chainChoices = app => { const { default: d = 3, max = 100 } = app.config.chain || {}; return [{ v: null, label: String(d), hint: CHAIN_HINT.default }, { v: 10, label: '10', hint: CHAIN_HINT[10] }, { v: 30, label: '30', hint: CHAIN_HINT[30] }, { v: max, label: 'Do Stopu', hint: CHAIN_HINT.max }]; };
+/** Plakietka na liście workflowów — tylko gdy limit nie jest domyślny. */
+export const chainBadge = (app, chain) => (chain == null ? '' : chain >= (app.config.chain?.max ?? 100) ? '↻ do Stopu' : `↻ ${chain}`);
+
 /** Edytor workflow (nowy albo istniejący). Zwraca zapisany workflow. */
 export function workflowEditor(app, wf) {
   return modal((box, close) => {
+    const choices = chainChoices(app);
+    let chain = wf ? wf.chain ?? null : null;
+    // wartość spoza chipów (np. przeniesiona z dawnej linii „łańcuch: 20”) — pokazujemy ją jako dodatkowy chip
+    if (chain != null && !choices.some(c => c.v === chain)) choices.splice(choices.length - 1, 0, { v: chain, label: String(chain), hint: 'Twój limit.' });
     box.innerHTML = `<h3>${wf ? 'Workflow' : 'Nowy workflow'}</h3><p>Instrukcja dla simów w rozmowie: kto za co odpowiada, w jakiej kolejności, co wymaga potwierdzenia. Trafia do promptu każdego sima w tej rozmowie.</p>
       <div class="form"><label class="field"><span>nazwa</span><input id="wfName" value="${esc(wf?.name || '')}" placeholder="np. Faktura z kontrolą" /></label>
+      <div class="field"><span>simy wołają się bez Ciebie</span><div class="seg" id="wfChain" role="radiogroup">${choices.map(c => `<button type="button" role="radio" data-v="${c.v ?? ''}">${esc(c.label)}${c.v === null ? '<i> · domyślnie</i>' : ''}</button>`).join('')}</div><small class="muted" id="wfChainHint"></small></div>
       <label class="field"><span>treść (markdown)</span><textarea id="wfBody" style="min-height:220px" placeholder="1. @ksiegowy wystawia fakturę w inFakcie.&#10;2. Zanim kliknie „Wystaw”, @audytor sprawdza kontrahenta, kwoty i VAT.&#10;3. Audytor woła @kacper do potwierdzenia.">${esc(wf?.body || '')}</textarea></label></div>
       <div class="modal__foot"><span class="muted" id="wfErr"></span>${wf ? '<button class="btn btn--danger" data-del>Usuń</button>' : ''}<button class="btn" data-c>Anuluj</button><button class="btn btn--primary" data-ok>Zapisz</button></div>`;
+    const paint = () => {
+      box.querySelectorAll('#wfChain [data-v]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.v === '' ? null : Number(b.dataset.v)) === chain)));
+      box.querySelector('#wfChainHint').textContent = choices.find(c => c.v === chain)?.hint || '';
+    };
+    box.querySelectorAll('#wfChain [data-v]').forEach(b => b.onclick = () => { chain = b.dataset.v === '' ? null : Number(b.dataset.v); paint(); });
+    paint();
     box.querySelector('[data-c]').onclick = () => close(undefined);
     box.querySelector('[data-ok]').onclick = async () => {
       const name = box.querySelector('#wfName').value.trim(), body = box.querySelector('#wfBody').value;
       if (!name) { box.querySelector('#wfErr').textContent = 'podaj nazwę'; return; }
-      try { const w = wf ? await api.patch(`/api/workflows/${wf.id}`, { name, body }) : await api.post('/api/workflows', { name, body }); await app.loadConfig(); close(w); } catch (e) { box.querySelector('#wfErr').textContent = e.message; }
+      try { const w = wf ? await api.patch(`/api/workflows/${wf.id}`, { name, body, chain }) : await api.post('/api/workflows', { name, body, chain }); await app.loadConfig(); close(w); } catch (e) { box.querySelector('#wfErr').textContent = e.message; }
     };
     const del = box.querySelector('[data-del]'); if (del) del.onclick = async () => { if (!(await confirmBox('Usunąć workflow?', `„${wf.name}” zniknie z rozmów, które go mają.`))) return; await api.del(`/api/workflows/${wf.id}`); await app.loadConfig(); close(null); };
   }, { wide: true });
@@ -63,7 +88,7 @@ export async function renderWorkflowsPage(app) {
   const { workflows } = await api.get('/api/workflows');
   const page = $('page');
   page.innerHTML = `<div class="pg"><div class="pg__head"><div style="flex:1"><div class="pg__name">Workflowy</div><div class="muted" style="margin-top:4px">Scenariusze dla simów: dopinasz do rozmowy, a simy wiedzą, kto za co odpowiada i co wymaga Twojego potwierdzenia.</div><div class="pg__actions"><button class="btn btn--primary" id="wfNew">+ Nowy workflow</button></div></div></div>
-    <section><div class="wfl">${workflows.length ? workflows.map(w => `<button class="wfr" data-id="${esc(w.id)}"><span style="min-width:0;flex:1"><b>${esc(w.name)}</b><small>${esc(w.body.split('\n').find(l => l.trim()) || 'pusty')}</small></span><span class="t">${timeAgo(w.updated_at)}</span></button>`).join('') : '<div class="muted">Jeszcze żadnego. Przykład: „@ksiegowy wystawia, @audytor sprawdza, potem woła mnie do potwierdzenia”.</div>'}</div></section></div>`;
+    <section><div class="wfl">${workflows.length ? workflows.map(w => `<button class="wfr" data-id="${esc(w.id)}"><span style="min-width:0;flex:1"><b>${esc(w.name)}${chainBadge(app, w.chain) ? ` <em class="wfr__chain">${chainBadge(app, w.chain)}</em>` : ''}</b><small>${esc(w.body.split('\n').find(l => l.trim()) || 'pusty')}</small></span><span class="t">${timeAgo(w.updated_at)}</span></button>`).join('') : '<div class="muted">Jeszcze żadnego. Przykład: „@ksiegowy wystawia, @audytor sprawdza, potem woła mnie do potwierdzenia”.</div>'}</div></section></div>`;
   $('wfNew').onclick = async () => { await workflowEditor(app); renderWorkflowsPage(app); };
   page.querySelectorAll('.wfr').forEach(b => b.onclick = async () => { await workflowEditor(app, workflows.find(w => w.id === b.dataset.id)); renderWorkflowsPage(app); });
 }

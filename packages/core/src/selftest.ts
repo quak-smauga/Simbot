@@ -4,7 +4,7 @@ import { ToolStreamParser, parseNativeBlock, withClosedTag } from "./nativeapi.j
 import { executePlan, validatePlan } from "./plan.js";
 import { extractJson } from "./llm.js";
 import { matchVoiceCommand, containsPhrase } from "./text.js";
-import { parseMentions, resolveTargets, userSlug, voiceAddress } from "./mentions.js";
+import { markMentions, parseMentions, resolveTargets, tagMentions, userSlug, voiceAddress } from "./mentions.js";
 
 let n = 0;
 const test = async (name: string, fn: () => void | Promise<void>) => {
@@ -164,6 +164,28 @@ await test("mentions: @sim, @sim.task, @user, nieznany, spoza rozmowy, bez @ →
   assert.equal(userSlug("Kacper Walczak"), "kacper");
   assert.equal(userSlug("Łukasz"), "lukasz");
   assert.equal(userSlug(""), "ty");
+});
+
+await test("wzmianki jako dane: markMentions → <mention> (simy, user, pliki, ref, rozbrajanie)", () => {
+  const known = ["sima", "ksiegowy"];
+  const file = (p: string) => (p === "raporty" ? "folder" : p.endsWith(".pdf") ? "file" : null);
+  // user: zawołani = calls; plik i folder z folderu rozmowy; nieistniejący plik i nieznany sim zostają tekstem
+  const u = "@ksiegowy.task policz @[raporty/q3.pdf] i @[raporty], @nikt, @[brak.txt], pytaj @kacper";
+  const um = markMentions(u, { known, user: "kacper", calls: ["ksiegowy"], file });
+  assert.deepEqual(um.map((m) => [m.kind, m.id, m.action ?? "", m.ref ?? false]), [["sim", "ksiegowy", "task", false], ["file", "raporty/q3.pdf", "", false], ["folder", "raporty", "", false], ["user", "kacper", "", false]]);
+  assert.equal(
+    tagMentions(u, um),
+    '<mention sim="ksiegowy" action="task">@ksiegowy.task</mention> policz <mention file="raporty/q3.pdf">@[raporty/q3.pdf]</mention> i <mention folder="raporty">@[raporty]</mention>, @nikt, @[brak.txt], pytaj <mention user="kacper">@kacper</mention>',
+  );
+  // sim: woła tylko @ na początku zdania, w środku zdania to ref; siebie nie oznacza; kod i cytat to nie wzmianki
+  const s = "Napisał @sima wcześniej. @ksiegowy, sprawdź. A `@sima` w kodzie i „@ksiegowy” w cudzysłowie.";
+  const sm = markMentions(s, { known, user: "kacper", from: "ksiegowy" });
+  assert.deepEqual(sm.map((m) => [m.id, m.ref ?? false]), [["sima", true]]);
+  assert.match(tagMentions(s, markMentions(s, { known, user: "kacper", from: "sima" })), /<mention sim="ksiegowy">@ksiegowy<\/mention>, sprawdź/);
+  // ktoś wpisał znacznik ręcznie — nie udaje wzmianki
+  assert.equal(tagMentions('patrz <mention sim="sima">x</mention>', []), 'patrz &lt;mention sim="sima">x&lt;/mention>');
+  // przesunięte znaczniki (np. stara meta) — pomijane, tekst zostaje cały
+  assert.equal(tagMentions("cześć", [{ kind: "sim", id: "sima", i: 2, n: 5 }]), "cześć");
 });
 
 console.log(`core: ${n} testów OK`);

@@ -61,9 +61,33 @@ W rozmowie z więcej niż jednym simem (`BotRunnerOptions.room`) wiadomości use
 
 `to` ustala aplikacja, nie model: u usera to `meta.to` zapisane przy wiadomości (kto odpowiadał — zawołani albo prowadzący), u sima — kogo zawołał według tych samych reguł (`opens`, bez kodu i cytatów). Własne wypowiedzi sim widzi jako zwykłe tury `assistant`. Rozmowa 1:1 — wiadomości usera bez znacznika. Sim pisze zwykły tekst, bez znaczników.
 
+## Wzmianki jako dane: `meta.mentions` i `<mention>`
+
+Tekst wiadomości w bazie zostaje ludzki (`@ksiegowy`, `@[raporty/q3.pdf]`) — kopiowanie, szukanie i pamięć widzą zwykły tekst. Przy zapisie aplikacja rozpoznaje wzmianki **tymi samymi regułami co routing** (`markMentions()` w `packages/core/src/mentions.ts`) i zapisuje je obok tekstu:
+
+```ts
+meta.mentions = [
+  { kind: "sim", id: "ksiegowy", i: 0, n: 9 },                       // zawołany
+  { kind: "sim", id: "sima", i: 40, n: 5, ref: true },              // tylko wspomniany (sim w środku zdania; user: spoza Targets.bots)
+  { kind: "file", id: "raporty/q3.txt", i: 60, n: 17 },             // @[…] istniejący w folderze rozmowy (folder → kind "folder")
+  { kind: "user", id: "kacper", i: 90, n: 7 },
+]
+```
+
+Pomijane: `@` w kodzie, cytacie i cudzysłowie, nieznane nazwy, nieistniejące pliki, sim piszący o sobie. To jedyne źródło prawdy dla obu widoków:
+
+| | UI (`dom.js`: `holdMarks` / `fillMarks`) | prompt (`tagMentions()`, `chat.ts` `history()`) |
+|---|---|---|
+| sim zawołany | kolorowa pigułka | `<mention sim="ksiegowy">@ksiegowy</mention>` (+ `action="task"`) |
+| sim wspomniany | sama nazwa w kolorze, bez pigułki | `<mention sim="sima" ref>@sima</mention>` |
+| user | pigułka „ja” | `<mention user="kacper">@kacper</mention>` |
+| plik / folder | chip pliku (klik → panel plików) | `<mention file="…">` / `<mention folder="…">` |
+
+Znaczniki dostają tylko cudze wiadomości (user i inne simy); własne wypowiedzi sim widzi jak napisał. Ręcznie wpisane `<mention` w tekście jest rozbrajane (`&lt;mention`). Stare wiadomości bez `meta.mentions` — liczone przy budowaniu historii (prompt) albo regex po tekście (UI). Odpowiedź sima: w trakcie strumienia regex, po zapisie event `assistant.message` z `mentions` przerysowuje treść. Sim pisze naturalnie `@nazwa` / `@[ścieżka]` — znaczników nie zna z własnego pisania, tylko z opisu w prompcie rozmowy.
+
 ## Łańcuch sim → sim
 
-Odpowiedź sima jest przepuszczana przez ten sam parser (`from` = ten sim). Wołani simy odpowiadają po nim i widzą jego wypowiedź. Limit: domyślnie **3 przekazania** po wiadomości usera (`CHAIN_DEFAULT` w `session.ts`); workflow rozmowy zmienia go linią `łańcuch: 20` albo `łańcuch: bez limitu` (do Stopu, bezpiecznik `CHAIN_HARD` = 100) — `chainLimitOf()`. Na limicie event `chain.limit` → linia w wątku z przyciskiem **Kontynuuj** (WS `chain.continue`).
+Odpowiedź sima jest przepuszczana przez ten sam parser (`from` = ten sim). Wołani simy odpowiadają po nim i widzą jego wypowiedź. Limit: domyślnie **3 przekazania** po wiadomości usera (`CHAIN_DEFAULT` w `session.ts`); workflow rozmowy zmienia go polem **„simy wołają się bez Ciebie”** (`workflows.chain`: `null` = domyślnie 3, 10, 30 albo `CHAIN_MAX` = 100 = „Do Stopu”; stałe w `store.ts`). Na limicie event `chain.limit` → linia w wątku z przyciskiem **Kontynuuj** (WS `chain.continue`).
 
 **Stop**: przycisk wysyłania zamienia się w Stop, gdy simy myślą/mówią, a pole jest puste. Stop i Esc (WS `interrupt`) przerywają bieżącą wypowiedź i kończą łańcuch; nowa wiadomość usera też kończy łańcuch (po bieżącej wypowiedzi) i ma pierwszeństwo. Zadania komputera trwają — te anuluje się wprost.
 

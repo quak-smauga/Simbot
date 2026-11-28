@@ -85,6 +85,14 @@ export function cleanRel(rel: string): string {
 function absIn(dir: string, rel: string): string {
   return join(resolve(dir), cleanRel(rel));
 }
+/** @[ścieżka] → plik / folder w folderze rozmowy (markMentions); nie ma → null. */
+export function fileKind(dir: string, rel: string): "file" | "folder" | null {
+  const r = cleanRel(rel);
+  if (!r) return null;
+  const p = absIn(dir, r);
+  if (!existsSync(p)) return null;
+  return statSync(p).isDirectory() ? "folder" : "file";
+}
 /** Plik w folderze (bez wychodzenia poza folder). */
 function pathIn(dir: string, name: string): string | null {
   const rel = cleanRel(name);

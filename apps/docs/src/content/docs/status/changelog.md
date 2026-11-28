@@ -7,6 +7,20 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-11-28 — wzmianki jako dane (`meta.mentions`, `<mention>`)
+
+- Core: `markMentions()` (simy, user, pliki, foldery; zawołany vs `ref`) i `tagMentions()` → `<mention sim|user|file|folder="…">`; typy `MentionMark`, `MentionKind`.
+- Chat: `meta.mentions` przy wiadomościach usera i simów (`Session.mark()`, `BotRunnerOptions.mark`); historia dla modelu z `<mention>` w cudzych wiadomościach; `to` w `<msg>` z wzmianek. Eventy `user.text` i `assistant.message` niosą `mentions`.
+- UI: pigułki z `meta.mentions` po pozycjach (`holdMarks` / `fillMarks`) — `@` w kodzie i cudzysłowie zostaje tekstem, sim tylko wspomniany bez pigułki.
+- Strony docsów: [Mentions](/contracts/mentions/), [WS](/api/chat-ws/), [UI](/components/ui/).
+
+## 2026-11-28 — limit łańcucha jako pole workflow
+
+- Kolumna `workflows.chain` (`null` = domyślnie 3, `CHAIN_MAX` = 100 = „Do Stopu”) zamiast linii `łańcuch:` w treści; migracja przenosi stare linie do pola i wycina je z tekstu. `chainLimitOf()` usunięte.
+- REST: `POST/PATCH /api/workflows` przyjmują `chain`; `/api/config` zwraca `workflows[].chain` i `chain: { default, max }`.
+- UI: w edytorze workflow przełącznik „simy wołają się bez Ciebie”: 3 · 10 · 30 · Do Stopu (z opisem pod spodem); plakietka „↻ …” na liście workflowów.
+- Strony docsów: [Mentions](/contracts/mentions/), [REST](/api/chat-rest/), [Pojęcia](/overview/concepts/), [Cykl życia](/architecture/lifecycle/).
+
 ## 2026-11-28 — Simbot.app (electron-builder)
 
 - `apps/desktop/scripts/stage.mjs`: runtime dla paczki (esbuild, układ jak w monorepo, playwright, helper, simy z `examples/`); electron-builder w `apps/desktop/package.json`; skróty `pnpm app`, `pnpm app:dmg`.

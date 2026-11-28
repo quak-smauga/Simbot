@@ -27,7 +27,7 @@ import { Router, commonConfig, createLlm, json, readJson, serveStatic, userSlug,
 import { voiceConfigFromEnv } from "@qwe/voice";
 import { BotRegistry, DEFAULT_USER, SIMA, botView, type UserProfile } from "./bots.js";
 import { SessionHub } from "./hub.js";
-import { Store } from "./store.js";
+import { CHAIN_DEFAULT, CHAIN_MAX, Store } from "./store.js";
 import { attachWs } from "./ws.js";
 import { registerMcpRoutes } from "./mcp.js";
 import { LLM_SETTING, registerModelRoutes } from "./models.js";
@@ -67,7 +67,8 @@ r.get("/api/config", (_q, res) =>
     bots: bots.visible().map(botView),
     sima: botView(bots.sima()),
     builtinAvailable: bots.builtinAvailable,
-    workflows: store.listWorkflows().map((w) => ({ id: w.id, name: w.name })),
+    workflows: store.listWorkflows().map((w) => ({ id: w.id, name: w.name, chain: w.chain })),
+    chain: { default: CHAIN_DEFAULT, max: CHAIN_MAX },
   }),
 );
 
@@ -153,15 +154,17 @@ r.put("/api/bots/:name/memory", async (q, res) => {
 
 // ───────── workflowy ─────────
 r.get("/api/workflows", (_q, res) => json(res, { workflows: store.listWorkflows() }));
+/** Limit łańcucha z API: null = domyślny, liczba 0…CHAIN_MAX (CHAIN_MAX = „Do Stopu”); undefined = bez zmiany. */
+const chainOf = (v: unknown): number | null | undefined => (v === undefined ? undefined : v === null ? null : Number.isInteger(v) ? Math.min(Math.max(v as number, 0), CHAIN_MAX) : undefined);
 r.post("/api/workflows", async (q, res) => {
-  const body = await readJson<{ name?: string; body?: string }>(q);
+  const body = await readJson<{ name?: string; body?: string; chain?: number | null }>(q);
   const name = (body.name ?? "").trim().slice(0, 60);
   if (!name) return json(res, { error: "podaj nazwę" }, 400);
-  json(res, store.createWorkflow(name, body.body ?? ""), 201);
+  json(res, store.createWorkflow(name, body.body ?? "", chainOf(body.chain) ?? null), 201);
 });
 r.patch("/api/workflows/:id", async (q, res) => {
-  const body = await readJson<{ name?: string; body?: string }>(q);
-  const w = store.updateWorkflow(q.params.id, { name: body.name?.trim().slice(0, 60), body: body.body });
+  const body = await readJson<{ name?: string; body?: string; chain?: number | null }>(q);
+  const w = store.updateWorkflow(q.params.id, { name: body.name?.trim().slice(0, 60), body: body.body, chain: chainOf(body.chain) });
   w ? json(res, w) : json(res, { error: "nieznany workflow" }, 404);
 });
 r.delete("/api/workflows/:id", (q, res) => {

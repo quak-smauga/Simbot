@@ -48,10 +48,16 @@ export interface EventRow {
   task_id: string | null;
   data: string;
 }
+/** Ile razy z rzędu simy mogą się wołać bez usera: domyślnie (chain = NULL) i bezpiecznik „Do Stopu”. */
+export const CHAIN_DEFAULT = 3;
+export const CHAIN_MAX = 100;
+
 export interface WorkflowRow {
   id: string;
   name: string;
   body: string;
+  /** limit łańcucha sim→sim w rozmowach z tym workflow; null = CHAIN_DEFAULT, CHAIN_MAX = „Do Stopu” */
+  chain: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -88,12 +94,28 @@ export class Store {
     this.addColumn("sessions", "recap_seq", "INTEGER NOT NULL DEFAULT 0");
     // 1 = tytuł nadany ręcznie przez usera (recap go nie podmienia)
     this.addColumn("sessions", "title_manual", "INTEGER NOT NULL DEFAULT 0");
+    // limit łańcucha sim→sim jako pole workflow (dawniej linia „łańcuch: N” w treści — przenosimy ją raz i wycinamy z tekstu)
+    if (this.addColumn("workflows", "chain", "INTEGER")) this.migrateChainLines();
     // stara sesja z jednym botem (kolumna agent) → members
     this.db.exec("UPDATE sessions SET members = '[\"' || agent || '\"]' WHERE agent IS NOT NULL AND members = '[]'");
   }
-  private addColumn(table: string, col: string, def: string) {
+  /** true = kolumna właśnie dodana (pierwszy start po zmianie schematu). */
+  private addColumn(table: string, col: string, def: string): boolean {
     const cols = (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
-    if (!cols.includes(col)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    if (cols.includes(col)) return false;
+    this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    return true;
+  }
+  private migrateChainLines() {
+    const LINE = /^[ \t>*-]*(?:łańcuch|lancuch|chain)\s*:\s*(.+)\n?/im;
+    for (const w of this.db.prepare("SELECT id, body FROM workflows").all() as { id: string; body: string }[]) {
+      const m = LINE.exec(w.body);
+      if (!m) continue;
+      const v = m[1].trim().toLowerCase();
+      const n = /^(bez limitu|brak|∞|nieskończon|unlimited|none|off)/.test(v) ? CHAIN_MAX : parseInt(v, 10);
+      if (!Number.isFinite(n)) continue;
+      this.db.prepare("UPDATE workflows SET chain = ?, body = ? WHERE id = ?").run(Math.min(Math.max(n, 0), CHAIN_MAX), w.body.replace(LINE, "").trim(), w.id);
+    }
   }
   private row(r: SessionRaw | undefined): SessionRow | undefined {
     if (!r) return undefined;
@@ -229,16 +251,18 @@ export class Store {
   getWorkflow(id: string): WorkflowRow | undefined {
     return this.db.prepare("SELECT * FROM workflows WHERE id = ?").get(id) as unknown as WorkflowRow | undefined;
   }
-  createWorkflow(name: string, body: string): WorkflowRow {
+  createWorkflow(name: string, body: string, chain: number | null = null): WorkflowRow {
     const t = now();
-    const row: WorkflowRow = { id: newId("wf"), name, body, created_at: t, updated_at: t };
-    this.db.prepare("INSERT INTO workflows (id, name, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(row.id, name, body, t, t);
+    const row: WorkflowRow = { id: newId("wf"), name, body, chain, created_at: t, updated_at: t };
+    this.db.prepare("INSERT INTO workflows (id, name, body, chain, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(row.id, name, body, chain, t, t);
     return row;
   }
-  updateWorkflow(id: string, patch: { name?: string; body?: string }): WorkflowRow | undefined {
+  /** `chain: undefined` = bez zmiany, `null` = domyślny limit. */
+  updateWorkflow(id: string, patch: { name?: string; body?: string; chain?: number | null }): WorkflowRow | undefined {
     const w = this.getWorkflow(id);
     if (!w) return undefined;
-    this.db.prepare("UPDATE workflows SET name = ?, body = ?, updated_at = ? WHERE id = ?").run(patch.name ?? w.name, patch.body ?? w.body, now(), id);
+    const chain = patch.chain === undefined ? w.chain : patch.chain;
+    this.db.prepare("UPDATE workflows SET name = ?, body = ?, chain = ?, updated_at = ? WHERE id = ?").run(patch.name ?? w.name, patch.body ?? w.body, chain, now(), id);
     return this.getWorkflow(id);
   }
   deleteWorkflow(id: string) {

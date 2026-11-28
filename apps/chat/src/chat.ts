@@ -9,7 +9,7 @@
 //   tool (cudze)       → pomijam
 // Na początku: streszczenie starszej części rozmowy (jeśli jest). Sąsiednie tury tej samej roli sklejam, ale każdy kawałek
 // zostaje osobnym blokiem (Turn.parts) — dzięki temu początek historii jest bajt w bajt taki sam co turę i łapie się w cache.
-import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type Turn, MENTION_ACTIONS, parseMentions } from "@qwe/core";
+import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type Turn, MENTION_ACTIONS, tagMentions, type MentionMark } from "@qwe/core";
 import { fileParts, filesBudget } from "./files.js";
 import type { AgentLink } from "./agent-link.js";
 import type { ChatBus } from "./events.js";
@@ -42,6 +42,8 @@ export interface BotRunnerOptions {
   caps?: () => ModelCaps;
   /** Simy w pokoju, gdy jest ich więcej niż jeden (wtedy historia idzie w <msg from to>); null = rozmowa 1:1. */
   room?: () => string[] | null;
+  /** Wzmianki w tekście (meta.mentions) — przy zapisie odpowiedzi i dla starych wiadomości bez meta. `from` = sim. */
+  mark?: (text: string, from?: string) => MentionMark[];
   /** Narzędzia wykonywane w chat serverze (memory.search, files.*). Zwraca <nativeresult> albo null, gdy to nie lokalne narzędzie. */
   local?: (call: NativeCall) => Promise<LocalResult | null> | LocalResult | null;
   /** Po skończonej turze (ostatnia odpowiedź bez bloku): wymiana user→…→sim do pamięci. */
@@ -116,13 +118,19 @@ export class BotRunner {
     // w pokoju z kilkoma simami cudze wiadomości idą w <msg from to>: kto mówi i kogo naprawdę zawołał (routing aplikacji,
     // nie zgadywanie po gołym @). Jeden sim + user → zwykły tekst usera, jak dawniej.
     const room = this.o.room?.() ?? null;
+    // cudze wiadomości: wzmianki jako <mention …> (z meta.mentions; stare wiadomości — liczone teraz, tymi samymi regułami)
+    const marksOf = (m: MessageRow, text: string, from?: string) => metaOf(m).mentions ?? this.o.mark?.(text, from) ?? [];
     rows.forEach((m, i) => {
-      if (m.role === "user") push("user", room ? msgTag(m.author, metaOf(m).to ?? callsIn(m.content, room, m.author), m.content) : m.content, files(m, i === lastUser));
-      else if (m.role === "assistant") {
+      if (m.role === "user") {
+        const marks = marksOf(m, m.content);
+        const body = tagMentions(m.content, marks);
+        push("user", room ? msgTag(m.author, metaOf(m).to ?? callsOf(marks), body) : body, files(m, i === lastUser));
+      } else if (m.role === "assistant") {
         if (m.author === me) push("assistant", m.content);
         else {
           const spoken = metaOf(m).spoken ?? m.content.replace(/<nativeapi>[\s\S]*$/, "").trim();
-          if (spoken) push("user", msgTag(m.author, callsIn(spoken, room ?? [], m.author), spoken));
+          const marks = marksOf(m, spoken, m.author);
+          if (spoken) push("user", msgTag(m.author, callsOf(marks), tagMentions(spoken, marks)));
         }
       } else if (m.role === "tool" && m.author === me) push("user", i > lastUser ? m.content : compactToolResult(m.content), i > lastUser ? files(m, true) : []);
     });
@@ -211,8 +219,9 @@ export class BotRunner {
     const text = spoken.trim();
     if (sayId) bus.emit("say.end", { sayId, text, bot });
     const closed = withClosedTag(full);
-    const m = store.addMessage(sessionId, "assistant", bot, closed, { spoken: text, hasBlock: !!block });
-    if (text) bus.emit("assistant.message", { messageId: m.id, text, bot });
+    const mentions = text ? (this.o.mark?.(text, bot) ?? []) : [];
+    const m = store.addMessage(sessionId, "assistant", bot, closed, { spoken: text, hasBlock: !!block, ...(mentions.length ? { mentions } : {}) });
+    if (text) bus.emit("assistant.message", { messageId: m.id, text, bot, ...(mentions.length ? { mentions } : {}) });
     return { block, text };
   }
 
@@ -272,12 +281,12 @@ export class BotRunner {
 export function msgTag(from: string, to: string[], body: string): string {
   return `<msg from="${from}"${to.length ? ` to="${to.join(" ")}"` : ""}>\n${body.replace(/<\/msg>/g, "<\\/msg>")}\n</msg>`;
 }
-/** Kogo wiadomość woła — te same reguły co routing (bez kodu, cytatów, cudzysłowów), tylko simy z pokoju. */
-function callsIn(text: string, room: string[], from: string): string[] {
-  return [...new Set(parseMentions(text).map((m) => m.name))].filter((n) => n !== from && room.includes(n));
+/** Kogo wiadomość woła — zawołani simy z wzmianek (bez `ref`). */
+function callsOf(marks: MentionMark[]): string[] {
+  return [...new Set(marks.filter((m) => m.kind === "sim" && !m.ref).map((m) => m.id))];
 }
 
-type Meta = { to?: string[]; spoken?: string; files?: string[]; scope?: { refs: { path: string; type: "dir" | "file"; count: number }[]; files: string[] } };
+type Meta = { to?: string[]; mentions?: MentionMark[]; spoken?: string; files?: string[]; scope?: { refs: { path: string; type: "dir" | "file"; count: number }[]; files: string[] } };
 const metaOf = (m: MessageRow): Meta => {
   try {
     return m.meta ? (JSON.parse(m.meta) as Meta) : {};

@@ -4,35 +4,22 @@
 // albo usera (@imię → powiadomienie). Łańcuch sim→sim ma limit głębokości, żeby się nie zapętlić.
 // Half-duplex: gdy sim mówi, VAD jest wyciszony. Podczas computer taska zwykłe wypowiedzi nie idą do LLM —
 // transkrypcja trafia do command routera (zatrzymaj / wznów / anuluj / przejmuję kontrolę).
-import { EventBus, matchVoiceCommand, parseMentions, resolveTargets, voiceAddress, type AgentEvent, type LlmAdapter, type MentionAction } from "@qwe/core";
+import { EventBus, markMentions, matchVoiceCommand, parseMentions, resolveTargets, voiceAddress, type AgentEvent, type LlmAdapter, type MentionAction, type MentionMark } from "@qwe/core";
 import { EnergyVad, VoicePipeline, asVoiceBus, transcribe, type VoiceConfig } from "@qwe/voice";
 import type { AgentLink } from "./agent-link.js";
 import { SIMA, conversationPrompt, type BotRegistry, type MemoryView } from "./bots.js";
 import { BotRunner } from "./chat.js";
 import type { ContextKeeper } from "./context.js";
 import { LOCAL_TOOLS, recentConversations, runLocalTool, type RecapWriter } from "./recall.js";
-import { FILE_TOOLS, SCOPE_RE, filesDir, resolveScope, runFileTool } from "./files.js";
+import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, resolveScope, runFileTool } from "./files.js";
 import type { AgentState, ChatBus, ChatEvents } from "./events.js";
-import type { Store } from "./store.js";
+import { CHAIN_DEFAULT, type Store } from "./store.js";
 
 /** Eventy, których nie zapisujemy do bazy (za częste albo bez wartości przy odtwarzaniu). */
 const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit"]);
 /** Z agent servera zapisujemy to, co UI odtwarza jako karty — także plan i etapy computer.run (bez nich panel po przeładowaniu gubił plan). */
 const PERSIST_AGENT = /^(task\.|plan\.|step\.|computer\.(started|needs_user|completed|failed|cancelled|action|observation|note|loop|plan|stage|resumed|verify)|web\.(started|completed)|tool\.|hello\.)/;
 /** sim → sim → sim: tyle maks. ogniw po wiadomości usera. */
-/** Ile razy z rzędu sim może zawołać sima bez usera. Workflow zmienia to linią „łańcuch: 20” / „łańcuch: bez limitu”. */
-const CHAIN_DEFAULT = 3;
-/** „bez limitu” = do Stopu, ale z bezpiecznikiem na pętlę, która w nocy przepala tokeny. */
-const CHAIN_HARD = 100;
-/** Workflow ustawia limit linią „łańcuch: 20” albo „łańcuch: bez limitu” (do Stopu, z bezpiecznikiem CHAIN_HARD). */
-export function chainLimitOf(body: string): number {
-  const m = body.match(/^[ \t>*-]*(?:łańcuch|lancuch|chain)\s*:\s*(.+)$/im);
-  if (!m) return CHAIN_DEFAULT;
-  const v = m[1].trim().toLowerCase();
-  if (/^(bez limitu|brak|∞|nieskończon|unlimited|none|off)/.test(v)) return CHAIN_HARD;
-  const n = parseInt(v, 10);
-  return Number.isFinite(n) && n >= 0 ? Math.min(n, CHAIN_HARD) : CHAIN_DEFAULT;
-}
 type QueueItem = { name: string; action: MentionAction; by: string; joined: boolean };
 /** Migawka pamięci w prompcie odświeża się po takiej przerwie (cache promptu i tak już wygasł — odświeżenie nic nie kosztuje). */
 const MEMORY_REFRESH_IDLE_MS = 5 * 60_000;
@@ -229,6 +216,7 @@ export class ChatSession {
         filesDir: this.filesDir,
         caps: () => this.chatCaps(),
         room: () => (this.members.length > 1 ? this.members : null),
+        mark: (text, from) => this.mark(text, from),
         voice: () => this.d.bots.get(bot)?.manifest.look?.voice ?? "",
         maxTokens: this.d.maxTokens,
         onTurnDone: (exchange) => void this.remember(bot, exchange),
@@ -236,6 +224,12 @@ export class ChatSession {
       this.runners.set(bot, r);
     }
     return r;
+  }
+  /** Wzmianki w tekście (meta.mentions): simy, user, pliki i foldery tej rozmowy. `calls` = kogo user faktycznie zawołał. */
+  mark(text: string, from?: string, calls?: string[]): MentionMark[] {
+    if (!text.includes("@")) return [];
+    const { bots } = this.d;
+    return markMentions(text, { known: bots.names(), user: bots.getUser().slug, from, calls, file: (p) => fileKind(this.filesDir, p) });
   }
   get filesDir() {
     return filesDir(this.d.dataDir, this.id);
@@ -325,9 +319,9 @@ export class ChatSession {
     this.busy = this.busy.then(run, run);
   }
 
-  /** Limit łańcucha z workflow rozmowy (patrz `chainLimitOf`). */
+  /** Limit łańcucha z workflow rozmowy (pole „Simy wołają się bez Ciebie”); bez workflow albo bez wyboru — CHAIN_DEFAULT. */
   chainLimit(): number {
-    return chainLimitOf(this.workflow?.body ?? "");
+    return this.workflow?.chain ?? CHAIN_DEFAULT;
   }
 
   /** „Kontynuuj” po limicie łańcucha: simy grają dalej od miejsca, w którym stanęły. */
@@ -398,11 +392,12 @@ export class ChatSession {
     const spokenTo = source === "stt" && !parseMentions(routed).length ? voiceAddress(routed, known) : null;
     if (spokenTo) routed = `@${spokenTo} ${routed}`;
     const targets = resolveTargets(routed, { members: this.members, known, user: user.slug, adopt: true });
-    const meta: Record<string, unknown> = { source, to: targets.bots.map((b) => b.name) };
+    const mentions = this.mark(userText, undefined, targets.bots.map((b) => b.name));
+    const meta: Record<string, unknown> = { source, to: targets.bots.map((b) => b.name), ...(mentions.length ? { mentions } : {}) };
     if (files.length) meta.files = files;
     if (scope?.refs.length) meta.scope = { refs: scope.refs, files: scope.files };
     const msg = store.addMessage(this.id, "user", user.slug, userText, meta);
-    this.bus.emit("user.text", { text: userText, source, messageId: msg.id, author: user.slug, ...(files.length ? { files } : {}) });
+    this.bus.emit("user.text", { text: userText, source, messageId: msg.id, author: user.slug, ...(files.length ? { files } : {}), ...(mentions.length ? { mentions } : {}) });
     const clip = files.length ? `📎 ${files.length > 1 ? `${files.length} pliki` : files[0]}${userText ? " · " : ""}` : "";
     store.setSnip(this.id, `${user.name || "ty"}: ${clip}${userText}`, false);
     this.d.onListChange?.(this.id);

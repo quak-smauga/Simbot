@@ -79,6 +79,7 @@ erDiagram
     text id PK
     text name
     text body
+    int chain "limit łańcucha sim→sim: NULL = 3, 100 = do Stopu"
   }
   settings {
     text key PK

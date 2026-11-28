@@ -1,6 +1,6 @@
 // APP — user → simy → rozmowy (jeden sim albo grupa) → @ → powiadomienia. Sidebar (simy + rozmowy), wątek, composer z @,
 // panel work (desktop), głos (kropka), strony: sim / workflowy / puste stany. Lobby WS trzyma listę rozmów na żywo.
-import { $, api, confirmBox, esc, isDesktop, mentions, setMentionColor, splitTitle, timeAgo, toast } from './dom.js';
+import { $, api, confirmBox, esc, fillMarks, holdMarks, isDesktop, mentions, setMentionColor, splitTitle, timeAgo, toast } from './dom.js';
 import { md } from './markdown.js';
 import { connect } from './net.js';
 import { makePlayer, openMic } from './audio.js';
@@ -231,8 +231,8 @@ async function openSession(id) {
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   for (const it of items) {
     if (it.msg) {
-      if (it.msg.role === 'user') addUser(it.msg.content, it.msg.meta && it.msg.meta.source, it.msg.at, it.msg.meta && it.msg.meta.files);
-      else { const t = (it.msg.meta && it.msg.meta.spoken) || stripBlock(it.msg.content); if (t) addBot(it.msg.author, t, it.msg.at); }
+      if (it.msg.role === 'user') addUser(it.msg.content, it.msg.meta && it.msg.meta.source, it.msg.at, it.msg.meta && it.msg.meta.files, it.msg.meta && it.msg.meta.mentions);
+      else { const t = (it.msg.meta && it.msg.meta.spoken) || stripBlock(it.msg.content); if (t) addBot(it.msg.author, t, it.msg.at, {}, it.msg.meta && it.msg.meta.mentions); }
     } else if (it.ev.type === 'memory.saved') memoryMemo(it.ev);
     else if (it.ev.type === 'skill.saved') { skillMemo(it.ev); app.cards.handle(it.ev.type, it.ev); }
     else app.cards.handle(it.ev.type, it.ev);
@@ -309,16 +309,23 @@ function renderMeMenu() {
 
 // ───────── wątek ─────────
 let stick = true;
-timeline.addEventListener('scroll', () => { stick = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 200; $('jumpBtn').hidden = stick; }, { passive: true });
+timeline.addEventListener('scroll', () => { stick = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 200; $('jumpBtn').hidden = stick; document.body.toggleAttribute('data-scrolled', timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight > 8); }, { passive: true });
 new ResizeObserver(() => stick && (timeline.scrollTop = timeline.scrollHeight)).observe(tl);
 function scrollDown(force) { if (force) stick = true; if (stick) timeline.scrollTop = timeline.scrollHeight; }
 $('jumpBtn').onclick = () => { timeline.scrollTo({ top: timeline.scrollHeight, behavior: 'smooth' }); stick = true; };
 const clearEmpty = () => $('empty')?.remove();
 
-function addUser(text, source, at, files) {
+/** Treść wiadomości z wzmiankami: meta.mentions (pozycje od serwera) albo — stare wiadomości, streaming — regex po tekście. */
+const rich = (text, marks, opts = {}) => {
+  const o = { user: app.config.me.slug, known: known(), ...opts };
+  if (!marks) return opts.plain ? mentions(esc(text), o) : md(text, o);
+  const held = holdMarks(text, marks);
+  return fillMarks(opts.plain ? esc(held) : md(held, { ...o, marks: true }), text, marks);
+};
+function addUser(text, source, at, files, marks) {
   clearEmpty(); app.lastAuthor = '@me';
   const el = document.createElement('div'); el.className = 'msg msg--me';
-  el.innerHTML = `${filesHtml(app.current, files)}${text ? `<div class="msg__body">${mentions(esc(text), { user: app.config.me.slug, known: known() })}</div>` : ''}${metaHtml(at, source === 'stt' ? '🎙 głosem' : '')}`;
+  el.innerHTML = `${filesHtml(app.current, files)}${text ? `<div class="msg__body">${rich(text, marks, { plain: true })}</div>` : ''}${metaHtml(at, source === 'stt' ? '🎙 głosem' : '')}`;
   bindTools(el, () => text);
   tl.appendChild(el); scrollDown(true);
   return el;
@@ -348,13 +355,13 @@ function takeThinking(bot) {
   const av = el.querySelector('.avatar'); av && setAvatarState(av, 'speaking');
   return body;
 }
-function addBot(name, text, at, opts = {}) {
+function addBot(name, text, at, opts = {}, marks) {
   clearEmpty();
   const cont = app.lastAuthor === name && !opts.force;
   app.lastAuthor = name;
   noteAuthor(name);
   const el = document.createElement('div'); el.className = `msg${cont ? ' msg--cont' : ''}`; el.dataset.author = name;
-  el.innerHTML = `<div class="msg__av"></div><div class="msg__main"><div class="msg__who"><b>@${esc(name)}</b>${opts.by && opts.by !== app.config.me.slug ? `<span class="by">← @${esc(opts.by)}</span>` : ''}</div><div class="msg__body">${md(text, { user: app.config.me.slug, known: known() })}</div>${metaHtml(at)}</div>`;
+  el.innerHTML = `<div class="msg__av"></div><div class="msg__main"><div class="msg__who"><b>@${esc(name)}</b>${opts.by && opts.by !== app.config.me.slug ? `<span class="by">← @${esc(opts.by)}</span>` : ''}</div><div class="msg__body">${rich(text, marks)}</div>${metaHtml(at)}</div>`;
   bindTools(el, () => el.querySelector('.msg__body').innerText);
   tl.appendChild(el);
   const a = avatarOf(name, 34, opts.state || 'idle'); if (a) el.querySelector('.msg__av').append(a);
@@ -460,7 +467,9 @@ function onEvent(t, m) {
     case 'session.workflow': app.workflow = m.workflowId ? { id: m.workflowId, name: m.name } : null; renderHead(); if (!$('dd').hidden) renderDd(); if (!$('empty')) addSys(m.workflowId ? `workflow: ${esc(m.name)}` : 'workflow odpięty'); else { $('empty').remove(); renderThreadEmpty(); } break;
     case 'memory.saved': memoryMemo(m); if (app.page === 'sim') app.loadBots().then(() => renderSimPage(app, app.pageArg)); break;
     case 'skill.saved': skillMemo(m); app.cards.handle(t, m); app.loadBots(); break;
-    case 'user.text': addUser(m.text, m.source, undefined, m.files); files && files.refresh(); break;
+    case 'user.text': addUser(m.text, m.source, undefined, m.files, m.mentions); files && files.refresh(); break;
+    // odpowiedź zapisana: serwer zna już jej wzmianki (kto zawołany, kto tylko wspomniany) → przerysuj treść pigułkami z meta
+    case 'assistant.message': if (m.mentions && app.spoken && app.spoken.bot === m.bot && app.spoken.el.isConnected) app.spoken.el.innerHTML = rich(m.text, m.mentions); app.spoken = null; break;
     case 'mention.user': { const b = botOf(m.bot); toast({ title: `@${m.bot} woła Cię`, text: m.text, avatar: avatarOf(m.bot, 36, 'confused') }); if (b) {/* w tej rozmowie — widać w wątku */} break; }
     case 'say.start': app.streaming = { sayId: m.sayId, bot: m.bot, text: '', el: null }; break;
     case 'say.text':
@@ -470,8 +479,8 @@ function onEvent(t, m) {
       paintStream();
       break;
     case 'say.end':
-      if (app.streaming && app.streaming.el) { cancelAnimationFrame(app.streaming.raf); app.streaming.el.classList.remove('streaming'); app.streaming.el.innerHTML = md(m.text || app.streaming.text, { user: app.config.me.slug, known: known() }); const av = app.streaming.el.closest('.msg')?.querySelector('.avatar'); av && setAvatarState(av, 'idle'); }
-      else if (m.text) { const b = takeThinking(m.bot); if (b) b.innerHTML = md(m.text, { user: app.config.me.slug, known: known() }); else addBot(m.bot, m.text, null, { by: app.turnBy }); }
+      if (app.streaming && app.streaming.el) { cancelAnimationFrame(app.streaming.raf); app.streaming.el.classList.remove('streaming'); app.streaming.el.innerHTML = md(m.text || app.streaming.text, { user: app.config.me.slug, known: known() }); app.spoken = { bot: m.bot, el: app.streaming.el }; const av = app.streaming.el.closest('.msg')?.querySelector('.avatar'); av && setAvatarState(av, 'idle'); }
+      else if (m.text) { const b = takeThinking(m.bot) || addBot(m.bot, '', null, { by: app.turnBy }); b.innerHTML = md(m.text, { user: app.config.me.slug, known: known() }); app.spoken = { bot: m.bot, el: b }; }
       else hideThinking();
       app.streaming = null;
       break;

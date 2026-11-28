@@ -36,7 +36,7 @@ Potem mirror eventów busa rozmowy (`MIRROR` w `ws.ts`):
 | rozmowa | `session.voice` · `session.title` · `session.members` · `session.workflow` · `memory.saved` · `mention.user` · `mention.absent` · `chain.limit` · `log` |
 | z agenta | każdy `AgentEvent` spłaszczony: `{ t: e.type, agent: true, seq, at, taskId, stepId, planId, ...e.data }` |
 
-Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/events/).
+Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/events/). `user.text` i `assistant.message` niosą `mentions?: MentionMark[]` — zob. [Wzmianki jako dane](/contracts/mentions/#wzmianki-jako-dane-metamentions-i-mention).
 
 ### Klient → serwer
 

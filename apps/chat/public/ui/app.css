@@ -397,6 +397,9 @@ body[data-nav="open"] .nav { transform: none; }
 
 /* ───────── composer ───────── */
 .composer { padding: 6px 12px calc(10px + var(--sab)); background: var(--bg); position: relative; }
+/* delikatne wtopienie wątku w pole — tylko gdy nie jesteś na dole (pod spodem jest jeszcze treść) */
+.composer::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 36px; background: linear-gradient(to bottom, transparent, var(--bg)); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+body[data-scrolled] .composer::before { opacity: 1; }
 .cbox { max-width: 780px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px 6px 6px 16px; transition: box-shadow 0.25s, border-color 0.25s; position: relative; }
 .cbox:focus-within { border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); box-shadow: var(--shadow); }
 .cbox textarea { flex: 1; resize: none; border: 0; background: transparent; color: var(--ink); font: 16px var(--sans); outline: 0; max-height: 160px; padding: 8px 0; }
@@ -860,7 +863,13 @@ body[data-nav="open"] .nav { transform: none; }
 /* rozmowa z Simą: „Dodaj sima” w nagłówku + przełącznik obok / zamiast */
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--soft); margin-bottom: 12px; }
 .seg button { height: 30px; padding: 0 12px; border-radius: 8px; font-size: 13px; color: var(--ink-2); }
-.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.seg button.on, .seg button[aria-checked="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.seg button i { font-style: normal; color: var(--ink-3); }
+/* limit łańcucha w edytorze workflow: przełącznik nad treścią */
+.field > .seg { align-self: flex-start; margin-bottom: 0; }
+.field > .seg button[aria-checked="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
+.field > .seg button[aria-checked="true"] i { color: inherit; opacity: 0.65; }
+.wfr__chain { font-style: normal; font-weight: 500; font-size: 11px; color: var(--ink-2); background: var(--soft); padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; }
 
 /* presety awatara: strzałki po bokach (prawa od startu, lewa po przewinięciu) */
 .presets-wrap { position: relative; }
@@ -1141,7 +1150,9 @@ body:not([data-page="chat"]) .fpanel { visibility: hidden; }
 .mpop__i.f b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 
 /* ───────── „Odpowiada: @sim” nad polem (kto usłyszy wiadomość bez @) ───────── */
-.lead { max-width: 780px; margin: 0 auto 6px; display: flex; align-items: center; gap: 2px; position: relative; --lc: var(--ink-3); animation: up 0.25s var(--ease); }
+/* chip unosi się nad polem (bez tła pod spodem — wątek przewija się za nim, widać tylko pigułkę); klikalne są tylko przyciski */
+.lead { position: absolute; left: 12px; right: 12px; bottom: 100%; max-width: 780px; margin: 0 auto 6px; display: flex; align-items: center; gap: 2px; pointer-events: none; z-index: 4; --lc: var(--ink-3); animation: up 0.25s var(--ease); }
+.lead > * { pointer-events: auto; }
 .lead__b { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 5px; border-radius: 999px; font-size: 12.5px; color: var(--ink-2); background: color-mix(in srgb, var(--lc) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--lc) 30%, var(--line)); transition: background 0.2s, border-color 0.2s; }
 .lead__b:hover { background: color-mix(in srgb, var(--lc) 18%, var(--panel)); }
 .lead__b b { color: var(--ink); font-weight: 600; }
@@ -1159,3 +1170,5 @@ body:not([data-page="chat"]) .fpanel { visibility: hidden; }
 .lead__menu small { margin-left: auto; color: var(--ink-3); font-size: 11.5px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
 /* @sim w kolorze sima */
 .mention--sim { background: color-mix(in srgb, var(--mc) 16%, transparent); color: color-mix(in srgb, var(--mc) 70%, var(--ink)); }
+/* sim tylko wspomniany (nie zawołany): bez pigułki — kolor nazwy, żeby nie udawał wołania */
+.mention--ref { background: none; padding: 0; font-weight: 500; }
