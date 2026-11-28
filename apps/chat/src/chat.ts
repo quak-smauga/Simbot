@@ -10,16 +10,18 @@
 // Na początku: streszczenie starszej części rozmowy (jeśli jest). Sąsiednie tury tej samej roli sklejam, ale każdy kawałek
 // zostaje osobnym blokiem (Turn.parts) — dzięki temu początek historii jest bajt w bajt taki sam co turę i łapie się w cache.
 import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type Turn, MENTION_ACTIONS, tagMentions, type MentionMark } from "@qwe/core";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileParts, filesBudget } from "./files.js";
 import type { AgentLink } from "./agent-link.js";
 import type { ChatBus } from "./events.js";
 import { CONTEXT, compactToolResult } from "./context.js";
 import type { FoundConversation } from "./recall.js";
 
-type LocalResult = { text: string; found?: FoundConversation[]; files?: string[] };
+type LocalResult = { text: string; found?: FoundConversation[]; files?: string[]; /** obrazy z narzędzia (camera.look) — id w <data>/screenshots */ shots?: string[] };
 import type { MessageRow, Store } from "./store.js";
 
-const MAX_HOPS = 3;
+import { TOOLS_DEFAULT, TOOLS_TASK } from "./store.js";
 
 export interface BotRunnerOptions {
   sessionId: string;
@@ -37,6 +39,8 @@ export interface BotRunnerOptions {
   maxTokens: number;
   /** Folder plików rozmowy + co potrafi model rozmowy (pliki w kontekście: obraz/PDF/tekst albo odnośnik). */
   filesDir?: string;
+  /** Folder obrazów z wyników narzędzi (agent: `data/screenshots`) — sim widzi je w następnym kroku, jeśli model ma vision. */
+  shotsDir?: string;
   /** Czy narzędzie jest lokalne (wtedy także plan z samych takich kroków wykonuje się tutaj). */
   isLocal?: (name: string) => boolean;
   caps?: () => ModelCaps;
@@ -46,6 +50,8 @@ export interface BotRunnerOptions {
   mark?: (text: string, from?: string) => MentionMark[];
   /** Narzędzia wykonywane w chat serverze (memory.search, files.*). Zwraca <nativeresult> albo null, gdy to nie lokalne narzędzie. */
   local?: (call: NativeCall) => Promise<LocalResult | null> | LocalResult | null;
+  /** Budżet narzędzi na jedną wypowiedź (workflow rozmowy); bez niego TOOLS_DEFAULT, a dla zlecenia TOOLS_TASK. */
+  tools?: (action: MentionAction) => number;
   /** Po skończonej turze (ostatnia odpowiedź bez bloku): wymiana user→…→sim do pamięci. */
   onTurnDone?: (exchange: Turn[]) => void;
 }
@@ -114,6 +120,23 @@ export class BotRunner {
       if (all.length) out.push(...fileParts(this.o.filesDir, all, caps, inline, filesBudget(caps)));
       return out;
     };
+    // obrazy z wyników narzędzi (np. klatka z kamery po MCP): w bieżącej turze ostatnie SHOTS_MAX sztuk, starsze — sama notka
+    // numer przy obrazie („2 z 4”, od najstarszego) — model łatwiej układa sekwencję: przed, ruch, po
+    // okno nie zeruje się po wiadomości usera („co widzisz na ostatniej klatce?”); stare klatki wygasają po SHOTS_TTL_MS
+    const fresh = Date.now() - SHOTS_TTL_MS;
+    const live = rows.flatMap((m) => (m.role === "tool" && m.author === me && Date.parse(m.created_at) >= fresh ? (metaOf(m).shots ?? []) : [])).slice(-SHOTS_MAX);
+    const shots = (m: MessageRow, i: number): (string | Media)[] => {
+      const ids = metaOf(m).shots ?? [];
+      if (!ids.length || !this.o.shotsDir || !caps?.vision) return [];
+      const out: (string | Media)[] = [];
+      for (const id of ids) {
+        const n = live.indexOf(id);
+        const media = n >= 0 ? readShot(this.o.shotsDir, id) : null;
+        if (media) out.push(`[obraz ${n + 1} z ${live.length}${live.length > 1 ? (n === live.length - 1 ? " — najnowszy" : n === 0 ? " — najstarszy z widocznych" : "") : ""}: ${id}]`, media);
+        else if (i > lastUser || n >= 0) out.push(`[obraz z narzędzia: ${id} — ${n >= 0 ? "plik zniknął" : "starszy, już nie w kontekście"}]`);
+      }
+      return out;
+    };
     if (summary) push("user", `<streszczenie_rozmowy>\nTo notatki ze starszej części tej rozmowy (pełne wiadomości już nie mieszczą się w kontekście). Traktuj je jak to, co pamiętasz z wcześniej.\n\n${summary}\n</streszczenie_rozmowy>`);
     // w pokoju z kilkoma simami cudze wiadomości idą w <msg from to>: kto mówi i kogo naprawdę zawołał (routing aplikacji,
     // nie zgadywanie po gołym @). Jeden sim + user → zwykły tekst usera, jak dawniej.
@@ -132,7 +155,7 @@ export class BotRunner {
           const marks = marksOf(m, spoken, m.author);
           if (spoken) push("user", msgTag(m.author, callsOf(marks), tagMentions(spoken, marks)));
         }
-      } else if (m.role === "tool" && m.author === me) push("user", i > lastUser ? m.content : compactToolResult(m.content), i > lastUser ? files(m, true) : []);
+      } else if (m.role === "tool" && m.author === me) push("user", i > lastUser ? m.content : compactToolResult(m.content), i > lastUser ? [...files(m, true), ...shots(m, i)] : shots(m, i));
     });
     while (turns.length && turns[0].role !== "user") turns.shift();
     return turns;
@@ -157,7 +180,8 @@ export class BotRunner {
     const startSeq = store.lastSeq(sessionId); // wiadomość, na którą odpowiadamy (do pamięci po turze)
     let last = "";
     try {
-      for (let hop = 0; hop <= MAX_HOPS; hop++) {
+      const budget = this.o.tools?.(action) ?? (action === "task" ? TOOLS_TASK : TOOLS_DEFAULT);
+      for (let hop = 0; hop <= budget; hop++) {
         if (signal.aborted) return last;
         const r = await this.streamOnce(signal, systemExtra, tail);
         last = r.text || last;
@@ -165,12 +189,16 @@ export class BotRunner {
           if (!signal.aborted) this.o.onTurnDone?.(exchangeOf(store.messagesSince(sessionId, startSeq - 1), bot));
           return last;
         }
-        if (hop === MAX_HOPS) {
-          this.pushTool("(limit narzędzi w tej turze — odpowiedz z tym, co masz)");
-          continue;
+        if (hop === budget) {
+          // budżet wyczerpany: sim mówi, na czym stanął; user może dać nowy budżet („Kontynuuj”)
+          this.pushTool(`(budżet narzędzi na tę wypowiedź się skończył: ${budget}. Nie wołaj teraz narzędzia — napisz krótko, co jest zrobione i co zostało; user może kliknąć „Kontynuuj”)`);
+          const end = await this.streamOnce(signal, systemExtra, tail);
+          last = end.text || last;
+          if (!signal.aborted) bus.emit("tools.limit", { bot, limit: budget });
+          return last;
         }
         const res = await this.runBlock(r.block, signal);
-        this.pushTool(res.text, res.files);
+        this.pushTool(res.text, res.files, res.shots);
         bus.emit("agent.state", { state: "thinking", bot });
       }
       return last;
@@ -179,9 +207,10 @@ export class BotRunner {
     }
   }
 
-  /** Wynik narzędzia do historii. `files` = pliki, które model ma zobaczyć w następnym kroku (files.look). */
-  private pushTool(text: string, files?: string[]) {
-    this.o.store.addMessage(this.o.sessionId, "tool", this.o.bot, text, files?.length ? { files } : undefined);
+  /** Wynik narzędzia do historii. `files` = pliki, które model ma zobaczyć w następnym kroku (files.look); `shots` = obrazy z wyniku narzędzia. */
+  private pushTool(text: string, files?: string[], shots?: string[]) {
+    const meta = { ...(files?.length ? { files } : {}), ...(shots?.length ? { shots } : {}) };
+    this.o.store.addMessage(this.o.sessionId, "tool", this.o.bot, text, Object.keys(meta).length ? meta : undefined);
   }
 
   private async streamOnce(signal: AbortSignal, systemExtra: string, tail: string): Promise<{ block: NativeBlock | null; text: string }> {
@@ -226,7 +255,7 @@ export class BotRunner {
   }
 
   /** Blok → task w agent serverze (jako ten sim) → tekst <nativeresult> dla modelu. */
-  private async runBlock(block: NativeBlock, signal: AbortSignal): Promise<{ text: string; files?: string[] }> {
+  private async runBlock(block: NativeBlock, signal: AbortSignal): Promise<{ text: string; files?: string[]; shots?: string[] }> {
     const { bus, link, bot } = this.o;
     const callId = newId("call");
     const t0 = Date.now();
@@ -234,6 +263,7 @@ export class BotRunner {
     bus.emit("tool.call", { callId, block, bot });
     let text: string;
     let ok = false;
+    let shots: string[] = [];
     // plan z samych lokalnych narzędzi (np. kilka files.read) — kroki po kolei tutaj, agent server ich nie zna
     if (block.kind === "plan" && this.o.local && this.o.isLocal && block.steps.length && block.steps.every((s) => this.o.isLocal!(s.name))) {
       const rs: LocalResult[] = [];
@@ -241,7 +271,7 @@ export class BotRunner {
       text = nativeResult("plan", rs.map((r, i) => `<step id="${block.steps[i].id}" name="${block.steps[i].name}" status="completed">\n${r.text}\n</step>`).join("\n\n"), { ok: "true" });
       const files = rs.flatMap((r) => r.files ?? []);
       bus.emit("tool.result", { callId, ok: true, ms: Date.now() - t0, text, bot, found: rs.flatMap((r) => r.found ?? []) });
-      return { text, files };
+      return { text, files, shots: rs.flatMap((r) => r.shots ?? []) };
     }
     // lokalne narzędzia (memory.search, files.*) — bez agent servera
     if (block.kind === "direct" && this.o.local) {
@@ -252,7 +282,7 @@ export class BotRunner {
         const found = rs.flatMap((r) => r.found ?? []);
         const files = rs.flatMap((r) => r.files ?? []);
         bus.emit("tool.result", { callId, ok: true, ms: Date.now() - t0, text, bot, found });
-        return { text, files };
+        return { text, files, shots: rs.flatMap((r) => r.shots ?? []) };
       }
     }
     try {
@@ -262,6 +292,8 @@ export class BotRunner {
       });
       // pełny wynik narzędzi zawsze (także po anulowaniu: raport z tego, co zdążyło się zrobić), pod nazwą narzędzia
       ok = r.ok;
+      // obrazy oddane przez narzędzie (MCP: bloki image → data.images = id zrzutów) — model zobaczy je w następnym kroku
+      shots = r.parts.flatMap((p) => { const im = (p.data as { images?: unknown } | undefined)?.images; return Array.isArray(im) ? im.filter((x): x is string => typeof x === "string" && SHOT_ID.test(x)) : []; });
       const cancelled = r.state === "cancelled" ? { task: "cancelled_by_user" } : {};
       if (block.kind === "direct") {
         text = r.parts.length ? r.parts.map((p) => nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status, ...cancelled })).join("\n\n") : nativeResult(block.calls[0]?.name ?? "task", r.state === "cancelled" ? "STATUS: cancelled_by_user\nZadanie anulowane, zanim narzędzie cokolwiek oddało." : `Błąd: ${r.error ?? r.state}`, { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
@@ -273,7 +305,7 @@ export class BotRunner {
       text = nativeResult("task", `Błąd: ${escapeXml((e as Error).message)}`);
     }
     bus.emit("tool.result", { callId, taskId: this.activeTaskId ?? undefined, ok, ms: Date.now() - t0, text, bot });
-    return { text };
+    return { text, shots };
   }
 }
 
@@ -286,7 +318,21 @@ function callsOf(marks: MentionMark[]): string[] {
   return [...new Set(marks.filter((m) => m.kind === "sim" && !m.ref).map((m) => m.id))];
 }
 
-type Meta = { to?: string[]; mentions?: MentionMark[]; spoken?: string; files?: string[]; scope?: { refs: { path: string; type: "dir" | "file"; count: number }[]; files: string[] } };
+/** Ile obrazów z wyników narzędzi sim widzi naraz w jednej turze (łańcuch z kamerą: przed / po + zapas). */
+const SHOTS_MAX = 4;
+/** Po tylu minutach klatka wraca do notki tekstowej (żeby stare obrazy nie jechały w każdej wiadomości bez końca). */
+const SHOTS_TTL_MS = 10 * 60_000;
+const SHOT_ID = /^[\w-]{1,80}$/;
+function readShot(dir: string, id: string): Media | null {
+  if (!SHOT_ID.test(id)) return null;
+  for (const [ext, mime] of [["jpg", "image/jpeg"], ["png", "image/png"]] as const) {
+    const f = join(dir, `${id}.${ext}`);
+    if (existsSync(f)) return { kind: "image", data: readFileSync(f), mime, name: `${id}.${ext}` };
+  }
+  return null;
+}
+
+type Meta = { to?: string[]; mentions?: MentionMark[]; spoken?: string; files?: string[]; shots?: string[]; scope?: { refs: { path: string; type: "dir" | "file"; count: number }[]; files: string[] } };
 const metaOf = (m: MessageRow): Meta => {
   try {
     return m.meta ? (JSON.parse(m.meta) as Meta) : {};

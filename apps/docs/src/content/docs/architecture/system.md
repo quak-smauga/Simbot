@@ -95,6 +95,7 @@ flowchart LR
 |---|---|---|
 | Chat (HTTP + WS + UI) | `127.0.0.1:3100` | `QWE_HOST`, `QWE_CHAT_PORT` |
 | Agent (API + dashboard) | `127.0.0.1:7777` | `QWE_AGENT_PORT`, `QWE_AGENT_URL` |
+| Kamera z telefonu (w procesie chatu, tylko gdy włączona) | `0.0.0.0:3443`, HTTPS + token | `QWE_CAM_PORT` |
 | Desktop bridge | `127.0.0.1:<losowy>` | `QWE_DESKTOP_URL` + `QWE_DESKTOP_TOKEN` albo `data/desktop-bridge.json` |
 | Docs (ten portal) | `localhost:4321` | — |
 

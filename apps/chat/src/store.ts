@@ -51,6 +51,10 @@ export interface EventRow {
 /** Ile razy z rzędu simy mogą się wołać bez usera: domyślnie (chain = NULL) i bezpiecznik „Do Stopu”. */
 export const CHAIN_DEFAULT = 3;
 export const CHAIN_MAX = 100;
+/** Ile wywołań narzędzi sim może zrobić w jednej wypowiedzi: zwykła, zlecenie (@sim.task) i bezpiecznik „Do Stopu”. */
+export const TOOLS_DEFAULT = 8;
+export const TOOLS_TASK = 30;
+export const TOOLS_MAX = 200;
 
 export interface WorkflowRow {
   id: string;
@@ -58,6 +62,8 @@ export interface WorkflowRow {
   body: string;
   /** limit łańcucha sim→sim w rozmowach z tym workflow; null = CHAIN_DEFAULT, CHAIN_MAX = „Do Stopu” */
   chain: number | null;
+  /** budżet narzędzi na jedną wypowiedź sima w rozmowach z tym workflow; null = TOOLS_DEFAULT (zlecenie: TOOLS_TASK), TOOLS_MAX = „Do Stopu” */
+  tools: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -96,6 +102,7 @@ export class Store {
     this.addColumn("sessions", "title_manual", "INTEGER NOT NULL DEFAULT 0");
     // limit łańcucha sim→sim jako pole workflow (dawniej linia „łańcuch: N” w treści — przenosimy ją raz i wycinamy z tekstu)
     if (this.addColumn("workflows", "chain", "INTEGER")) this.migrateChainLines();
+    this.addColumn("workflows", "tools", "INTEGER");
     // stara sesja z jednym botem (kolumna agent) → members
     this.db.exec("UPDATE sessions SET members = '[\"' || agent || '\"]' WHERE agent IS NOT NULL AND members = '[]'");
   }
@@ -251,18 +258,19 @@ export class Store {
   getWorkflow(id: string): WorkflowRow | undefined {
     return this.db.prepare("SELECT * FROM workflows WHERE id = ?").get(id) as unknown as WorkflowRow | undefined;
   }
-  createWorkflow(name: string, body: string, chain: number | null = null): WorkflowRow {
+  createWorkflow(name: string, body: string, chain: number | null = null, tools: number | null = null): WorkflowRow {
     const t = now();
-    const row: WorkflowRow = { id: newId("wf"), name, body, chain, created_at: t, updated_at: t };
-    this.db.prepare("INSERT INTO workflows (id, name, body, chain, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(row.id, name, body, chain, t, t);
+    const row: WorkflowRow = { id: newId("wf"), name, body, chain, tools, created_at: t, updated_at: t };
+    this.db.prepare("INSERT INTO workflows (id, name, body, chain, tools, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(row.id, name, body, chain, tools, t, t);
     return row;
   }
   /** `chain: undefined` = bez zmiany, `null` = domyślny limit. */
-  updateWorkflow(id: string, patch: { name?: string; body?: string; chain?: number | null }): WorkflowRow | undefined {
+  updateWorkflow(id: string, patch: { name?: string; body?: string; chain?: number | null; tools?: number | null }): WorkflowRow | undefined {
     const w = this.getWorkflow(id);
     if (!w) return undefined;
     const chain = patch.chain === undefined ? w.chain : patch.chain;
-    this.db.prepare("UPDATE workflows SET name = ?, body = ?, chain = ?, updated_at = ? WHERE id = ?").run(patch.name ?? w.name, patch.body ?? w.body, chain, now(), id);
+    const tools = patch.tools === undefined ? w.tools : patch.tools;
+    this.db.prepare("UPDATE workflows SET name = ?, body = ?, chain = ?, tools = ?, updated_at = ? WHERE id = ?").run(patch.name ?? w.name, patch.body ?? w.body, chain, tools, now(), id);
     return this.getWorkflow(id);
   }
   deleteWorkflow(id: string) {

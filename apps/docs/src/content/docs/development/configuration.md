@@ -87,6 +87,7 @@ Model wybrany w UI (przycisk pod polem wiadomości, zapis w `settings` pod klucz
 |---|---|---|
 | `QWE_HOST` | `127.0.0.1` | |
 | `QWE_CHAT_PORT` | `3100` | |
+| `QWE_CAM_PORT` | `3443` | port serwera [kamery z telefonu](/capabilities/camera/) (HTTPS, sieć lokalna); wstaje dopiero po włączeniu kamery |
 | `QWE_AGENT_PORT` | `7777` | |
 | `QWE_AGENT_MODE` | `spawn` | `spawn` = chat podnosi agenta; `url` = agent już działa |
 | `QWE_AGENT_URL` | `http://127.0.0.1:7777` | |

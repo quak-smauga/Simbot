@@ -7,6 +7,24 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-11-28 — budżet narzędzi zamiast sztywnego limitu 3
+
+- `MAX_HOPS = 3` zastąpione budżetem: 8 wywołań w zwykłej wypowiedzi, 30 przy `@sim.task`, pole workflow `workflows.tools` (do 200 = „Do Stopu”). Stałe `TOOLS_DEFAULT`, `TOOLS_TASK`, `TOOLS_MAX` w `store.ts`.
+- Nowy event `tools.limit { bot, limit }` i WS `{ t: "tools.continue", bot }` — linia „Kontynuuj” w wątku; REST workflowów przyjmuje `tools`, `/api/config` zwraca `tools: { default, task, max }`.
+- Obrazy z narzędzi (`meta.shots`) zostają w kontekście także po kolejnej wiadomości usera; wygasają po 10 minutach.
+
+## 2026-11-28 — kamera z telefonu (`camera.look`)
+
+- Nowy, opcjonalny **serwer kamery** w procesie chat servera: HTTPS na `QWE_CAM_PORT` (3443), widoczny w sieci lokalnej, tylko z tokenem; wstaje po włączeniu kamery w UI. Chat server zostaje na `127.0.0.1`.
+- Telefon (`/cam`) wysyła klatki JPEG; Simbot trzyma ostatnią w pamięci. Nowe endpointy `GET/POST /api/camera`, `GET /api/camera/frame`.
+- Nowe lokalne narzędzie simów `camera.look` — świeża klatka trafia do modelu torem `meta.shots`.
+- Nowa zależność `qrcode` (kod QR z adresem strony).
+
+## 2026-11-28 — obrazy z wyników MCP trafiają do modelu
+
+- Blok `image` w wyniku narzędzia MCP był dotąd tylko pokazywany userowi. Teraz chat server zapisuje id obrazów przy wiadomości `tool` (`meta.shots`, z `data.images` wyniku) i dokłada je do promptu w następnym kroku — ostatnie 4 w turze, tylko dla modeli z vision.
+- Bez nowych endpointów i eventów; `BotRunnerOptions.shotsDir` = `<data>/screenshots`.
+
 ## 2026-11-28 — pole wiadomości z plakietkami
 
 - `public/ui/editor.js`: `textarea` zastąpione edytorem `contenteditable` z atomowymi plakietkami (sim z awatarem, Ty, plik, folder). Format wysyłki (WS `text`) bez zmian — edytor serializuje plakietki do `@nazwa` / `@[ścieżka]`.

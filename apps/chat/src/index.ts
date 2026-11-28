@@ -19,6 +19,9 @@
 //   GET/PUT /api/llm · POST /api/llm/ollama/start|pull   wybór modeli (rozmowa / zadania), Ollama: status, modele, pobieranie
 //   GET    /api/agent/status          czy agent żyje
 //   GET    /api/screenshots/:id       proxy do agenta (UI nie musi znać jego adresu)
+//   GET    /api/camera · POST /api/camera { on }   kamera z telefonu: stan, adres, kod QR (tylko z naszego UI)
+//   GET    /api/camera/frame          ostatnia klatka (podgląd)
+//   (osobny serwer HTTPS na QWE_CAM_PORT dla telefonu — patrz camera.ts)
 //   WS     /ws?session=<id>|lobby
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -27,12 +30,14 @@ import { Router, commonConfig, createLlm, json, readJson, serveStatic, userSlug,
 import { voiceConfigFromEnv } from "@qwe/voice";
 import { BotRegistry, DEFAULT_USER, SIMA, botView, type UserProfile } from "./bots.js";
 import { SessionHub } from "./hub.js";
-import { CHAIN_DEFAULT, CHAIN_MAX, Store } from "./store.js";
+import { CHAIN_DEFAULT, CHAIN_MAX, TOOLS_DEFAULT, TOOLS_MAX, TOOLS_TASK, Store } from "./store.js";
 import { attachWs } from "./ws.js";
 import { registerMcpRoutes } from "./mcp.js";
 import { LLM_SETTING, registerModelRoutes } from "./models.js";
 import { absPath, filesDir, listAll, listDir, makeDir, mimeOf, movePath, readFile, removeDir, removePaths, saveFile } from "./files.js";
 import { fromOwnUi } from "./mcp.js";
+import { camera } from "./camera.js";
+import QRCode from "qrcode";
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -67,8 +72,9 @@ r.get("/api/config", (_q, res) =>
     bots: bots.visible().map(botView),
     sima: botView(bots.sima()),
     builtinAvailable: bots.builtinAvailable,
-    workflows: store.listWorkflows().map((w) => ({ id: w.id, name: w.name, chain: w.chain })),
+    workflows: store.listWorkflows().map((w) => ({ id: w.id, name: w.name, chain: w.chain, tools: w.tools })),
     chain: { default: CHAIN_DEFAULT, max: CHAIN_MAX },
+    tools: { default: TOOLS_DEFAULT, task: TOOLS_TASK, max: TOOLS_MAX },
   }),
 );
 
@@ -155,16 +161,18 @@ r.put("/api/bots/:name/memory", async (q, res) => {
 // ───────── workflowy ─────────
 r.get("/api/workflows", (_q, res) => json(res, { workflows: store.listWorkflows() }));
 /** Limit łańcucha z API: null = domyślny, liczba 0…CHAIN_MAX (CHAIN_MAX = „Do Stopu”); undefined = bez zmiany. */
+/** Budżet narzędzi z API: null = domyślny, liczba 1…TOOLS_MAX (TOOLS_MAX = „Do Stopu”); undefined = bez zmiany. */
+const toolsOf = (v: unknown): number | null | undefined => (v === undefined ? undefined : v === null ? null : Number.isInteger(v) ? Math.min(Math.max(v as number, 1), TOOLS_MAX) : undefined);
 const chainOf = (v: unknown): number | null | undefined => (v === undefined ? undefined : v === null ? null : Number.isInteger(v) ? Math.min(Math.max(v as number, 0), CHAIN_MAX) : undefined);
 r.post("/api/workflows", async (q, res) => {
-  const body = await readJson<{ name?: string; body?: string; chain?: number | null }>(q);
+  const body = await readJson<{ name?: string; body?: string; chain?: number | null; tools?: number | null }>(q);
   const name = (body.name ?? "").trim().slice(0, 60);
   if (!name) return json(res, { error: "podaj nazwę" }, 400);
-  json(res, store.createWorkflow(name, body.body ?? "", chainOf(body.chain) ?? null), 201);
+  json(res, store.createWorkflow(name, body.body ?? "", chainOf(body.chain) ?? null, toolsOf(body.tools) ?? null), 201);
 });
 r.patch("/api/workflows/:id", async (q, res) => {
-  const body = await readJson<{ name?: string; body?: string; chain?: number | null }>(q);
-  const w = store.updateWorkflow(q.params.id, { name: body.name?.trim().slice(0, 60), body: body.body, chain: chainOf(body.chain) });
+  const body = await readJson<{ name?: string; body?: string; chain?: number | null; tools?: number | null }>(q);
+  const w = store.updateWorkflow(q.params.id, { name: body.name?.trim().slice(0, 60), body: body.body, chain: chainOf(body.chain), tools: toolsOf(body.tools) });
   w ? json(res, w) : json(res, { error: "nieznany workflow" }, 404);
 });
 r.delete("/api/workflows/:id", (q, res) => {
@@ -361,6 +369,27 @@ r.get("/api/sessions/:id/files/:name", (q, res) => {
   // PDF bez sandbox (inaczej wbudowana przeglądarka PDF w Chrome/Electronie pokazuje pustą stronę); reszta — sandbox
   res.writeHead(200, { "content-type": safe, "x-content-type-options": "nosniff", "cache-control": "private, no-cache", ...(safe === "application/pdf" ? {} : { "content-security-policy": "sandbox" }) });
   res.end(data);
+});
+
+// ── kamera z telefonu (camera.ts) ──
+camera.init({ dataDir: cfg.dataDir, port: Number(process.env.QWE_CAM_PORT) || 3443, page: resolve(PUBLIC, "cam.html"), log });
+const cameraView = async () => {
+  const s = camera.status();
+  return { ...s, qr: s.url ? await QRCode.toString(s.url, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : null };
+};
+r.get("/api/camera", async (q, res) => (fromOwnUi(q) ? json(res, await cameraView()) : json(res, { error: "tylko z UI Simbota" }, 403)));
+r.post("/api/camera", async (q, res) => {
+  if (!fromOwnUi(q)) return json(res, { error: "tylko z UI Simbota" }, 403);
+  const b = ((await readJson(q).catch(() => ({}))) ?? {}) as { on?: boolean };
+  if (b.on) await camera.start();
+  else camera.stop();
+  json(res, await cameraView());
+});
+r.get("/api/camera/frame", (q, res) => {
+  const f = fromOwnUi(q) ? camera.frame() : null;
+  if (!f) return json(res, { error: "brak klatki" }, 404);
+  res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" });
+  res.end(f.buf);
 });
 
 r.get("/healthz", (_q, res) => json(res, { ok: true }));

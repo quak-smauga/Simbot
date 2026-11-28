@@ -331,7 +331,7 @@ export class McpManager {
     return `Narzędzia serwera „${e.name}”: ${(e.catalog?.tools ?? []).map((t) => t.name).join(", ") || "(brak)"}.`;
   }
 
-  /** Bloki treści MCP → tekst dla modelu. Obrazy zapisujemy (UI: /api/screenshots/:id), model dostaje wzmiankę. */
+  /** Bloki treści MCP → tekst dla modelu. Obrazy zapisujemy (UI: /api/screenshots/:id); id wracają w `data.images`, a chat server dokłada je modelowi w następnym kroku. */
   private contentText(content: unknown, call: ToolCallContext): { text: string; images: string[] } {
     const images: string[] = [];
     const parts: string[] = [];
@@ -342,7 +342,7 @@ export class McpManager {
         try {
           const id = call.screenshots.put(Buffer.from(b.data, "base64"), b.mimeType === "image/png" ? "image/png" : "image/jpeg");
           images.push(id);
-          parts.push(`[obraz ${b.mimeType ?? ""} — pokazany użytkownikowi]`);
+          parts.push(`[obraz ${b.mimeType ?? ""} — ${id}; user go widzi, Ty dostajesz go poniżej, jeśli Twój model widzi obrazy]`);
         } catch {
           parts.push(`[obraz ${b.mimeType ?? ""}]`);
         }

@@ -19,6 +19,7 @@ import { icon } from './icons.js';
 import { initModels, modelCaps } from './models.js';
 import { filesHtml, initAttach } from './attach.js';
 import { initFiles } from './files.js';
+import { cameraDialog } from './camera.js';
 
 // ikony z data-icon (Lucide) — raz na start, potem w szablonach przez icon()
 const hydrateIcons = root => root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon, el.dataset.size ? Number(el.dataset.size) : undefined); el.removeAttribute('data-icon'); });
@@ -299,10 +300,11 @@ function renderDd() {
   $('ddDel').onclick = async () => { $('dd').hidden = true; if (!(await confirmBox('Usunąć rozmowę?', 'Historia i karty zadań znikną. Simy i ich pamięć zostają.'))) return; await api.del(`/api/sessions/${app.current}`); app.current = null; await loadSessions(); pickFirstOrEmpty(); };
 }
 function renderMeMenu() {
-  $('meMenu').innerHTML = `<button id="mmProfile">${icon('user')}Profil: imię i awatar</button><button id="mmWf">${icon('workflow')}Workflowy</button><button id="mmMcp">${icon('plug')}Serwery MCP</button><button id="mmSim">${icon('user-plus')}Dodaj sima</button>${window.qwe?.secrets ? `<button id="mmKeys">${icon('key')}Klucze API</button>` : ''}<hr/><a href="${esc(app.config.agent.url)}/dashboard/" target="_blank" rel="noopener">${icon('activity')}Dashboard agenta<span class="sp"></span>${icon('external-link', 14)}</a><button id="mmTheme">${icon(theme.get() === 'dark' ? 'sun' : 'moon')}Motyw: ${theme.get() === 'dark' ? 'ciemny' : 'jasny'}</button>`;
+  $('meMenu').innerHTML = `<button id="mmProfile">${icon('user')}Profil: imię i awatar</button><button id="mmWf">${icon('workflow')}Workflowy</button><button id="mmMcp">${icon('plug')}Serwery MCP</button><button id="mmCam">${icon('camera')}Kamera z telefonu</button><button id="mmSim">${icon('user-plus')}Dodaj sima</button>${window.qwe?.secrets ? `<button id="mmKeys">${icon('key')}Klucze API</button>` : ''}<hr/><a href="${esc(app.config.agent.url)}/dashboard/" target="_blank" rel="noopener">${icon('activity')}Dashboard agenta<span class="sp"></span>${icon('external-link', 14)}</a><button id="mmTheme">${icon(theme.get() === 'dark' ? 'sun' : 'moon')}Motyw: ${theme.get() === 'dark' ? 'ciemny' : 'jasny'}</button>`;
   $('mmProfile').onclick = async () => { $('meMenu').hidden = true; if (await profileDialog(app)) { renderMe(); if (app.page === 'chat' && app.current) openSession(app.current); } };
   $('mmWf').onclick = () => { $('meMenu').hidden = true; showPage('workflows'); if (!isDesktop()) nav.set(false); };
   $('mmMcp').onclick = () => { $('meMenu').hidden = true; showPage('mcp'); if (!isDesktop()) nav.set(false); };
+  $('mmCam').onclick = () => { $('meMenu').hidden = true; cameraDialog(); };
   $('mmSim').onclick = () => { $('meMenu').hidden = true; app.addSim(); };
   if ($('mmKeys')) $('mmKeys').onclick = () => { $('meMenu').hidden = true; keysDialog(app); };
   $('mmTheme').onclick = () => { theme.apply(theme.get() === 'dark' ? 'light' : 'dark'); syncTheme(); renderMeMenu(); };
@@ -443,6 +445,12 @@ function onEvent(t, m) {
     case 'agent.state': setState(m.state, m.bot); break;
     case 'bot.turn': app.turnBy = m.by; break; // „dołącza” pokazuje session.members
     case 'mention.absent': absentHint(m.names); break;
+    case 'tools.limit': {
+      // sim wyczerpał budżet narzędzi w jednej wypowiedzi — „Kontynuuj” daje mu nowy
+      const el = addSys(`@${esc(m.bot)}: ${m.limit} narzędzi w jednej wypowiedzi · czeka <button class="sys__go" type="button">Kontynuuj</button>`, m.bot);
+      el.querySelector('.sys__go').onclick = e => { e.target.remove(); app.net && app.net.send({ t: 'tools.continue', bot: m.bot }); };
+      break;
+    }
     case 'chain.limit': {
       // łańcuch sim→sim stanął na limicie z workflow — „Kontynuuj” puszcza simy dalej
       const el = addSys(`simy wymieniły ${m.hops} ${m.hops === 1 ? 'wiadomość' : 'wiadomości'} bez Ciebie · czeka @${esc(m.next[0])} <button class="sys__go" type="button">Kontynuuj</button>`, m.next[0]);

@@ -96,3 +96,16 @@ Odpowiedź sima jest przepuszczana przez ten sam parser (`from` = ten sim). Woł
 ## Slug usera
 
 `userSlug("Kacper Walczak")` → `kacper`: pierwsze słowo, bez polskich znaków, `[a-z0-9-]`; puste → `ty`. Slug jest w `settings.me` i w prompcie (`{{USER_SLUG}}`).
+
+## Budżet narzędzi w jednej wypowiedzi
+
+Osobny limit od łańcucha: ile wywołań narzędzi sim może zrobić, zanim odda głos (pętla „patrz → rusz → patrz” jednego sima). Stałe w `store.ts`:
+
+| Sytuacja | Budżet |
+|---|---|
+| zwykła wypowiedź | `TOOLS_DEFAULT` = 8 |
+| zlecenie `@sim.task` (i „Kontynuuj”) | `TOOLS_TASK` = 30 |
+| workflow z polem **„narzędzi w jednej wypowiedzi sima”** (`workflows.tools`) | wartość z pola: 30 albo `TOOLS_MAX` = 200 = „Do Stopu” |
+
+Po wyczerpaniu budżetu sim dostaje informację, pisze, co zrobił i co zostało, a aplikacja emituje `tools.limit { bot, limit }` — linia w wątku z przyciskiem **Kontynuuj** (WS `{ t: "tools.continue", bot }`): ten sam sim dostaje nowy budżet i pracuje dalej. Stop / Esc przerywają jak zawsze.
+

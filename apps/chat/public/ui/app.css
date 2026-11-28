@@ -1184,3 +1184,16 @@ body:not([data-page="chat"]) .fpanel { visibility: hidden; }
 .mention--sim { background: color-mix(in srgb, var(--mc) 16%, transparent); color: color-mix(in srgb, var(--mc) 70%, var(--ink)); }
 /* sim tylko wspomniany (nie zawołany): bez pigułki — kolor nazwy, żeby nie udawał wołania */
 .mention--ref { background: none; padding: 0; font-weight: 500; }
+
+/* ── kamera z telefonu (camera.js) ── */
+.cam { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 14px; }
+.cam__qr { width: 176px; flex: none; padding: 8px; border-radius: 12px; background: #fff; }
+.cam__qr svg { display: block; width: 100%; height: auto; }
+.cam__side { flex: 1; min-width: 220px; }
+.cam__side ol { margin: 0 0 10px; padding-left: 18px; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; }
+.cam__url { width: 100%; font: 12px/1.4 var(--mono, ui-monospace, monospace); color: var(--ink-2); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+.cam__view { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.cam__view img { width: 100%; max-height: 300px; object-fit: contain; border-radius: 12px; background: #000; }
+.cam__view span { font-size: 13px; color: var(--ink-3); }
+.cam__view span[data-live="1"] { color: var(--ok, #2e9e62); }
+.modal__box > p.cam__err { color: var(--bad, #d24a43); }

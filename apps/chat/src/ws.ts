@@ -13,7 +13,7 @@ const MIRROR = new Set<keyof ChatEvents>([
   "say.start", "say.text", "say.end", "voice.end",
   "tool.call", "tool.result",
   "user.text", "user.heard", "user.level", "user.command",
-  "assistant.message", "session.voice", "session.title", "session.members", "session.workflow", "memory.saved", "log", "mention.absent", "chain.limit",
+  "assistant.message", "session.voice", "session.title", "session.members", "session.workflow", "memory.saved", "log", "mention.absent", "chain.limit", "tools.limit",
 ]);
 
 /** [u8 magic=1][u32 seq][u32 sampleRate][u8 idLen][id][pcm] */
@@ -135,6 +135,9 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
             break;
           case "chain.continue":
             session.continueChain();
+            break;
+          case "tools.continue":
+            if (msg.bot) session.continueTools(msg.bot);
             break;
           case "member.remove":
             if (msg.bot) session.removeMember(msg.bot);

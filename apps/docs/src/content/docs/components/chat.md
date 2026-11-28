@@ -13,6 +13,7 @@ sources:
   - apps/chat/src/agent-link.ts
   - apps/chat/src/models.ts
   - apps/chat/src/files.ts
+  - apps/chat/src/camera.ts
 ---
 
 Serce aplikacji. Trzyma rozmowy i simy, rozmawia z modelem, prowadzi głos, zleca zadania agentowi i serwuje UI. Port `3100`.
@@ -48,6 +49,7 @@ flowchart TB
 | `recall.ts` | Recap rozmów po ciszy, przegląd zaległych, lokalne narzędzie `memory.search`. |
 | `models.ts` | Wybór modeli: `GET/PUT /api/llm`, start Ollamy, pobieranie modeli; zapis w `settings["llm"]`, przekazanie agentowi (`AgentLink.setLlm`). |
 | `files.ts` | Folder plików rozmowy (`<data>/sessions/<id>/files`, z podfolderami): zapis, lista (`listDir`, `listAll`), nowy folder, przeniesienie, usunięcie, wymiary obrazów, `@[ścieżka]` (`resolveScope`), pliki w kontekście (budżet), narzędzia `files.list` / `files.read` / `files.look`. Zob. [Pliki rozmowy](/capabilities/files/). |
+| `camera.ts` | Kamera z telefonu: osobny serwer HTTPS z tokenem (`QWE_CAM_PORT`), ostatnia klatka w pamięci, narzędzie `camera.look`. Zob. [Kamera z telefonu](/capabilities/camera/). |
 | `agent-link.ts` | `ensure()` (spawn albo `/health`), `submit()` (POST + czekanie na terminalny event), jedno SSE na cały chat. |
 | `store.ts` | SQLite: schemat, migracje, zapytania. Zob. [Dane](/architecture/data/). |
 | `ws.ts` | [WebSocket](/api/chat-ws/): mirror busa rozmowy, binarne audio, lobby. |

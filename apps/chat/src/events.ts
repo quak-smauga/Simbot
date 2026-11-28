@@ -27,6 +27,8 @@ export interface ChatEvents extends VoiceEvents {
   "mention.absent": { names: string[] };
   /** łańcuch sim→sim stanął na limicie (workflow: „łańcuch: N”); `next` czeka na „Kontynuuj” (WS `chain.continue`) */
   "chain.limit": { hops: number; limit: number; next: string[]; by: string };
+  /** sim wyczerpał budżet narzędzi w jednej wypowiedzi; „Kontynuuj” (WS `tools.continue`) daje mu nowy budżet */
+  "tools.limit": { bot: string; limit: number };
   "agent.thinking": { turn: number; bot: string };
   "agent.error": { message: string; bot?: string };
   "assistant.message": { messageId: string; text: string; bot: string; mentions?: MentionMark[] };

@@ -11,9 +11,11 @@ import { SIMA, conversationPrompt, type BotRegistry, type MemoryView } from "./b
 import { BotRunner } from "./chat.js";
 import type { ContextKeeper } from "./context.js";
 import { LOCAL_TOOLS, recentConversations, runLocalTool, type RecapWriter } from "./recall.js";
+import { join } from "node:path";
+import { CAMERA_TOOLS, camera, runCameraTool } from "./camera.js";
 import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, resolveScope, runFileTool } from "./files.js";
 import type { AgentState, ChatBus, ChatEvents } from "./events.js";
-import { CHAIN_DEFAULT, type Store } from "./store.js";
+import { CHAIN_DEFAULT, TOOLS_DEFAULT, TOOLS_TASK, type Store } from "./store.js";
 
 /** Eventy, których nie zapisujemy do bazy (za częste albo bez wartości przy odtwarzaniu). */
 const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit"]);
@@ -205,15 +207,20 @@ export class ChatSession {
             user: this.d.bots.getUser(),
             workflow: this.workflow,
             recent: this.recent(),
+            camera: camera.on,
           }),
         local: (call) =>
           LOCAL_TOOLS.has(call.name)
             ? runLocalTool(this.d.store, call, this.id, this.d.bots.getUser().name)
             : FILE_TOOLS.has(call.name)
               ? runFileTool(this.filesDir, call, this.chatCaps())
-              : null,
-        isLocal: (name) => LOCAL_TOOLS.has(name) || FILE_TOOLS.has(name),
+              : CAMERA_TOOLS.has(call.name)
+                ? runCameraTool(call, { dataDir: this.d.dataDir, vision: !!this.chatCaps().vision })
+                : null,
+        isLocal: (name) => LOCAL_TOOLS.has(name) || FILE_TOOLS.has(name) || CAMERA_TOOLS.has(name),
         filesDir: this.filesDir,
+        shotsDir: join(this.d.dataDir, "screenshots"),
+        tools: (action) => this.workflow?.tools ?? (action === "task" ? TOOLS_TASK : TOOLS_DEFAULT),
         caps: () => this.chatCaps(),
         room: () => (this.members.length > 1 ? this.members : null),
         mark: (text, from) => this.mark(text, from),
@@ -330,6 +337,16 @@ export class ChatSession {
     if (!p) return;
     this.pending = null;
     const run = () => this.runQueue(p.queue, p.source);
+    this.busy = this.busy.then(run, run);
+  }
+
+  /** „Kontynuuj” po wyczerpaniu budżetu narzędzi: ten sam sim dostaje nowy budżet i pracuje dalej. */
+  continueTools(bot: string) {
+    if (!this.members.includes(bot)) return;
+    const run = async () => {
+      this.d.store.addMessage(this.id, "tool", bot, "(user kliknął „Kontynuuj” — masz nowy budżet narzędzi, pracuj dalej od miejsca, w którym stanąłeś)");
+      await this.runQueue([{ name: bot, action: "task", by: this.d.bots.getUser().slug, joined: false }], "typed");
+    };
     this.busy = this.busy.then(run, run);
   }
 

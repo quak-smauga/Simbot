@@ -14,7 +14,7 @@ Bazowy adres: `http://127.0.0.1:3100`. JSON w obie strony. Błędy: `{ "error": 
 
 | Metoda | Ścieżka | Odpowiedź |
 |---|---|---|
-| `GET` | `/api/config` | `{ mock, llm, voice, agent: { url, mode, status }, me, bots[], sima, builtinAvailable, workflows[]: { id, name, chain }, chain: { default, max } }` — bootstrap UI; Electron używa go też do wykrycia działającego chatu |
+| `GET` | `/api/config` | `{ mock, llm, voice, agent: { url, mode, status }, me, bots[], sima, builtinAvailable, workflows[]: { id, name, chain, tools }, chain: { default, max }, tools: { default, task, max } }` — bootstrap UI; Electron używa go też do wykrycia działającego chatu |
 | `GET` | `/healthz` | `{ ok: true }` |
 
 ## User
@@ -46,8 +46,8 @@ CRUD dookoła folderów `agents/<name>`.
 | Metoda | Ścieżka | Body | Opis |
 |---|---|---|---|
 | `GET` | `/api/workflows` | — | `{ workflows[] }` |
-| `POST` | `/api/workflows` | `{ name, body?, chain? }` | → 201; nazwa max 60 zn.; `chain` = limit łańcucha sim→sim (`null` = domyślny, liczba przycinana do 0…100, 100 = „Do Stopu”) |
-| `PATCH` | `/api/workflows/:id` | `{ name?, body?, chain? }` | edycja; brak `chain` = bez zmiany, `null` = domyślny |
+| `POST` | `/api/workflows` | `{ name, body?, chain?, tools? }` | → 201; nazwa max 60 zn.; `tools` = budżet narzędzi na jedną wypowiedź sima (`null` = domyślny 8, zlecenie 30; liczba przycinana do 1…200, 200 = „Do Stopu”); `chain` = limit łańcucha sim→sim (`null` = domyślny, liczba przycinana do 0…100, 100 = „Do Stopu”) |
+| `PATCH` | `/api/workflows/:id` | `{ name?, body?, chain?, tools? }` | edycja; brak `chain` / `tools` = bez zmiany, `null` = domyślny |
 | `DELETE` | `/api/workflows/:id` | — | usuwa i odświeża listę rozmów w lobby |
 
 ## Serwery MCP
@@ -119,6 +119,8 @@ Treść wiadomości `role: "tool"` jest pusta w odpowiedzi — pełne wyniki zos
 | Metoda | Ścieżka | Opis |
 |---|---|---|
 | `GET` | `/api/screenshots/:id` | najpierw plik z `data/screenshots/` (działa, gdy agent śpi), potem proxy do agenta; `cache-control: max-age=86400`; 502, gdy agent offline |
+| `GET` / `POST` | `/api/camera` | [kamera z telefonu](/capabilities/camera/): stan, adres strony i kod QR; `POST { on }` włącza / wyłącza serwer kamery (tylko z UI) |
+| `GET` | `/api/camera/frame` | ostatnia klatka z telefonu (`image/jpeg`), 404 gdy brak |
 
 ## UI
 
