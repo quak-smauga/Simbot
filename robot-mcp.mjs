@@ -17,6 +17,7 @@
 // Protokół idzie po stdout (stdio) albo HTTP. Logi lecą ZAWSZE na stderr.
 
 import http from "node:http";
+import { lookup as dnsLookup } from "node:dns/promises";
 import readline from "node:readline";
 
 const PROTOCOL_VERSION = "2025-06-18";
@@ -45,10 +46,26 @@ class RobotError extends Error {}
 /** simbot.local (mDNS) bywa wolny przy każdym zapytaniu — po pierwszym statusie rozmawiamy po IP, które robot sam podał. */
 let base = ROBOT_URL;
 
+/**
+ * Nazwę .local rozwiązujemy sami, tylko po IPv4. Domyślne rozwiązywanie pyta też o adres IPv6, robot go nie ma,
+ * a system czeka na to równo 5 s — czyli tyle, ile nasz limit na odpowiedź (stąd „robot nie odpowiada”, choć żyje).
+ */
+async function ipv4(root) {
+  try {
+    const u = new URL(root);
+    if (/^[\d.]+$/.test(u.hostname) || u.hostname.includes(":")) return root;
+    u.hostname = (await dnsLookup(u.hostname, { family: 4 })).address;
+    return u.origin;
+  } catch {
+    return root; // nazwa się nie rozwiązała — fetch spróbuje po swojemu i poda właściwy błąd
+  }
+}
+
 async function robot(method, path, body) {
   const needsToken = path !== "/api/status";
   if (needsToken && !ROBOT_TOKEN) throw new RobotError("Brak tokenu robota: ustaw ROBOT_TOKEN w konfiguracji serwera MCP (data/mcp.json → env). Bez tokenu działa tylko `status`.");
-  const call = async (root) => {
+  const call = async (name) => {
+    const root = await ipv4(name);
     const res = await fetch(`${root}${path}`, {
       method,
       headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(needsToken ? { "X-Simbot-Token": ROBOT_TOKEN } : {}) },
