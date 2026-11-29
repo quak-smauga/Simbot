@@ -8,7 +8,7 @@ import { EventBus, markMentions, matchVoiceCommand, parseMentions, resolveTarget
 import { EnergyVad, VoicePipeline, asVoiceBus, transcribe, type VoiceConfig } from "@qwe/voice";
 import type { AgentLink } from "./agent-link.js";
 import { SIMA, conversationPrompt, type BotRegistry, type MemoryView } from "./bots.js";
-import { BotRunner } from "./chat.js";
+import { BotRunner, exchangeOf } from "./chat.js";
 import type { ContextKeeper } from "./context.js";
 import { LOCAL_TOOLS, recentConversations, runLocalTool, type RecapWriter } from "./recall.js";
 import { join } from "node:path";
@@ -48,6 +48,8 @@ export class ChatSession {
   readonly vad: EnergyVad;
   readonly voice: VoicePipeline;
   private runners = new Map<string, BotRunner>();
+  /** Simy, które skończyły wypowiedź w bieżącym przebiegu kolejki — po nim zapisują pamięć. */
+  private spoke = new Set<string>();
   private state: AgentState = "idle";
   private taskId: string | null = null;
   private utterQueue: Promise<void> = Promise.resolve();
@@ -117,7 +119,7 @@ export class ChatSession {
       if (NO_PERSIST.has(n)) return;
       if (n === "tool.result") {
         const p = payload as ChatEvents["tool.result"];
-        d.store.addEvent(id, n, { callId: p.callId, ok: p.ok, ms: p.ms, bot: p.bot, found: p.found }, p.taskId);
+        d.store.addEvent(id, n, { callId: p.callId, ok: p.ok, ms: p.ms, bot: p.bot, found: p.found, shots: p.shots }, p.taskId);
         return;
       }
       d.store.addEvent(id, n, payload, this.taskId ?? undefined);
@@ -226,7 +228,8 @@ export class ChatSession {
         mark: (text, from) => this.mark(text, from),
         voice: () => this.d.bots.get(bot)?.manifest.look?.voice ?? "",
         maxTokens: this.d.maxTokens,
-        onTurnDone: (exchange) => void this.remember(bot, exchange),
+        // pamięć zapisujemy raz na cały przebieg (wiadomość usera + łańcuch simów), nie po każdej wypowiedzi — patrz runQueue
+        onTurnDone: () => void this.spoke.add(bot),
       });
       this.runners.set(bot, r);
     }
@@ -440,6 +443,8 @@ export class ChatSession {
     const user = bots.getUser();
     const myGen = this.gen;
     const limit = this.chainLimit();
+    const startSeq = store.lastSeq(this.id); // wiadomość, która uruchomiła ten przebieg (user albo „Kontynuuj”)
+    this.spoke.clear();
     const overflow: QueueItem[] = [];
     let hops = 0;
     this.vad.setMuted(true);
@@ -477,6 +482,10 @@ export class ChatSession {
         this.bus.emit("chain.limit", { hops, limit, next: overflow.map((q) => q.name), by: overflow[0].by });
       }
     } finally {
+      // jedna migawka pamięci na sima: cała jego część przebiegu naraz (w łańcuchu 20 wypowiedzi = 1 zapis, nie 20)
+      const rows = store.messagesSince(this.id, startSeq - 1);
+      for (const b of this.spoke) void this.remember(b, exchangeOf(rows, b));
+      this.spoke.clear();
       await new Promise((r) => setTimeout(r, 200));
       this.vad.setMuted(false);
       this.setState(this.voice.enabled ? "listening" : "idle");

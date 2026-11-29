@@ -36,6 +36,8 @@ flowchart LR
 
 **Głos sima:** `look.voice` w manifeście = ElevenLabs voiceId. Puste → `ELEVEN_VOICE_ID`.
 
+**Kilka simów w rozmowie:** simy mówią po kolei, każdy swoim `look.voice`; serwer czeka na `voice.played`, zanim zawoła następnego. UI pokazuje wtedy [scenę z kafelkami](/components/ui/) (`stage.js`) zamiast kropki.
+
 **Half-duplex:** kiedy sim mówi, VAD jest wyciszony. `Esc` → `user.interrupt` → `voice.abort`.
 
 **Bez klucza ElevenLabs** chat działa tekstowo; głos jest dostępny tylko w `--mock` (ton).

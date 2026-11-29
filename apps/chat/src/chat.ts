@@ -9,7 +9,7 @@
 //   tool (cudze)       → pomijam
 // Na początku: streszczenie starszej części rozmowy (jeśli jest). Sąsiednie tury tej samej roli sklejam, ale każdy kawałek
 // zostaje osobnym blokiem (Turn.parts) — dzięki temu początek historii jest bajt w bajt taki sam co turę i łapie się w cache.
-import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type Turn, MENTION_ACTIONS, tagMentions, type MentionMark } from "@qwe/core";
+import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type PlanStep, type Turn, MENTION_ACTIONS, tagMentions, type MentionMark } from "@qwe/core";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileParts, filesBudget } from "./files.js";
@@ -257,9 +257,13 @@ export class BotRunner {
   /** Blok → task w agent serverze (jako ten sim) → tekst <nativeresult> dla modelu. */
   private async runBlock(block: NativeBlock, signal: AbortSignal): Promise<{ text: string; files?: string[]; shots?: string[] }> {
     const { bus, link, bot } = this.o;
+    bus.emit("agent.state", { state: "working", bot });
+    const isLocal = (name: string) => !!this.o.local && !!this.o.isLocal?.(name);
+    // plan mieszany (np. mcp.robot.jedz → camera.look): agent nie zna lokalnych narzędzi, więc kroki idą po kolei —
+    // lokalne tutaj, pozostałe jako osobne zadania agenta. Każdy krok ma własną kartę w wątku.
+    if (block.kind === "plan" && block.steps.some((s) => isLocal(s.name)) && !block.steps.every((s) => isLocal(s.name))) return this.runMixedPlan(block.steps, signal);
     const callId = newId("call");
     const t0 = Date.now();
-    bus.emit("agent.state", { state: "working", bot });
     bus.emit("tool.call", { callId, block, bot });
     let text: string;
     let ok = false;
@@ -270,8 +274,9 @@ export class BotRunner {
       for (const st of block.steps) rs.push((await this.o.local(st)) ?? { text: nativeResult(st.name, "nie wykonano", { ok: "false" }) });
       text = nativeResult("plan", rs.map((r, i) => `<step id="${block.steps[i].id}" name="${block.steps[i].name}" status="completed">\n${r.text}\n</step>`).join("\n\n"), { ok: "true" });
       const files = rs.flatMap((r) => r.files ?? []);
-      bus.emit("tool.result", { callId, ok: true, ms: Date.now() - t0, text, bot, found: rs.flatMap((r) => r.found ?? []) });
-      return { text, files, shots: rs.flatMap((r) => r.shots ?? []) };
+      const shots = rs.flatMap((r) => r.shots ?? []);
+      bus.emit("tool.result", { callId, ok: true, ms: Date.now() - t0, text, bot, found: rs.flatMap((r) => r.found ?? []), shots });
+      return { text, files, shots };
     }
     // lokalne narzędzia (memory.search, files.*) — bez agent servera
     if (block.kind === "direct" && this.o.local) {
@@ -281,8 +286,9 @@ export class BotRunner {
         text = rs.map((r) => r.text).join("\n\n");
         const found = rs.flatMap((r) => r.found ?? []);
         const files = rs.flatMap((r) => r.files ?? []);
-        bus.emit("tool.result", { callId, ok: true, ms: Date.now() - t0, text, bot, found });
-        return { text, files, shots: rs.flatMap((r) => r.shots ?? []) };
+        const shots = rs.flatMap((r) => r.shots ?? []);
+        bus.emit("tool.result", { callId, ok: true, ms: Date.now() - t0, text, bot, found, shots });
+        return { text, files, shots };
       }
     }
     try {
@@ -293,7 +299,7 @@ export class BotRunner {
       // pełny wynik narzędzi zawsze (także po anulowaniu: raport z tego, co zdążyło się zrobić), pod nazwą narzędzia
       ok = r.ok;
       // obrazy oddane przez narzędzie (MCP: bloki image → data.images = id zrzutów) — model zobaczy je w następnym kroku
-      shots = r.parts.flatMap((p) => { const im = (p.data as { images?: unknown } | undefined)?.images; return Array.isArray(im) ? im.filter((x): x is string => typeof x === "string" && SHOT_ID.test(x)) : []; });
+      shots = r.parts.flatMap(shotsOf);
       const cancelled = r.state === "cancelled" ? { task: "cancelled_by_user" } : {};
       if (block.kind === "direct") {
         text = r.parts.length ? r.parts.map((p) => nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status, ...cancelled })).join("\n\n") : nativeResult(block.calls[0]?.name ?? "task", r.state === "cancelled" ? "STATUS: cancelled_by_user\nZadanie anulowane, zanim narzędzie cokolwiek oddało." : `Błąd: ${r.error ?? r.state}`, { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
@@ -304,8 +310,57 @@ export class BotRunner {
     } catch (e) {
       text = nativeResult("task", `Błąd: ${escapeXml((e as Error).message)}`);
     }
-    bus.emit("tool.result", { callId, taskId: this.activeTaskId ?? undefined, ok, ms: Date.now() - t0, text, bot });
+    bus.emit("tool.result", { callId, taskId: this.activeTaskId ?? undefined, ok, ms: Date.now() - t0, text, bot, shots });
     return { text, shots };
+  }
+
+  /** Plan z narzędziami lokalnymi i agenta: kroki po kolei, w kolejności z planu; błąd kroku nie zatrzymuje następnych (sim widzi status każdego). */
+  private async runMixedPlan(steps: PlanStep[], signal: AbortSignal): Promise<{ text: string; files?: string[]; shots?: string[] }> {
+    const { bus, link, bot } = this.o;
+    const out: string[] = [];
+    const files: string[] = [];
+    const shots: string[] = [];
+    let allOk = true;
+    for (const st of steps) {
+      if (signal.aborted) {
+        out.push(`<step id="${st.id}" name="${st.name}" status="skipped">\nprzerwane przez usera\n</step>`);
+        allOk = false;
+        continue;
+      }
+      const callId = newId("call");
+      const t0 = Date.now();
+      const call: NativeCall = { name: st.name, args: st.args };
+      bus.emit("tool.call", { callId, block: { kind: "direct", calls: [call] }, bot });
+      let text: string;
+      let ok = false;
+      let mine: string[] = [];
+      let taskId: string | undefined;
+      if (this.o.isLocal!(st.name)) {
+        const r = (await this.o.local!(call)) ?? { text: nativeResult(st.name, "nie wykonano", { ok: "false" }) };
+        text = r.text;
+        ok = !/^<nativeresult[^>]*\bok="false"/.test(r.text);
+        mine = r.shots ?? [];
+        files.push(...(r.files ?? []));
+      } else {
+        try {
+          const r = await link.submit({ kind: "direct", calls: [call] }, this.o.sessionId, bot, (id) => {
+            this.activeTaskId = taskId = id;
+            bus.emit("agent.state", { state: "working", taskId: id, bot });
+          });
+          const p = r.parts[0];
+          ok = r.ok;
+          text = p ? nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status }) : nativeResult(st.name, `Błąd: ${r.error ?? r.state}`, { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
+          mine = r.parts.flatMap(shotsOf);
+        } catch (e) {
+          text = nativeResult(st.name, `Błąd: ${escapeXml((e as Error).message)}`, { ok: "false" });
+        }
+      }
+      bus.emit("tool.result", { callId, taskId, ok, ms: Date.now() - t0, text, bot, shots: mine });
+      shots.push(...mine);
+      allOk &&= ok;
+      out.push(`<step id="${st.id}" name="${st.name}" status="${ok ? "completed" : "failed"}">\n${text}\n</step>`);
+    }
+    return { text: nativeResult("plan", out.join("\n\n"), { ok: String(allOk) }), files, shots };
   }
 }
 
@@ -323,6 +378,8 @@ const SHOTS_MAX = 4;
 /** Po tylu minutach klatka wraca do notki tekstowej (żeby stare obrazy nie jechały w każdej wiadomości bez końca). */
 const SHOTS_TTL_MS = 10 * 60_000;
 const SHOT_ID = /^[\w-]{1,80}$/;
+/** Obrazy z wyniku narzędzia agenta (MCP: bloki image → data.images = id zrzutów). */
+const shotsOf = (p: { data?: unknown }): string[] => { const im = (p.data as { images?: unknown } | undefined)?.images; return Array.isArray(im) ? im.filter((x): x is string => typeof x === "string" && SHOT_ID.test(x)) : []; };
 function readShot(dir: string, id: string): Media | null {
   if (!SHOT_ID.test(id)) return null;
   for (const [ext, mime] of [["jpg", "image/jpeg"], ["png", "image/png"]] as const) {
@@ -342,7 +399,7 @@ const metaOf = (m: MessageRow): Meta => {
 };
 
 /** Do pamięci: ostatnia wiadomość usera + to, co ten sim powiedział w tej turze (bez narzędzi). */
-function exchangeOf(rows: MessageRow[], bot: string): Turn[] {
+export function exchangeOf(rows: MessageRow[], bot: string): Turn[] {
   const out: Turn[] = [];
   for (const m of rows) {
     if (m.role === "user") out.push({ role: "user", content: m.content });

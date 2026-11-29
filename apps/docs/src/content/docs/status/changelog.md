@@ -7,6 +7,16 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-11-29 — scena głosowa dla wielu simów
+
+- Głos + co najmniej dwa simy w rozmowie → panel głosu pokazuje scenę (`public/ui/stage.js`): kafelek na sima, pierścień mówiącego, plakietka z bieżącym narzędziem, napis na żywo. Kropka zostaje mała w rogu jako znak mikrofonu. Tylko UI — eventy i kontrakt WS bez zmian. Rozmowa 1:1 dalej z kropką.
+
+## 2026-11-29 — plan mieszany, obrazy na kartach, pamięć raz na przebieg
+
+- Plan łączący narzędzia agenta z lokalnymi (`mcp.*` + `camera.look` / `files.*`) wykonuje się krok po kroku w chat serverze (`runMixedPlan()`); wcześniej lokalny krok kończył się błędem po stronie agenta.
+- `tool.result` niesie `shots` (id obrazów z wyniku) — karta w wątku pokazuje miniaturę i pełny obraz. Karty narzędzi bez zadania agenta (`camera.look`, `files.*`) reagują na klik także wtedy, gdy nie są ostatnie.
+- Pamięć (fakty o userze, notatki sima) zapisuje się raz na przebieg kolejki — wiadomość usera plus cały łańcuch simów — a nie po każdej wypowiedzi.
+
 ## 2026-11-28 — budżet narzędzi zamiast sztywnego limitu 3
 
 - `MAX_HOPS = 3` zastąpione budżetem: 8 wywołań w zwykłej wypowiedzi, 30 przy `@sim.task`, pole workflow `workflows.tools` (do 200 = „Do Stopu”). Stałe `TOOLS_DEFAULT`, `TOOLS_TASK`, `TOOLS_MAX` w `store.ts`.

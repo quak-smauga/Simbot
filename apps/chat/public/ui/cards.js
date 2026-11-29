@@ -35,7 +35,7 @@ export const skeleton = ({ lines = 3, block = false } = {}) =>
 
 export function createCards({ container, onControl, onFocus, shotUrl, avatarFor }) {
   const cards = new Map();
-  /** lokalne karty (memory.search) — nie mają taskId, więc nie siedzą w `cards` */
+  /** karty bez taskId (narzędzia chat servera: memory.search, files.*, camera.look) — nie siedzą w `cards`, a muszą dalej reagować na klik */
   const locals = [];
   let pending = null;
   let focused = null;
@@ -81,18 +81,21 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       else pending.steps = e.block.steps.map(s => ({ ...s, status: 'pending' }));
       pending.local = pending.calls.length > 0 && pending.calls.every(c => LOCAL.has(c.name));
       if (pending.local) { pending.state = 'running'; pending.el.classList.add('local'); locals.push(pending); render(pending); return true; }
+      locals.push(pending);
       render(pending); focus(pending);
       return true;
     }
     if (type === 'tool.result' && e.callId && !e.name) {
       const c = [...cards.values(), ...locals].find(c => c.callId === e.callId) || (pending && pending.callId === e.callId ? pending : null);
       if (c && !['succeeded', 'failed', 'cancelled'].includes(c.state)) {
-        const done = () => { c.state = e.ok ? 'succeeded' : 'failed'; c.ms = e.ms; if (e.found) c.found = e.found; render(c); };
+        const done = () => { c.state = e.ok ? 'succeeded' : 'failed'; c.ms = e.ms; if (e.found) c.found = e.found; if (e.shots && e.shots.length) c.shotIds = e.shots; render(c); };
         // lokalne szukanie trwa milisekundy — postać „myśli” chwilę, żeby było widać, że coś się działo
         const left = c.local ? 800 - (Date.now() - c.startedAt) : 0;
         left > 0 ? setTimeout(done, left) : done();
       }
-      if (c && c.local && pending === c) pending = null;
+      // obrazy z wyniku (camera.look, MCP) także na karcie, którą zamknął już task agenta
+      if (c && e.shots && e.shots.length && !c.shotIds) { c.shotIds = e.shots; render(c); }
+      if (c && !c.taskId && pending === c) pending = null;
       return true;
     }
     if (!e.taskId) return false;
@@ -208,7 +211,8 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     const chev = `<span class="tst__chev">${icon('chevron-right', 14)}</span>`;
     const t = mainTool(card);
     const shot = t && t.shots && t.shots.at(-1);
-    const thumb = shot ? `<img class="tst__thumb" src="${shotUrl(shot.id)}" alt="" />` : '';
+    const lastShot = shot ? shot.id : card.shotIds && card.shotIds.at(-1);
+    const thumb = lastShot ? `<img class="tst__thumb" src="${shotUrl(lastShot)}" alt="" />` : '';
     const ended = ['succeeded', 'partial', 'failed', 'cancelled'].includes(card.state);
     if (card.local) {
       if (!ended) return nowRow(card, `przypominam sobie: ${labelOf(card)}`, card.startedAt, chev);
@@ -249,6 +253,9 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     return `<ul class="recall">${card.found.map(f => `<li><a href="#${esc(f.id)}" data-open-session="${esc(f.id)}"><span class="recall__t">${esc(f.title)}</span><span class="recall__d">${esc(f.day)}${f.members && f.members.length ? ' · ' + f.members.map(m => '@' + esc(m)).join(' ') : ''}</span></a>${f.about ? `<p>${esc(f.about)}</p>` : ''}</li>`).join('')}</ul>`;
   }
 
+  /** Obrazy z wyniku narzędzia (camera.look, MCP) — w rozwinięciu karty i w panelu obok. */
+  const shotsHtml = card => (card.shotIds && card.shotIds.length ? `<div class="cshots">${card.shotIds.map(id => `<a href="${shotUrl(id)}" target="_blank" rel="noopener"><img src="${shotUrl(id)}" alt="obraz z narzędzia" loading="lazy" /></a>`).join('')}</div>` : '');
+
   function fullHtml(card) {
     if (card.local) return recallHtml(card);
     let body = '';
@@ -258,6 +265,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     if (card.waiting) {
       body += needsHtml(card);
     }
+    body += shotsHtml(card);
     if (card.error && card.state === 'failed') body += `<div class="result bad">${esc(card.error)}</div>`;
     const live = ['queued', 'running', 'paused'].includes(card.state);
     if (live && card.taskId) body += `<div class="btns">${card.state === 'paused' ? `<button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">Wznów</button>` : `<button class="btn" data-op="pause" data-task="${card.taskId}">Pauza</button>`}<button class="btn btn--danger" data-op="cancel" data-task="${card.taskId}">Anuluj</button></div>`;
@@ -313,6 +321,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       <div class="flow__sub"><span class="chip" data-s="${card.state}"><i></i>${STATE_PL[card.state] || card.state}</span>${elapsed ? `<span>·</span><span class="mono">${elapsed}</span>` : ''}${card.kind === 'plan' ? `<span>·</span><span>${card.steps.length} kroków</span>` : ''}</div></div></div>`;
     if (card.waiting) h += needsHtml(card);
     h += `<div class="flow__steps">${steps.length ? steps.map(st => renderFlowStep(card, st)).join('') : card.state === 'pending' ? `<div class="flow__empty">budzę agenta…</div>` : ''}</div>`;
+    h += shotsHtml(card);
     if (card.error && card.state === 'failed') h += `<div class="result bad">${esc(card.error)}</div>`;
     if (live && card.taskId) h += `<div class="btns">${card.state === 'paused' ? `<button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">Wznów</button>` : `<button class="btn" data-op="pause" data-task="${card.taskId}">Pauza</button>`}<button class="btn btn--danger" data-op="cancel" data-task="${card.taskId}">Anuluj</button></div>`;
     return h + '</div>';

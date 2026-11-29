@@ -64,6 +64,8 @@ Lokalne narzędzie chat servera (jak `files.*`), opisane w prompcie systemowym k
 
 - Czeka na klatkę zrobioną **po** wywołaniu (do 4 s) — „spójrz po ruchu” pokazuje stan po ruchu, nie sprzed.
 - Klatka jest zapisywana do `<data>/screenshots/` i trafia do modelu w następnym kroku jako `meta.shots` — ten sam tor co obrazy z wyników [MCP](/capabilities/mcp/); sim widzi naraz 4 ostatnie obrazy (także po kolejnej wiadomości usera; klatka starsza niż 10 minut wraca do notki), ponumerowane od najstarszego (`[obraz 3 z 4: …]`, ostatni z dopiskiem „najnowszy”).
+- Klatka jest też na karcie narzędzia w wątku (miniatura, po kliknięciu pełny obraz) — event `tool.result` niesie `shots`.
+- W jednym planie można połączyć ruch i spojrzenie (`mcp.robot.jedz` → `camera.look`): kroki wykonują się po kolei, to jedno wywołanie z budżetu.
 - Kamera wyłączona, telefon nie nadaje albo model bez vision → wynik `ok="false"` z opisem, co user ma zrobić.
 
 ## Ograniczenia

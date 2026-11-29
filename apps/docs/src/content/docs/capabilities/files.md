@@ -71,4 +71,4 @@ Lokalne (chat server, bez agenta), w prompcie każdego sima obok `memory.search`
 | `<files.read lines="1-200">nazwa.txt</files.read>` | tekst pliku; `lines` opcjonalnie. Do 40 000 znaków naraz, z podpowiedzią, jak czytać dalej |
 | `<files.look>nazwa.png</files.look>` | obraz albo PDF — wynik narzędzia ma `meta.files`, więc plik trafia do modelu w następnym kroku tej samej tury |
 
-Narzędzia przyjmują ścieżki względne. Plan (`<plan>`) złożony z samych lokalnych narzędzi (np. kilka `files.read`) wykonuje się w chat serverze, krok po kroku — agent server ich nie zna.
+Narzędzia przyjmują ścieżki względne. Plan (`<plan>`) złożony z samych lokalnych narzędzi (np. kilka `files.read`) wykonuje się w chat serverze, krok po kroku — agent server ich nie zna. Plan **mieszany** (np. `mcp.robot.jedz`, potem `camera.look`) też idzie po kolei: lokalne kroki w chat serverze, pozostałe jako osobne zadania agenta; każdy krok ma własną kartę w wątku, a błąd jednego nie zatrzymuje następnych (`runMixedPlan()` w `chat.ts`).

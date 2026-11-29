@@ -14,7 +14,7 @@ Pamięć żyje w chat serverze — nie w agencie — bo potrzebuje bazy rozmów.
 
 ## Fakty po turze
 
-Po każdej turze tani model (`QWE_EXECUTOR_MODEL`) wyciąga fakty, asynchronicznie:
+Po każdym przebiegu — wiadomość usera plus cały łańcuch simów, który z niej wyszedł — tani model (`QWE_EXECUTOR_MODEL`) wyciąga fakty, asynchronicznie, raz dla każdego sima, który się wypowiedział (w łańcuchu 20 wypowiedzi to jeden zapis, nie 20):
 
 - **o userze** → `settings["me.memory"]` — widzą je wszystkie simy,
 - **o pracy sima** → `agents/<sim>/memory.md` — tylko ten sim (`memory.enabled`, limit `memory.max`).

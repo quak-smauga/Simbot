@@ -6,6 +6,7 @@ import { md } from './markdown.js';
 import { connect } from './net.js';
 import { makePlayer, openMic } from './audio.js';
 import { createKropka } from './kropka.js';
+import { createStage, toolLabel } from './stage.js';
 import { createCards, skeleton, shimmer } from './cards.js';
 import { makeAvatar, mountGroup, setState as setAvatarState, startBlinking } from './avatar.js';
 import { makeLogo, blinkLogos } from './logo.js';
@@ -224,7 +225,7 @@ async function openSession(id) {
   let data;
   try { data = await api.get(`/api/sessions/${id}`); } catch { sk.remove(); app.current = null; return pickFirstOrEmpty(); }
   sk.remove();
-  app.members = data.session.members; app.workflow = data.workflow; syncSolo();
+  app.members = data.session.members; app.workflow = data.workflow; syncSolo(); app.stage && app.stage.clear();
   const s = app.sessions.find(x => x.id === id); if (s) s.unread = 0;
   renderHead(); setTitle(data.session.title, false);
   const items = [
@@ -439,11 +440,11 @@ function onEvent(t, m) {
   switch (t) {
     case 'hello':
       app.hello = m; $('metaLeft').textContent = m.mock ? 'mock' : '';
-      if (m.members) { app.members = m.members; app.workflow = m.workflow; renderHead(); syncSolo(); }
+      if (m.members) { app.members = m.members; app.workflow = m.workflow; renderHead(); syncSolo(); syncStage(); }
       setState(m.state); setVoiceUi(!!m.voice);
       break;
     case 'agent.state': setState(m.state, m.bot); break;
-    case 'bot.turn': app.turnBy = m.by; break; // „dołącza” pokazuje session.members
+    case 'bot.turn': app.turnBy = m.by; app.stage && app.stage.turn(m.bot); break; // „dołącza” pokazuje session.members
     case 'mention.absent': absentHint(m.names); break;
     case 'tools.limit': {
       // sim wyczerpał budżet narzędzi w jednej wypowiedzi — „Kontynuuj” daje mu nowy
@@ -460,7 +461,7 @@ function onEvent(t, m) {
     case 'user.heard': app.kropka && app.kropka.blink(); break;
     case 'session.title': setTitle(m.title, !!m.pending); break;
     case 'session.members': {
-      app.members = m.members; renderHead(); syncSolo();
+      app.members = m.members; renderHead(); syncSolo(); syncStage();
       if ($('empty')) { $('empty').remove(); renderThreadEmpty(); } // pusta rozmowa: odśwież powitanie z nowym składem
       else {
         if (m.left && m.joined) addSys(`@${esc(m.joined)} przejmuje rozmowę od @${esc(m.left)} · teraz on prowadzi`, m.joined);
@@ -480,14 +481,16 @@ function onEvent(t, m) {
     // odpowiedź zapisana: serwer zna już jej wzmianki (kto zawołany, kto tylko wspomniany) → przerysuj treść pigułkami z meta
     case 'assistant.message': if (m.mentions && app.spoken && app.spoken.bot === m.bot && app.spoken.el.isConnected) app.spoken.el.innerHTML = rich(m.text, m.mentions); app.spoken = null; break;
     case 'mention.user': { const b = botOf(m.bot); toast({ title: `@${m.bot} woła Cię`, text: m.text, avatar: avatarOf(m.bot, 36, 'confused') }); if (b) {/* w tej rozmowie — widać w wątku */} break; }
-    case 'say.start': app.streaming = { sayId: m.sayId, bot: m.bot, text: '', el: null }; break;
+    case 'say.start': app.streaming = { sayId: m.sayId, bot: m.bot, text: '', el: null }; app.stage && app.stage.speak(m.bot); break;
     case 'say.text':
       if (!app.streaming || app.streaming.sayId !== m.sayId) app.streaming = { sayId: m.sayId, bot: m.bot, text: '', el: null };
       app.streaming.text += m.delta;
+      app.stage && app.stage.say(m.bot, m.delta);
       if (!app.streaming.el) { app.streaming.el = takeThinking(m.bot) || addBot(m.bot, '', null, { by: app.turnBy, state: 'speaking' }); app.streaming.el.classList.add('streaming'); }
       paintStream();
       break;
     case 'say.end':
+      app.stage && app.stage.said(m.bot, m.text);
       if (app.streaming && app.streaming.el) { cancelAnimationFrame(app.streaming.raf); app.streaming.el.classList.remove('streaming'); app.streaming.el.innerHTML = md(m.text || app.streaming.text, { user: app.config.me.slug, known: known() }); app.spoken = { bot: m.bot, el: app.streaming.el }; const av = app.streaming.el.closest('.msg')?.querySelector('.avatar'); av && setAvatarState(av, 'idle'); }
       else if (m.text) { const b = takeThinking(m.bot) || addBot(m.bot, '', null, { by: app.turnBy }); b.innerHTML = md(m.text, { user: app.config.me.slug, known: known() }); app.spoken = { bot: m.bot, el: b }; }
       else hideThinking();
@@ -501,7 +504,7 @@ function onEvent(t, m) {
     case 'log': if (m.level !== 'info') toast(m.message); if (/^\[agent\]/.test(m.message)) agentLamp(m.message); break;
     case 'session.voice': setVoiceUi(m.on); break;
     case 'user.level': break;
-    case 'tool.call': case 'tool.result': if (t === 'tool.call') hideThinking(); app.cards.handle(t, m); scrollDown(); if (m.agent) agentLamp('[agent] online'); break;
+    case 'tool.call': case 'tool.result': if (t === 'tool.call') hideThinking(); if (app.stage && m.bot) { if (t === 'tool.call') app.stage.tool(m.bot, toolLabel(m.block)); else app.stage.toolEnd(m.bot, m.ok); } app.cards.handle(t, m); scrollDown(); if (m.agent) agentLamp('[agent] online'); break;
     default:
       if (m.agent) { app.cards.handle(t, m); scrollDown(); agentLamp('[agent] online'); if (t === 'computer.action' && m.status === 'started') app.kropka && app.kropka.pulse(); }
   }
@@ -538,6 +541,8 @@ function setState(s, bot) {
   $('voiceState').textContent = STATE_PL[s] || s;
   syncSend();
   app.kropka && app.kropka.setState(s);
+  $('voicePanel').dataset.state = s;
+  if (app.stage && (s === 'idle' || s === 'listening')) app.stage.rest();
   headAv && headAv.setState(AV_STATE[s] || 'idle');
   if (bot) document.querySelectorAll(`.sims .avatar[data-bot="${bot}"]`).forEach(a => setAvatarState(a, AV_STATE[s] || 'idle'));
   if (s === 'idle' || s === 'listening') document.querySelectorAll('.sims .avatar').forEach(a => setAvatarState(a, 'idle'));
@@ -704,6 +709,16 @@ async function setVoice(on) {
   app.net && app.net.voice(on);
   setVoiceUi(on);
 }
+/** Scena zamiast kropki: głos włączony i co najmniej dwa simy w rozmowie. Kropka zostaje mała w rogu (mikrofon). */
+function syncStage() {
+  const multi = app.voiceOn && app.members.filter(n => botOf(n)).length >= 2;
+  $('voicePanel').classList.toggle('multi', multi);
+  $('stage').hidden = !multi;
+  if (!multi) { app.stage && app.stage.stop(); return; }
+  if (!app.stage) app.stage = createStage($('stage'), { avatar: n => avatarOf(n, 132), color: n => { const b = botOf(n); return b ? cfgOf(b.look).color || '' : ''; }, getLevel: () => (app.player ? app.player.level() : 0) });
+  app.stage.setMembers(app.members.filter(n => botOf(n)));
+  app.stage.start();
+}
 function setVoiceUi(on) {
   app.voiceOn = on;
   $('voiceBtn').classList.toggle('on', on);
@@ -712,6 +727,7 @@ function setVoiceUi(on) {
     if (!app.kropka) app.kropka = createKropka($('kropka'), { getLevel: state => (state === 'speaking' && app.player ? Math.max(0, app.player.level()) : state === 'listening' ? Math.min(1, (app.micLevel || 0) * 6) : 0) });
     app.kropka.setState(app.state); app.kropka.start();
   } else { app.kropka && app.kropka.stop(); $('voicePanel').classList.remove('full'); }
+  syncStage();
   $('voiceBtn').innerHTML = icon(on ? 'mic' : 'mic'); $('voiceBtn').title = on ? 'Zakończ głos (M)' : 'Głos (M)';
 }
 $('voiceMin').onclick = () => setVoiceFull(false);

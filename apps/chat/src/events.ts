@@ -37,7 +37,7 @@ export interface ChatEvents extends VoiceEvents {
 
   // ── narzędzia (po stronie chatu: wywołanie → task w agent serverze → wynik) ──
   "tool.call": { callId: string; taskId?: string; block: unknown; bot: string };
-  "tool.result": { callId: string; taskId?: string; ok: boolean; ms: number; text: string; bot: string; /** lokalne narzędzia (memory.search): co znaleziono — do rozwijanej karty w UI */ found?: FoundConversation[] };
+  "tool.result": { callId: string; taskId?: string; ok: boolean; ms: number; text: string; bot: string; /** obrazy z wyniku (camera.look, MCP) — id w /api/screenshots/:id, do miniatury na karcie */ shots?: string[]; /** lokalne narzędzia (memory.search): co znaleziono — do rozwijanej karty w UI */ found?: FoundConversation[] };
 
   // ── z agent servera (mirror) — nazwa = e.type, payload = cała koperta ──
   "agent.event": AgentEvent;
