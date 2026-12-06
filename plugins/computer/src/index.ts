@@ -1,6 +1,6 @@
 // @qwe/plugin-computer — capability "computer": tool computer.run.
 // Jedna przeglądarka na proces agenta (trwały profil w dataDir/browser-profile), jeden task naraz (lock).
-import { splitRunGoal, subagentContext, type CapabilityContext, type CapabilityDescriptor, type DataValue, type ReqVerdict, type Requirement, type ToolMap, type ToolResult } from "@qwe/core";
+import { dataValue, splitRunGoal, subagentContext, type CapabilityContext, type CapabilityDescriptor, type DataValue, type ReqVerdict, type Requirement, type ToolMap, type ToolResult } from "@qwe/core";
 import { BrowserRuntime } from "./browser.js";
 import { llmDecider, mockDecider, mockDesktopDecider } from "./decider.js";
 import { DesktopDriver } from "./desktop.js";
@@ -81,7 +81,7 @@ export function create(ctx: CapabilityContext): ToolMap {
       const out: Record<string, DataValue> = {};
       for (const s of own.dataOut) {
         const v = d.slots?.[s.id];
-        if (v) out[s.id] = { text: v, ...(d.shot ? { shots: [d.shot] } : {}) };
+        if (v) out[s.id] = { ...dataValue(v), ...(d.shot ? { shots: [d.shot] } : {}) };
       }
       return { ...r, reqs, out };
     },

@@ -1,6 +1,6 @@
 # TODO — pętla agenta (understand → plan → act → observe → evaluate)
 
-Stan na 2026-12-06, po commicie `f197516` + F5 (niezacommitowane). Punkt startowy dla nowego czatu: przeczytaj ten plik, potem `design/agent-loop.md` (projekt, fazy F0–F6, kontrakty).
+Stan na 2026-12-06 (commity `f197516`, `9e92e00` i dane JSON + ocena z `?`). Osobne tickety: [`design/todo/`](todo/) — [testy i metryki](todo/testing-metrics.md), [odchudzenie promptu](todo/browser-prompt-trim.md), [`<web>` bez cytatów](todo/web-quotes.md), [drobne poprawki](todo/small-fixes.md). Punkt startowy dla nowego czatu: przeczytaj ten plik, potem `design/agent-loop.md` (projekt, fazy F0–F6, kontrakty).
 
 ## Co jest (działa, w testach)
 
@@ -19,9 +19,10 @@ Stan na 2026-12-06, po commicie `f197516` + F5 (niezacommitowane). Punkt startow
 | **F5** prompt sima: understand → plan z milestone'ami → odpowiedź wg `EVALUATE`; stary `<plan>` tylko do mieszania narzędzi lokalnych | `apps/chat/prompts/system.md` | `contracts/nativeapi.md` → „Prompt systemowy” |
 | **F5** `browser` w `capability.yaml` (podział z `computer.run`) | `plugins/computer/capability.yaml` | `capabilities/computer.md` |
 | **F5** karty etapów: status, sloty danych, checklista `req`, ocena planu; mock „na etapy” | `apps/chat/public/ui/cards.js` (`milestonesHtml`), `app.css` (`.ms*`), `packages/core/src/llm.ts` | `components/ui.md` |
+| Dane JSON w slotach (`DATA_RULE`, `dataValue`, pusta lista = nic w `run-if`) i `done` z linią `NIEPOTWIERDZONE` | `packages/core/src/milestones.ts`, `plugins/web/src/agent.ts`, `plugins/computer/src/{decider,executor,index}.ts`, `cards.js` | `contracts/nativeapi.md` → „Dane ustrukturyzowane” |
 | Parser: cudzysłów ASCII w wartości atrybutu nie rozsypuje tagu | `packages/core/src/nativeapi.ts` (`VAL_IN`), `lexer.ts` (`closingQuote`) | `contracts/nativeapi.md` |
 
-Testy: `pnpm -r test` (core 23, computer 35, web 6, mcp 14, chat 7), `pnpm --filter @qwe/plugin-computer test:browser` (prawdziwy Chromium), `pnpm -r typecheck`, `pnpm docs:build`. Podgląd UI bez API: konfiguracja `chat-mock` w `.claude/launch.json` (port 3198, `QWE_MOCK=1`; mock: „zrozum / przygotuj / zaplanuj” → `<understand />`, „zbadaj / ustal” → `<web>`, „… na etapy …” → plan z milestone'ami).
+Testy: `pnpm -r test` (core 25, computer 36, web 6, mcp 14, chat 8), `pnpm --filter @qwe/plugin-computer test:browser` (prawdziwy Chromium), `pnpm -r typecheck`, `pnpm docs:build`. Podgląd UI bez API: konfiguracja `chat-mock` w `.claude/launch.json` (port 3198, `QWE_MOCK=1`; mock: „zrozum / przygotuj / zaplanuj” → `<understand />`, „zbadaj / ustal” → `<web>`, „… na etapy …” → plan z milestone'ami).
 
 ## Następne kroki
 
@@ -32,15 +33,16 @@ Testy: `pnpm -r test` (core 23, computer 35, web 6, mcp 14, chat 7), `pnpm --fil
 
 ### Ustalenia z rozmowy z Simbotem (do wdrożenia przy F5 / dalej)
 - [x] **Milestone'y sekwencyjnie** domyślnie; `after` i gołe `parallel` wyłączają (F5).
+- [x] (częściowo) dane JSON: pusta lista = nic, więc `run-if="diff"` jest pewne. Zostaje różnica liczona w kodzie.
 - [ ] **`run-if` na wartości, nie na sukcesie**: `r4.met` jest za płaskie („zidentyfikowano różnicę” to sukces także przy braku różnic). Lepiej `run-if="diff"` (dane niepuste) albo wartość wymagania. `?` (unconfirmed) nie odpala kolejnego milestone'a.
 - [ ] **Weryfikacja u właściwego wykonawcy**: „nowe video wyświetla się na stronie” sprawdza `<browser>`, nie `<repo>`.
-- [ ] **Dane ustrukturyzowane**: listy jako `[{ "title", "url", "date"? }]`, klucz = `url`, różnica = zwykły diff w kodzie, nie ocena modelu. `DataValue.json` już jest w kontrakcie; trzeba go wypełniać w `<web>` i `<browser>`.
+- [x] **Dane ustrukturyzowane** (bez diffu w kodzie): listy jako `[{ "title", "url", "date"? }]`, klucz = `url`, różnica = zwykły diff w kodzie, nie ocena modelu. `DataValue.json` już jest w kontrakcie; trzeba go wypełniać w `<web>` i `<browser>`.
 
 ### `<web>` + `<browser>` = jeden run z poziomem
 - [ ] Jeden sandbox, drabinka eskalacji w pętli subagenta: tekst (fetch / readability) → render (Playwright, tekst z DOM) → klikanie. Wspólna sesja (cookies) między poziomami.
 - [ ] O eskalacji decyduje **pętla subagenta** (widzi placeholder / brak ceny na żywo). Sim daje najwyżej poziom startowy jako podpowiedź (`level="text|render|interact"`). Budżet kroków i limit eskalacji w kodzie. W raporcie: `POZIOM: tekst → render (powód: …)`.
 - [ ] `web.query` zostaje osobno jako szybkie narzędzie bez pętli.
-- [ ] Decyzja do podjęcia: czy `<web>` też odchodzi od wymogu cytatu (w `computer.run` cytaty usunięte, bo blokowały agenta; `<web>` czyta tylko tekst, więc tam problem nie wystąpił).
+- [x] Decyzja: `<web>` też odchodzi od wymogu cytatu → ticket [web-quotes](todo/web-quotes.md). Było: czy `<web>` też odchodzi od wymogu cytatu (w `computer.run` cytaty usunięte, bo blokowały agenta; `<web>` czyta tylko tekst, więc tam problem nie wystąpił).
 
 ### Understand — dalej
 - [ ] Pętla zbierania kontekstu w understand (`memory.search`, `files.read`, maks. kilka kroków).

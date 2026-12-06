@@ -4,8 +4,8 @@ import { ToolStreamParser, parseNativeBlock, withClosedTag } from "./nativeapi.j
 import { executePlan, validatePlan } from "./plan.js";
 import { extractJson } from "./llm.js";
 import { lexXml, elements } from "./lexer.js";
-import { executeMilestones, milestoneReport, splitRunGoal, subagentContext, understandingBrief, validateMilestonePlan } from "./milestones.js";
-import type { MilestonePlan } from "./loop.js";
+import { dataValue, executeMilestones, isEmptyData, milestoneReport, splitRunGoal, subagentContext, understandingBrief, validateMilestonePlan } from "./milestones.js";
+import type { DataValue, MilestonePlan } from "./loop.js";
 import type { ToolResult } from "./capability.js";
 import { matchVoiceCommand, containsPhrase } from "./text.js";
 import { markMentions, parseMentions, resolveTargets, tagMentions, userSlug, voiceAddress } from "./mentions.js";
@@ -167,7 +167,7 @@ await test("stary <plan> dalej parsuje się jako plan", () => {
   assert.equal(parseNativeBlock(`<plan><web.query id="s1">q</web.query></plan>`)?.kind, "plan");
 });
 
-const runYT = async (newVideos: string, fail?: string) => {
+const runYT = async (newVideos: string | DataValue, fail?: string) => {
   const plan = parseNativeBlock(YT) as MilestonePlan;
   const started: string[] = [];
   const events: [string, Record<string, unknown>][] = [];
@@ -187,7 +187,7 @@ const runYT = async (newVideos: string, fail?: string) => {
       if (u.id === "a2") {
         assert.equal(dataIn["repo-list"].text, "v1, v2");
         assert.equal(dataIn["yt-list"].text, "v3, v2");
-        return { ok: true, text: "porównane", out: { "new-videos": { text: newVideos } }, reqs: [{ id: "r4", status: "met", evidence: "v3 nie ma w repo" }] };
+        return { ok: true, text: "porównane", out: { "new-videos": typeof newVideos === "string" ? { text: newVideos } : newVideos }, reqs: [{ id: "r4", status: "met", evidence: "v3 nie ma w repo" }] };
       }
       if (u.id === "a1") return { ok: true, text: "v1, v2", out: { "repo-list": { text: "v1, v2" } } };
       return { ok: true, text: u.id === "w1" ? "v3, v2" : "ok" }; // bez kontraktu runu: slot = cały wynik
@@ -261,6 +261,40 @@ await test("executor milestone'ów: blocked → clarify; anulowanie → reszta s
   const st2 = await executeMilestones({ plan, signal: ac.signal, emit: () => {}, run: async () => (ac.abort(), { ok: true, text: "x" }) });
   assert.equal(st2.units[1].reason, "cancelled");
   assert.equal(st2.eval, "cancelled");
+});
+
+await test("dane: JSON z listą — pusta lista = nic nie ma (także gdy tekst brzmi jak dane), tekst JSON parsowany, zwykły tekst bez zmian", async () => {
+  const list = dataValue([{ title: "A", url: "https://x/a" }, { title: "B", url: "https://x/b" }]);
+  assert.deepEqual(list.json, [{ title: "A", url: "https://x/a" }, { title: "B", url: "https://x/b" }]);
+  assert.equal(list.text, '[\n{"title":"A","url":"https://x/a"},\n{"title":"B","url":"https://x/b"}\n]');
+  assert.deepEqual(dataValue(list.text).json, list.json); // tekst slotu z executora wraca jako JSON
+  assert.equal(isEmptyData(dataValue([])), true);
+  assert.equal(isEmptyData(dataValue("[]")), true);
+  assert.equal(isEmptyData({ text: "Nie znaleziono nowych filmów", json: [] }), true);
+  assert.equal(isEmptyData(dataValue("Nie znaleziono nowych filmów")), false); // bez JSON — tekst to dane (dlatego reguła każe oddać [])
+  assert.equal(isEmptyData(dataValue("brak")), true);
+  assert.deepEqual(dataValue("[nie json"), { text: "[nie json" });
+  assert.deepEqual(dataValue(""), { text: "" });
+  // run-if na pustej liście → m3 not_needed; na niepustej → leci, a event niesie liczbę pozycji
+  const empty = await runYT(dataValue([]));
+  assert.equal(empty.state.milestones[2].status, "not_needed");
+  const one = await runYT(dataValue([{ title: "v3", url: "https://yt/v3" }]));
+  assert.ok(one.started.includes("a3"));
+  assert.ok(one.events.some(([t, d]) => t === "data.produced" && d.id === "new-videos" && d.items === 1 && d.empty === false));
+});
+
+await test("evaluate: done z wymaganiami „?” → linia NIEPOTWIERDZONE w raporcie i unconfirmed w plan.completed", async () => {
+  const { plan, state, events } = await runYT("v3");
+  assert.equal(state.eval, "done");
+  const rep = milestoneReport(plan, state);
+  assert.match(rep, /NIEPOTWIERDZONE \(\?\): r1 — Lista pobrana/);
+  assert.match(rep, /nie podawaj jako pewnik/);
+  const done = events.find(([t]) => t === "plan.completed")![1];
+  assert.ok((done.unconfirmed as string[]).includes("r1"));
+  // wszystko potwierdzone → bez linii
+  const p2 = parseNativeBlock(`<milestone><web id="a">x<req id="r1">jest</req></web></milestone>`) as MilestonePlan;
+  const st2 = await executeMilestones({ plan: p2, signal: new AbortController().signal, emit: () => {}, run: async () => ({ ok: true, text: "ok", reqs: [{ id: "r1", status: "met", evidence: "tak" }] }) });
+  assert.doesNotMatch(milestoneReport(p2, st2), /NIEPOTWIERDZONE/);
 });
 
 await test("extractJson: wyciąga obiekt z gadania modelu", () => {

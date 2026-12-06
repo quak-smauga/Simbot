@@ -249,9 +249,39 @@ export interface MilestoneRunOptions {
   emit(type: string, data: Record<string, unknown>): void;
 }
 
-/** „Puste” dane = nie ma czego robić (run-if fałszywy). */
+/** „Puste” dane = nie ma czego robić (run-if fałszywy). Gdy slot ma `json`, decyduje tylko on (pusta lista / null / pusty obiekt) — tekst „Nie znaleziono nowych filmów” nie udaje danych. Bez `json` — tekst. */
 const EMPTY = /^(?:|-+|none|null|brak|nic|pusto|\[\]|\{\})$/i;
-export const isEmptyData = (v: DataValue | undefined) => !v || (EMPTY.test(v.text.trim()) && (v.json === undefined || v.json === null || (Array.isArray(v.json) && !v.json.length)));
+export const isEmptyData = (v: DataValue | undefined) => {
+  if (!v) return true;
+  if (v.json !== undefined) return v.json === null || (Array.isArray(v.json) ? !v.json.length : typeof v.json === "object" ? !Object.keys(v.json as object).length : String(v.json).trim() === "");
+  return EMPTY.test(v.text.trim());
+};
+
+/** Reguła dla wykonawców (prompt): jak oddawać sloty danych. */
+export const DATA_RULE =
+  'Lista rzeczy → tablica JSON obiektów z polami z opisu slotu, np. [{"title":"…","url":"…","date":"…"}]; nic nie ma → [] (pusta lista to jedyny sposób powiedzenia „brak”). Pojedyncza wartość → zwykły tekst; nie znaleziono → "".';
+
+/**
+ * Wartość slotu od wykonawcy → DataValue. Tablica / obiekt (także jako tekst JSON) → `json` + `text` z jedną pozycją na linię
+ * (dalej czytelne dla modelu i nadal parsowalne); reszta → `text`.
+ */
+export function dataValue(raw: unknown): DataValue {
+  let json: unknown;
+  if (raw !== null && typeof raw === "object") json = raw;
+  else {
+    const t = String(raw ?? "").trim();
+    if (/^[[{]/.test(t)) {
+      try {
+        json = JSON.parse(t);
+      } catch {
+        /* zwykły tekst */
+      }
+    }
+    if (json === undefined) return { text: t };
+  }
+  const text = Array.isArray(json) ? (json.length ? `[\n${json.map((x) => JSON.stringify(x)).join(",\n")}\n]` : "[]") : JSON.stringify(json);
+  return { text, json };
+}
 
 const DONE: UnitState["status"][] = ["completed", "partial", "failed", "skipped"];
 const preview = (t: string, n = 160) => (t.length > n ? t.slice(0, n) + "…" : t).replace(/\s+/g, " ");
@@ -387,7 +417,7 @@ export async function executeMilestones(o: MilestoneRunOptions): Promise<Executi
         const v: DataValue | undefined = r.out ? r.out[slot.id] : { text: r.text };
         if (!v) continue;
         data[slot.id] = { ...v, by: u.id };
-        o.emit("data.produced", { id: slot.id, by: u.id, empty: isEmptyData(v), preview: preview(v.text) });
+        o.emit("data.produced", { id: slot.id, by: u.id, empty: isEmptyData(v), preview: preview(v.text), ...(Array.isArray(v.json) ? { items: v.json.length } : {}) });
       }
     }
     // wymagania: werdykty subagenta; reszta — niepotwierdzone (unit skończył) albo niespełnione (unit padł)
@@ -460,6 +490,7 @@ export async function executeMilestones(o: MilestoneRunOptions): Promise<Executi
     milestones,
     units: state.units.map((s) => ({ id: s.id, name: s.name, status: s.status, reason: s.reason, ms: s.ms })),
     reqs: state.reqs.map((v) => ({ id: v.id, status: v.status })),
+    ...(ev === "done" && unconfirmed(state).length ? { unconfirmed: unconfirmed(state).map((v) => v.id) } : {}),
   });
   return state;
 }
@@ -475,8 +506,15 @@ const EVAL_HINT: Record<ExecutionState["eval"], string> = {
 };
 const attr = (s: string) => s.replace(/"/g, "'").replace(/\s+/g, " ");
 
+/** Wymagania „?” w osiągniętych milestone'ach — plan jest `done`, ale tego nikt nie potwierdził. */
+export const unconfirmed = (state: ExecutionState) => state.reqs.filter((v) => v.status === "unconfirmed" && state.milestones.find((m) => m.id === v.milestone)?.status === "achieved");
+
 export function milestoneReport(plan: MilestonePlan, state: ExecutionState): string {
-  const out: string[] = [EVAL_HINT[state.eval]];
+  const unc = state.eval === "done" ? unconfirmed(state) : [];
+  const out: string[] = [
+    EVAL_HINT[state.eval] +
+      (unc.length ? `\nNIEPOTWIERDZONE (?): ${unc.map((v) => `${v.id} — ${v.text}`).join("; ")}. Tego nikt nie sprawdził: nie podawaj jako pewnik, powiedz userowi jednym zdaniem, czego nie potwierdzono. Nie powtarzaj planu tylko po to, żeby to sprawdzić — chyba że od tego zależy odpowiedź.` : ""),
+  ];
   for (const m of state.milestones) {
     const pm = plan.milestones.find((x) => x.id === m.id)!;
     const head = `<milestone id="${m.id}"${m.title ? ` title="${attr(m.title)}"` : ""} status="${m.status}"${m.reason ? ` reason="${attr(m.reason)}"` : ""}`;

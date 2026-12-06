@@ -600,6 +600,16 @@ await test("<browser> (run): sloty <data> z \"done\".data → DANE w raporcie i 
   assert.equal(v[0].evidence, "URL quak.com.pl/");
 });
 
+await test("<browser> (run): lista w slocie jako JSON → slot z tekstem JSON; pusta lista [] zostaje (to „nic nie ma”), pusty tekst = brak slotu", async () => {
+  const { call } = fakeCall();
+  const r = await runComputerTask({ goal: "lista video", context: "", maxSteps: 10, browser: startedBrowser("https://quak.com.pl/"), mode: "browser", call, log: () => {}, dataOut: [{ id: "videos", desc: "video: title, url" }, { id: "nowe", desc: "nowe video" }, { id: "cena", desc: "cena" }],
+    decider: scripted(() => ({ action: "done", result: "Dwa video.", data: { videos: [{ title: "A", url: "https://yt/a" }, { title: "B", url: "https://yt/b" }], nowe: [], cena: "" } })) });
+  const slots = (r.data as { slots: Record<string, string> }).slots;
+  assert.deepEqual(JSON.parse(slots.videos), [{ title: "A", url: "https://yt/a" }, { title: "B", url: "https://yt/b" }]);
+  assert.equal(slots.nowe, "[]");
+  assert.ok(!("cena" in slots));
+});
+
 function trSteps(t: string) { return Number(/KROKI: (\d+)/.exec(t)?.[1] ?? 99); }
 
 console.log(`computer: ${passed} testów OK`);

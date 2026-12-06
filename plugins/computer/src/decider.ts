@@ -1,7 +1,7 @@
 // DECIDER — mały loop decyzyjny executora (LLM, model wykonawczy — tańszy niż chat). Wejście: cel + kontekst
 // + log akcji + aktualna obserwacja (+ screenshot, jeśli vision). Wyjście: JEDNA akcja jako JSON.
 // Zasada: DOM, jeśli możliwe. Vision, jeśli potrzebne. LLM nie steruje każdym kliknięciem z chatu — robi to ten loop.
-import type { LlmAdapter, Turn } from "@qwe/core";
+import { DATA_RULE, type LlmAdapter, type Turn } from "@qwe/core";
 import { describeObservation, type Observation } from "./browser.js";
 
 /** Dane do karty potwierdzenia (widget / panel): przepisane z EKRANU, nie z celu. */
@@ -25,7 +25,7 @@ export type Decision = { note?: string; stage?: number; stage_done?: boolean; pr
   | { action: "back"; think?: string }
   | { action: "open_app"; app: string; think?: string; confirm?: string; details?: ConfirmDetail[] }
   | { action: "needs_user"; reason: "LOGIN_REQUIRED" | "CAPTCHA" | "OTHER"; message: string; think?: string }
-  | { action: "done"; result: string; think?: string; stages?: StageClaim[]; /** wartości slotów DANE DO ODDANIA (run <browser> z <data id>) */ data?: Record<string, string> }
+  | { action: "done"; result: string; think?: string; stages?: StageClaim[]; /** wartości slotów DANE DO ODDANIA (run <browser> z <data id>) */ data?: Record<string, unknown> }
   | { action: "fail"; error: string; think?: string }
 );
 
@@ -103,7 +103,7 @@ PLAN I POSTĘP (gdy w wejściu jest sekcja PLAN):
   · [stan] bez tego dopisku — gdy warunek jest spełniony NA OBSERWACJI: "stage_done":true.
   · [akcja] (ustaw filtr, posortuj, wyślij formularz) — najpierw WYKONAJ tę akcję (click / type / press na właściwej kontrolce), a gdy w logu jej efekt to zmiana strony, zalicz: "stage_done":true,"stage":N,"proof_step":K, gdzie K = numer tego kroku. Wejście na stronę albo otwarcie podstrony to NIE jest ustawienie filtra. Jeden krok nie może być dowodem dwóch etapów.
   · [informacja] (podaj cenę, parametry, opis) — gdy tylko WIDZISZ tę informację (w TEKŚCIE albo na zrzucie — jedno i drugie się liczy), zalicz od razu: "stage_done":true,"stage":N,"value":"to, co odczytałeś, np. 79,90 zł brutto". Własnymi słowami, krótko, konkretne wartości. NIE szukaj dosłownego zdania do zacytowania, nie przewijaj i nie klikaj po to, żeby „potwierdzić” coś, co już widzisz. Nie widzisz tej informacji nigdzie — wtedy jej szukaj; nie zgaduj wartości.
-- DANE DO ODDANIA (jeśli są w zadaniu): w "done" pole "data" z wartością każdego slotu — konkretnie i kompletnie (lista = jedna pozycja na linię: tytuł — adres — data). Tego, czego nie znalazłeś, nie wpisuj (pusty slot = nie znaleziono); nie zgaduj.
+- DANE DO ODDANIA (jeśli są w zadaniu): w "done" pole "data" z wartością każdego slotu — konkretnie i kompletnie. ${DATA_RULE} Nie zgaduj.
 - "done" ZAWSZE z polem "stages": rozlicz każdy etap, który w PLANIE nie ma ✓ — {"id":N,"met":true,"step":K} albo {"id":N,"met":true,"value":"odczytana informacja"} albo uczciwie {"id":N,"met":false,"why":"co poszło nie tak","blocked":false}. "blocked":true tylko gdy się NIE DA (logowanie, captcha, takiej funkcji nie ma na stronie). Nie pisz w "result", że coś zrobiłeś, jeśli w logu nie ma kroku, który to zrobił.
 - Komunikat WERYFIKACJA w logu = executor sprawdził Twoje "done" i czegoś brakuje. Zrób dokładnie to, co wymienia (masz na to kilka kroków), potem "done" jeszcze raz. Jeśli naprawdę się nie da — "done" z "met":false i "blocked":true dla tego etapu.
 - PRZED każdą akcją sprawdź, czy CEL nie jest już spełniony na ekranie. Gdy wszystkie etapy mają ✓ — "done", nie szukaj dodatkowej pracy.

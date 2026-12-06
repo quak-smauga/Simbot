@@ -164,7 +164,7 @@ To samo, co `computer.run` w przeglądarce, ale na kontrakcie **runu** (jak [`<w
 ```
 
 - **Wymagania**: `<req>` (i `<done_when>`) z treści albo z `call.unit.reqs` → `required` executora, czyli etapy z dowodem jak wyżej. Na koniec etap z `req = N` daje werdykt `N`-tego wymagania (`stageVerdicts`): `done` → `met` (dowód = `by`), `unconfirmed` → `unconfirmed`, reszta → `unmet` albo `blocked`; wymaganie bez etapu → `unconfirmed`.
-- **Dane**: sloty `<data id>` idą do decydenta jako `DANE DO ODDANIA`; wartości oddaje w `"done".data` (`{"site-video":"…"}`). Executor bierze tylko sloty z kontraktu, raport dostaje sekcję `DANE`, a `ToolResult.out[id] = { text, shots: [ostatni zrzut] }`. Pusty slot = nie znaleziono.
+- **Dane**: sloty `<data id>` idą do decydenta jako `DANE DO ODDANIA`; wartości oddaje w `"done".data` (`{"site-video":"…"}`), listy jako tablicę JSON (`[]` = nic nie ma, reguła `DATA_RULE`); `ToolResult.out[id]` dostaje wtedy `json` (`dataValue()`). Executor bierze tylko sloty z kontraktu, raport dostaje sekcję `DANE`, a `ToolResult.out[id] = { text, shots: [ostatni zrzut] }`. Pusty slot = nie znaleziono.
 - **Kontekst**: `subagentContext()` — `context="…"` od sima, [faza understand](/capabilities/understand/) tej tury (`call.understanding`), dane z `data-in`, wyniki starego `<plan>`.
 - W UI to ta sama karta przeglądarki (eventy `computer.*`; nazwa `browser` jest aliasem `computer.run`).
 

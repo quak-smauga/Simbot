@@ -1334,3 +1334,4 @@ body:not([data-page="chat"]) .fpanel { visibility: hidden; }
 .task .tdet { margin-left: -8px; }
 .tsteps:focus { outline: none; }
 .tsteps:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 45%, transparent); }
+.ms__eval[data-e="done"][data-unc] { color: var(--warn); }

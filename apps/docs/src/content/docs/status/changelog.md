@@ -7,6 +7,11 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-06 — dane jako JSON i „done” z niepotwierdzonymi
+
+- Sloty danych `<web>` i `<browser>`: lista → tablica JSON (`DATA_RULE`, `dataValue()` w `@qwe/core`), nic nie ma → `[]`. `isEmptyData` przy slocie z `json` patrzy tylko na JSON — „Nie znaleziono nowych filmów” jako tekst przy `[]` nie odpala już `run-if`. `data.produced` dostał `items`.
+- Evaluate: `done` z wymaganiami `?` → linia `NIEPOTWIERDZONE (?)` w raporcie dla sima i `plan.completed.unconfirmed`; UI pokazuje je przy ocenie planu.
+
 ## 2026-12-06 — narzędzie czy z głowy (mniej nadgorliwego weba)
 
 - `prompts/system.md`: zamiast „czego nie wiesz na pewno (…fakty…) → narzędzie” reguła „Narzędzie czy z głowy”: zmienne i zewnętrzne rzeczy → narzędzie, wiedza stała i pewna → z głowy, niepewny detal oznaczony w odpowiedzi, plik od usera to materiał, web „dla pewności” tylko na prośbę o źródła albo przy kosztownej pomyłce. Powód: rozpiska symboliki kart z pliku odpaliła `<web>` dla każdej karty, a raport wniósł błędy.

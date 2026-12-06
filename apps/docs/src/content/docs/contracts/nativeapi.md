@@ -97,7 +97,7 @@ Plan pętli understand → plan → act → observe → evaluate (projekt: `desi
 | `<req id kind>warunek</req>` | Wymaganie z dowodem. `kind`: `state` · `action` · `info`. W unicie albo bezpośrednio w milestonie. Brak `id` → `r1`… |
 | `data-in="x,y"` | Unit bierze dane — **z tego wynika zależność**, `after` nie jest potrzebne. |
 | `after="a1"` / `after="m1"` | Kolejność bez danych (unit albo milestone). Na milestonie zastępuje domyślne „po poprzednim”. |
-| `run-if="x"` · `"!x"` · `"r4.met"` · `"r4.unmet"` | Warunek: dane niepuste / puste, status wymagania. Dane „puste” = `""`, `-`, `none`, `null`, `brak`, `nic`, `pusto`, `[]`, `{}`. |
+| `run-if="x"` · `"!x"` · `"r4.met"` · `"r4.unmet"` | Warunek: dane niepuste / puste, status wymagania. Slot z `json` jest pusty tylko jako pusta lista / `null` / pusty obiekt (tekst się nie liczy). Slot bez `json` jest pusty, gdy tekst to `""`, `-`, `none`, `null`, `brak`, `nic`, `pusto`, `[]`, `{}` (`isEmptyData`). |
 
 Komentarze `<!-- … -->` są pomijane, niedomknięte tagi zamykają się na końcu bloku.
 
@@ -146,6 +146,12 @@ EVALUATE: done — wszystkie milestone'y osiągnięte albo niepotrzebne. Odpowie
 ```
 
 Znaczki wymagań: ✓ `met` (z dowodem) · ? `unconfirmed` · ✗ `unmet` · ⛔ `blocked`. Dane, które są dosłownie wynikiem unitu, nie są powtarzane (`same-as`).
+
+Przy `done` z wymaganiami `?` w osiągniętych milestone'ach pod `EVALUATE` jest linia `NIEPOTWIERDZONE (?): r1 — …` z poleceniem: nie podawaj jako pewnik, powiedz userowi jednym zdaniem, czego nie potwierdzono, i nie powtarzaj planu tylko po to (`unconfirmed()`; te same id w `plan.completed.unconfirmed`). Ocena zostaje `done`.
+
+### Dane ustrukturyzowane
+
+Wykonawcy (`<web>`, `<browser>`) dostają w prompcie wspólną regułę `DATA_RULE` (`@qwe/core`): lista → tablica JSON obiektów z polami z opisu slotu, nic nie ma → `[]`, pojedyncza wartość → tekst. `dataValue(raw)` zamienia wartość (także tekst JSON) na `DataValue { text, json }`; `text` to JSON z jedną pozycją na linię, więc następny unit (`data-in`) i sim dostają ją czytelną i dalej parsowalną. `data.produced` niesie wtedy `items` (liczbę pozycji).
 
 ## Typy
 

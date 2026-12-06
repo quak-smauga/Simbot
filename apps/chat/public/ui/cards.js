@@ -136,7 +136,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       case 'plan.started': card.kind = 'plan'; card.steps = (e.steps || []).map(s => { const u = (e.units || []).find(x => x.id === s.id) || {}; return { ...s, name: toolName(s.name), status: 'pending', args: (card.steps.find(x => x.id === s.id) || {}).args, dataIn: u.dataIn, dataOut: u.dataOut, ...(e.kind === 'milestones' ? { after: (u.dataIn || []).map(d => `dane ${d}`) } : {}) }; });
         if (e.kind === 'milestones') { card.mstones = toMilestones(e.milestones, e.units); card.data = card.data || {}; card.eval = null; }
         break;
-      case 'plan.completed': case 'plan.failed': if (e.kind === 'milestones') card.eval = e.eval; break;
+      case 'plan.completed': case 'plan.failed': if (e.kind === 'milestones') { card.eval = e.eval; card.unconfirmed = e.unconfirmed || []; } break;
       case 'plan.invalid': card.planError = e.error; break;
       case 'milestone.started': case 'milestone.achieved': case 'milestone.skipped': case 'milestone.failed': {
         const m = card.mstones && card.mstones.find(x => x.id === e.id); if (!m) break;
@@ -144,7 +144,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
         break;
       }
       case 'req.verdict': { const m = card.mstones && card.mstones.find(x => x.id === e.milestone); const r = m && m.reqs.find(x => x.id === e.id); if (r) Object.assign(r, { status: e.status, evidence: e.evidence, why: e.why }); break; }
-      case 'data.produced': if (card.data) card.data[e.id] = { by: e.by, empty: !!e.empty, preview: e.preview || '' }; break;
+      case 'data.produced': if (card.data) card.data[e.id] = { by: e.by, empty: !!e.empty, preview: e.preview || '', items: e.items }; break;
       case 'step.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
       // plan z milestone'ami: unity to kroki karty (pełne karty milestone'ów — F5)
       case 'unit.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
@@ -363,7 +363,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
         for (const id of m.units) {
           const s = card.steps.find(x => x.id === id); if (!s) continue;
           h += unit(s);
-          const slots = (s.dataOut || []).map(d => { const v = card.data && card.data[d.id]; return `<div class="ms__slot" data-s="${v ? (v.empty ? 'empty' : 'ok') : 'wait'}"><span>${esc(d.id)}</span><p>${v ? (v.empty ? 'pusto — nic nie ma' : esc(v.preview)) : esc(d.desc || 'czeka na wynik')}</p></div>`; }).join('');
+          const slots = (s.dataOut || []).map(d => { const v = card.data && card.data[d.id]; return `<div class="ms__slot" data-s="${v ? (v.empty ? 'empty' : 'ok') : 'wait'}"><span>${esc(d.id)}</span><p>${v ? (v.empty ? 'pusto — nic nie ma' : `${v.items != null ? `<b>${v.items} ${v.items === 1 ? 'pozycja' : v.items % 10 >= 2 && v.items % 10 <= 4 && (v.items % 100 < 12 || v.items % 100 > 14) ? 'pozycje' : 'pozycji'}</b> · ` : ''}${esc(v.preview)}`) : esc(d.desc || 'czeka na wynik')}</p></div>`; }).join('');
           if (slots) h += `<div class="ms__data">${slots}</div>`;
         }
         h += '</div>';
@@ -371,7 +371,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       if (m.reqs.length && m.status !== 'not_needed') h += `<ul class="sl__reqs ms__reqs">${m.reqs.map(r => `<li data-s="${esc(r.status)}"><span>${REQ_ICON[r.status] || '·'}</span><div>${esc(r.text || r.id)} <small class="ms__rid">${esc(r.id)}${r.kind ? ` · ${esc(r.kind)}` : ''}</small>${r.evidence ? `<small>${esc(r.evidence)}</small>` : ''}${r.why && r.status !== 'met' ? `<small>${esc(r.why)}</small>` : ''}</div></li>`).join('')}</ul>`;
       h += '</section>';
     }
-    if (card.eval) h += `<div class="ms__eval" data-e="${esc(card.eval)}">ocena planu: ${EVAL_PL[card.eval] || esc(card.eval)}</div>`;
+    if (card.eval) h += `<div class="ms__eval" data-e="${esc(card.eval)}"${card.unconfirmed && card.unconfirmed.length ? ' data-unc' : ''}>ocena planu: ${EVAL_PL[card.eval] || esc(card.eval)}${card.unconfirmed && card.unconfirmed.length ? ` · niepotwierdzone: ${card.unconfirmed.map(esc).join(', ')} — sim powie, czego nie sprawdzono` : ''}</div>`;
     return `<div class="mss">${h}</div>`;
   }
 

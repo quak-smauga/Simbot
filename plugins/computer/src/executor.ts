@@ -24,7 +24,7 @@
 // kroki, notatki zebrane po drodze, przekazania kontroli userowi, co nie zadziałało, ostatni widok. Sim nie może dostać
 // samego „anulowano”, kiedy zadanie w połowie się udało (np. gra skończona z wynikiem 333).
 // Statusy: ok · partial (limit kroków / pętla, ale coś zebrane) · cancelled_by_user · failed. Czekanie na usera NIE kończy zadania.
-import type { ToolCallContext, ToolResult } from "@qwe/core";
+import { dataValue, type ToolCallContext, type ToolResult } from "@qwe/core";
 import type { BrowserRuntime, Observation } from "./browser.js";
 import type { Decider, Decision, StageClaim } from "./decider.js";
 import { bareUrl, budgetFor, checkStage, type Planner, type Stage, type StageKind, type TaskPlan } from "./planner.js";
@@ -561,7 +561,11 @@ export async function runComputerTask(o: RunOptions): Promise<ToolResult> {
 
       // koniec? W przeglądarce „done” przechodzi weryfikację: braki → jedno podejście naprawcze, potem partial z listą.
       if (d.action === "done") {
-        if (d.data && typeof d.data === "object") for (const [k, v] of Object.entries(d.data)) if (o.dataOut?.some((s) => s.id === k) && String(v ?? "").trim()) trace.slots[k] = String(v).trim().slice(0, 4000);
+        if (d.data && typeof d.data === "object") for (const [k, v] of Object.entries(d.data)) if (o.dataOut?.some((s) => s.id === k)) {
+          // lista jako JSON (także pusta [] = „nic nie ma”), pojedyncza wartość jako tekst; pusty tekst = nie znaleziono
+          const dv = dataValue(v);
+          if (dv.text) trace.slots[k] = dv.text.slice(0, 4000);
+        }
         const result = (d.result || "").trim() || `Zrobione. Strona: ${obs.title || obs.url}`;
         if (!trace.strict || !trace.stages.length) return finish("ok", result);
         const canRepair = !repaired && step < o.maxSteps;

@@ -96,7 +96,7 @@ flowchart LR
 Tryb `--mock`: atrapa wyszukiwarki i decydenta (jedno szukanie, potem `done` z cytatem z wyniku testowego).
 
 
-Kontekst decydenta (`KONTEKST`): `context="…"` od sima i [faza understand](/capabilities/understand/) tej tury (`subagentContext()`); dane z `data-in` idą osobno jako `DANE WEJŚCIOWE`. Wymagania i sloty z treści direct calla wyciąga wspólny `splitRunGoal()` z `@qwe/core`.
+Kontekst decydenta (`KONTEKST`): `context="…"` od sima i [faza understand](/capabilities/understand/) tej tury (`subagentContext()`); dane z `data-in` idą osobno jako `DANE WEJŚCIOWE`. Wymagania i sloty z treści direct calla wyciąga wspólny `splitRunGoal()` z `@qwe/core`. Sloty: lista jako tablica JSON obiektów, nic nie ma → `[]` (`DATA_RULE`); `out[id]` to `dataValue()` — z `json`, gdy wykonawca oddał listę.
 
 ### Eventy `<web>`
 

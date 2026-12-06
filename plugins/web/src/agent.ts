@@ -10,7 +10,7 @@
 //   web.started { query, mode: "agent", reqs, dataOut } · web.step { step, action, query?, url?, think? } ·
 //   web.search { step, query, provider, ms, results[] | skipped | error } · web.read { step, url, title, ok, chars, text (podgląd) } ·
 //   web.progress { message } · web.completed { query, provider, ms, results[], status, result, reqs[] (z dowodem), data{} }
-import { splitRunGoal, type DataSlot, type DataValue, type LlmAdapter, type Requirement, type ReqVerdict, type ToolCallContext, type ToolResult, type Turn } from "@qwe/core";
+import { DATA_RULE, dataValue, splitRunGoal, type DataSlot, type DataValue, type LlmAdapter, type Requirement, type ReqVerdict, type ToolCallContext, type ToolResult, type Turn } from "@qwe/core";
 import type { SearchOutcome } from "./search.js";
 
 export interface WebAgentDeps {
@@ -36,7 +36,7 @@ type Source = { id: string; title: string; url: string; text: string; read: bool
 export type WebDecision =
   | { action: "search"; query: string; think?: string }
   | { action: "read"; url: string; think?: string }
-  | { action: "done"; result: string; data?: Record<string, string>; reqs?: { id: string; met?: boolean; quote?: string; source?: string; why?: string; blocked?: boolean }[]; think?: string }
+  | { action: "done"; result: string; data?: Record<string, unknown>; reqs?: { id: string; met?: boolean; quote?: string; source?: string; why?: string; blocked?: boolean }[]; think?: string }
   | { action: "fail"; error: string; think?: string };
 
 /** Direct call (<web> poza milestonem): <req> i <data> siedzą w treści tagu — wspólny parser runów z @qwe/core. */
@@ -59,7 +59,7 @@ Zasady:
 - Każde wymaganie rozliczasz w "reqs". "met": true tylko z "quote" przepisanym słowo w słowo z treści źródła (krótki fragment, 3–25 słów) i "source". Kod sprawdza cytat — zmyślony albo przerobiony nie przejdzie.
 - Źródła sobie przeczą → cytat bierz ze źródła oficjalnego / pierwotnego (strona projektu, firmy, autora), nie z agregatora. Nie umiesz rozstrzygnąć → "met": false i w "why" opisz sprzeczność.
 - Nie da się (paywall, logowanie, strona nie istnieje) → "met": false, "blocked": true i "why".
-- "data": każdy slot z listy SLOTY. Brak danych → pusty string "" (to znaczy „nie ma” i jest poprawną odpowiedzią). Wartość zwięzła, ustrukturyzowana (lista w liniach).
+- "data": każdy slot z listy SLOTY. ${DATA_RULE} „Nie ma” jest poprawną odpowiedzią.
 - Nie powtarzaj tego samego zapytania. Jak wyniki są słabe — zmień zapytanie albo przeczytaj konkretną stronę.
 - Kończ "done", gdy masz to, czego trzeba — nie zużywaj kroków na zapas.`;
 
@@ -160,7 +160,7 @@ export async function runWebAgent(input: WebAgentInput, call: ToolCallContext, d
   });
 
   const out: Record<string, DataValue> = {};
-  if (final.action === "done") for (const slot of input.dataOut) out[slot.id] = { text: String(final.data?.[slot.id] ?? "").trim() };
+  if (final.action === "done") for (const slot of input.dataOut) out[slot.id] = dataValue(final.data?.[slot.id]);
   const failed = final.action === "fail";
   const answer = final.action === "fail" ? `nie udało się: ${final.error}` : final.result;
   const status = failed ? "failed" : verdicts.some((v) => v.status === "unmet" || v.status === "blocked") ? "partial" : "ok";

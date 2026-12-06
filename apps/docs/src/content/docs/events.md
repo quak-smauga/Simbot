@@ -48,10 +48,10 @@ Zasada obserwatora: **nie streamujemy każdego odczytu DOM**. Event, gdy zmieni�
 |---|---|---|
 | task | `task.enqueued` · `started` · `waiting` · `resumed` · `paused` · `succeeded` · `failed` · `cancelled` | `enqueued`: `kind`, `agent`, `calls`; `waiting`: `reason`, `message`, meta (np. `details`); `resumed`: `after`; `succeeded`: `ok`, `parts` |
 | plan | `plan.started` · `plan.completed` · `plan.failed` | `steps[]` (`id`, `name`, `after` / `status`, `ms`, `error`) |
-| plan (milestone'y) | `plan.started` · `plan.invalid` · `plan.completed` · `plan.failed` | `kind: "milestones"`; `started`: `milestones[]` (`id`, `title`, `after`, `runIf`, `units`, `reqs`), `units[]` (`id`, `name`, `kind`, `milestone`, `dataIn`, `dataOut`, `reqs`, `after` = wszystkie zależności), `steps[]` (unity w postaci kroków, dla UI); `invalid`: `error`; `completed`/`failed`: `eval`, `milestones[]`, `units[]`, `reqs[]` |
+| plan (milestone'y) | `plan.started` · `plan.invalid` · `plan.completed` · `plan.failed` | `kind: "milestones"`; `started`: `milestones[]` (`id`, `title`, `after`, `runIf`, `units`, `reqs`), `units[]` (`id`, `name`, `kind`, `milestone`, `dataIn`, `dataOut`, `reqs`, `after` = wszystkie zależności), `steps[]` (unity w postaci kroków, dla UI); `invalid`: `error`; `completed`/`failed`: `eval`, `milestones[]`, `units[]`, `reqs[]`, przy `done` z `?` — `unconfirmed[]` (id wymagań) |
 | milestone | `milestone.started` · `milestone.achieved` · `milestone.skipped` · `milestone.failed` | `id`, `title`, `status` (`achieved` · `not_needed` · `partial` · `failed` · `blocked`), `reason` |
 | unit | `unit.started` · `unit.completed` · `unit.failed` · `unit.skipped` | `id`, `stepId` (= `id`), `name`, `kind`, `milestone`, `args`, `dataIn` / `status`, `ms`, `error`, `data` / `reason` (`condition` · `dependency` · `cancelled`), `why` |
-| req / data | `req.verdict` · `data.produced` | `req.verdict`: `id`, `text`, `milestone`, `unit`, `status`, `evidence`, `why`; `data.produced`: `id`, `by`, `empty`, `preview` |
+| req / data | `req.verdict` · `data.produced` | `req.verdict`: `id`, `text`, `milestone`, `unit`, `status`, `evidence`, `why`; `data.produced`: `id`, `by`, `empty`, `preview`, `items` (gdy slot to lista JSON) |
 | step | `step.started` · `step.completed` · `step.failed` · `step.skipped` | `stepId`, `name`, `ms`, `data`, `error`, `reason` |
 | tool | `tool.call` · `tool.result` | `name`, `args` / `ok`, `status`, `ms`, `data`, `error` |
 | web | `web.started` · `web.progress` · `web.completed` | zapytanie, provider, źródła |
