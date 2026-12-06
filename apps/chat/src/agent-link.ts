@@ -11,6 +11,8 @@ export interface AgentTaskResult {
   ok: boolean;
   state: string;
   parts: { name: string; stepId?: string; ok: boolean; status?: string; text: string; data?: unknown }[];
+  /** Plan z milestone'ami: gotowy <nativeresult> (observe + evaluate) z agent servera. */
+  report?: string;
   error?: string;
 }
 
@@ -175,8 +177,8 @@ export class AgentLink {
   private async fetchResult(taskId: string): Promise<AgentTaskResult> {
     try {
       const r = await fetch(`${this.o.url}/api/tasks/${taskId}`);
-      const t = (await r.json()) as { state: string; result?: { ok: boolean; parts: AgentTaskResult["parts"] }; error?: string };
-      return { ok: t.state === "succeeded" && !!t.result?.ok, state: t.state, parts: t.result?.parts ?? [], error: t.error };
+      const t = (await r.json()) as { state: string; result?: { ok: boolean; parts: AgentTaskResult["parts"]; report?: string }; error?: string };
+      return { ok: t.state === "succeeded" && !!t.result?.ok, state: t.state, parts: t.result?.parts ?? [], report: t.result?.report, error: t.error };
     } catch (e) {
       return { ok: false, state: "failed", parts: [], error: (e as Error).message };
     }

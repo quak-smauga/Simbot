@@ -8,6 +8,9 @@
 // tagu ("<", "<nat"). Model ma stop_sequence "</nativeapi>", więc strumień urywa się zaraz po bloku.
 // Plan nie jest toolem — to kontener wykonawczy: tag = nazwa toola, `id` i `after` dają zależności.
 
+import type { MilestonePlan } from "./loop.js";
+import { parseMilestones } from "./milestones.js";
+
 export const OPEN_TAG = "<nativeapi>";
 export const CLOSE_TAG = "</nativeapi>";
 
@@ -21,7 +24,8 @@ export interface PlanStep extends NativeCall {
   after: string[]; // id kroków, na które czeka
 }
 
-export type NativeBlock = { kind: "direct"; calls: NativeCall[] } | { kind: "plan"; steps: PlanStep[] };
+/** direct = jedno albo kilka wywołań · plan = stary zapis kroków (<plan>, zostaje dla kompatybilności) · milestones = plan pętli (loop.ts). */
+export type NativeBlock = { kind: "direct"; calls: NativeCall[] } | { kind: "plan"; steps: PlanStep[] } | MilestonePlan;
 
 export class ToolStreamParser {
   private buf = "";
@@ -93,6 +97,11 @@ function parseElements(body: string): { name: string; attrs: Record<string, stri
 /** Zawartość między <nativeapi> i </nativeapi>. */
 export function parseNativeBlock(inner: string): NativeBlock | null {
   const body = inner.replace(CLOSE_TAG, "");
+  // milestone'y (zagnieżdżone runy, <data>, <req>) — lexer; reszta zostaje na starym parserze pierwszego poziomu
+  if (/<milestone[\s>]/.test(body)) {
+    const ms = parseMilestones(body);
+    if (ms) return ms;
+  }
   const els = parseElements(body);
   if (!els.length) return null;
   const plan = els.find((e) => e.name === "plan");

@@ -8,7 +8,7 @@ sidebar:
 | Ścieżka w repo | Strony docsów |
 |---|---|
 | `packages/core/src/events.ts` | [Eventy](/events/), [@qwe/core](/components/core/) |
-| `packages/core/src/nativeapi.ts`, `plan.ts` | [nativeapi i plany](/contracts/nativeapi/), [Cykl życia tury](/architecture/lifecycle/) |
+| `packages/core/src/nativeapi.ts`, `plan.ts`, `lexer.ts`, `loop.ts`, `milestones.ts` | [nativeapi i plany](/contracts/nativeapi/), [Cykl życia tury](/architecture/lifecycle/) |
 | `packages/core/src/capability.ts`, `loader.ts` | [Kontrakt capability](/contracts/capability/), [Napisz capability](/capabilities/writing-plugins/) |
 | `packages/core/src/manifest.ts` | [AgentManifest.yaml](/contracts/agent-manifest/), [Dane](/architecture/data/) |
 | `packages/core/src/mentions.ts` | [Mentions](/contracts/mentions/) |

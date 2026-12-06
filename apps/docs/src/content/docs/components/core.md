@@ -19,7 +19,10 @@ Biblioteka bez stanu aplikacji. Importują ją chat, agent, CLI i pluginy. Testy
 |---|---|---|
 | `events.ts` | Kręgosłup eventów | `AgentEvent`, `EventStore`, `MemoryEventStore`, `EventBus<M>`, `newId()` |
 | `nativeapi.ts` | Kontrakt modelu ze światem | `ToolStreamParser`, `parseNativeBlock()`, `nativeResult()`, `NativeBlock`, `PlanStep` |
-| `plan.ts` | Executor zależności | `executePlan()`, `validatePlan()`, `StepResult`, `StepStatus` |
+| `plan.ts` | Executor zależności (stary `<plan>`) | `executePlan()`, `validatePlan()`, `StepResult`, `StepStatus` |
+| `lexer.ts` | Tolerancyjne drzewo tagów z `<nativeapi>` | `lexXml()`, `innerWithout()`, `textOf()`, `XmlNode` |
+| `loop.ts` | Kontrakty pętli understand → plan → act → observe → evaluate | `MilestonePlan`, `Milestone`, `PlanUnit`, `Requirement`, `ReqVerdict`, `DataValue`, `Condition`, `ExecutionState`, `UnitContext` |
+| `milestones.ts` | Parser, walidacja, executor i raport planu z milestone'ami | `parseMilestones()`, `validateMilestonePlan()`, `executeMilestones()`, `milestoneReport()`, `isEmptyData()` |
 | `capability.ts` | Kontrakt pluginów | `CapabilityDescriptor`, `ToolCallContext`, `ToolResult`, `WaitReason`, `toolsPrompt()` |
 | `manifest.ts` | Foldery simów | `AgentManifest`, `AgentSpec`, `loadAgentSpec()`, `listAgents()`, `createAgent()`, `writeSkill()`, `writeMemory()` |
 | `loader.ts` | Ładowanie capability | `loadCapabilities()` — `src/index.ts` w dev, `dist/index.js` w buildzie |
@@ -87,4 +90,4 @@ Podczas computer taska zwykłe wypowiedzi nie idą do LLM — `matchVoiceCommand
 
 ## Selftest
 
-`packages/core/src/selftest.ts` sprawdza bez sieci: parser strumienia i bloków, executor planu (równoległość, `after`, skip, cykle), `extractJson`, command router i mentions.
+`packages/core/src/selftest.ts` sprawdza bez sieci: parser strumienia i bloków, executor planu (równoległość, `after`, skip, cykle), lexer, parser / walidację / executor milestone'ów (dane, `run-if` → `not_needed`, skip zależności, `blocked` → `clarify`, anulowanie), `extractJson`, command router i mentions.

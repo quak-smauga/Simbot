@@ -16,6 +16,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Workflowy rozmów | `apps/chat/src/store.ts`, `bots.ts` (`conversationPrompt`) |
 | Serwery MCP: wiele serwerów (stdio i HTTP) jako narzędzia simów, dostęp per sim, UI | `packages/mcp`, `packages/core/src/mcp.ts`, `apps/chat/src/mcp.ts` |
 | Kontrakt `<nativeapi>`: direct + plan z `after`, równoległość, skip, anulowanie | `packages/core/src/nativeapi.ts`, `plan.ts` |
+| Plan z milestone'ami: lexer, `data-in`, `<req>`, `run-if`, walidacja, executor z observe i evaluate (kod), raport dla sima — sim jeszcze o nim nie wie (prompt) | `packages/core/src/milestones.ts`, `loop.ts`, `lexer.ts`, `apps/agent/src/runtime.ts` |
 | Agent server: taski, pause/resume/cancel, SSE, screenshoty, dashboard | `apps/agent/src/*` |
 | Leniwy start agenta, tryby `spawn` / `url` | `apps/chat/src/agent-link.ts` |
 | `web.query` z łańcuchem providerów | `plugins/web` |
@@ -47,6 +48,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Koordynaty 0..1 z vision jako fallback na desktopie | computer (desktop) |
 | **Pakowanie**: electron-builder, **Chromium Playwrighta w paczce** (nie zakładamy Chrome'a u usera), bundle id (np. `pl.quak.simbot`), podpis Developer ID i notaryzacja (konto Apple Developer) | desktop |
 | MCP: OAuth dla zdalnych serwerów, stary transport HTTP+SSE, sampling / elicitation (serwer → model / user), subskrypcje zasobów | [Serwery MCP](/capabilities/mcp/#klient-qwemcp) |
+| **Pętla understand → plan → act → observe → evaluate** (`design/agent-loop.md`), dalsze fazy po executorze milestone'ów: subagent `<web>` (Tavily, cytaty jako dowód), narzędzie `<understand/>` (`TaskUnderstanding`), `<browser>` jako adapter `computer.run` (`out` + `reqs`), prompt sima i karty milestone'ów w UI; potem `<repo>`, `<terminal>` (zgoda w UI) | core, chat, plugins |
 | Alternatywny backend planu jako DAG (kontrakt `PlanStep[]` → `StepResult[]` już jest) | core |
 | Streaming STT, barge-in (`user.interrupt` → `voice.abort` już jest w eventach) | głos |
 | Dashboard agenta w nowym wyglądzie (tokeny chatu, awatary simów) | agent |

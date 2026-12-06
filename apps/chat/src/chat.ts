@@ -301,7 +301,9 @@ export class BotRunner {
       // obrazy oddane przez narzędzie (MCP: bloki image → data.images = id zrzutów) — model zobaczy je w następnym kroku
       shots = r.parts.flatMap(shotsOf);
       const cancelled = r.state === "cancelled" ? { task: "cancelled_by_user" } : {};
-      if (block.kind === "direct") {
+      if (block.kind === "milestones") {
+        text = r.report ?? nativeResult("plan", `EVALUATE: replan — ${r.state === "cancelled" ? "anulowane, zanim plan cokolwiek oddał" : `błąd planu: ${escapeXml(r.error ?? r.state)}`}`, { ok: "false", eval: r.state === "cancelled" ? "cancelled" : "replan" });
+      } else if (block.kind === "direct") {
         text = r.parts.length ? r.parts.map((p) => nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status, ...cancelled })).join("\n\n") : nativeResult(block.calls[0]?.name ?? "task", r.state === "cancelled" ? "STATUS: cancelled_by_user\nZadanie anulowane, zanim narzędzie cokolwiek oddało." : `Błąd: ${r.error ?? r.state}`, { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
       } else {
         const steps = r.parts.map((p) => `<step id="${p.stepId}" name="${p.name}" status="${p.status ?? (p.ok ? "completed" : "failed")}">\n${p.text}\n</step>`).join("\n\n");

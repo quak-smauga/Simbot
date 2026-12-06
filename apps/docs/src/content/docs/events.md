@@ -48,6 +48,10 @@ Zasada obserwatora: **nie streamujemy każdego odczytu DOM**. Event, gdy zmieni�
 |---|---|---|
 | task | `task.enqueued` · `started` · `waiting` · `resumed` · `paused` · `succeeded` · `failed` · `cancelled` | `enqueued`: `kind`, `agent`, `calls`; `waiting`: `reason`, `message`, meta (np. `details`); `resumed`: `after`; `succeeded`: `ok`, `parts` |
 | plan | `plan.started` · `plan.completed` · `plan.failed` | `steps[]` (`id`, `name`, `after` / `status`, `ms`, `error`) |
+| plan (milestone'y) | `plan.started` · `plan.invalid` · `plan.completed` · `plan.failed` | `kind: "milestones"`; `started`: `milestones[]` (`id`, `title`, `after`, `runIf`, `units`, `reqs`), `units[]` (`id`, `name`, `kind`, `milestone`, `dataIn`, `dataOut`, `reqs`, `after` = wszystkie zależności), `steps[]` (unity w postaci kroków, dla UI); `invalid`: `error`; `completed`/`failed`: `eval`, `milestones[]`, `units[]`, `reqs[]` |
+| milestone | `milestone.started` · `milestone.achieved` · `milestone.skipped` · `milestone.failed` | `id`, `title`, `status` (`achieved` · `not_needed` · `partial` · `failed` · `blocked`), `reason` |
+| unit | `unit.started` · `unit.completed` · `unit.failed` · `unit.skipped` | `id`, `stepId` (= `id`), `name`, `kind`, `milestone`, `args`, `dataIn` / `status`, `ms`, `error`, `data` / `reason` (`condition` · `dependency` · `cancelled`), `why` |
+| req / data | `req.verdict` · `data.produced` | `req.verdict`: `id`, `text`, `milestone`, `unit`, `status`, `evidence`, `why`; `data.produced`: `id`, `by`, `empty`, `preview` |
 | step | `step.started` · `step.completed` · `step.failed` · `step.skipped` | `stepId`, `name`, `ms`, `data`, `error`, `reason` |
 | tool | `tool.call` · `tool.result` | `name`, `args` / `ok`, `status`, `ms`, `data`, `error` |
 | web | `web.started` · `web.progress` · `web.completed` | zapytanie, provider, źródła |
@@ -74,7 +78,7 @@ Typowana mapa `ChatEvents` w `apps/chat/src/events.ts`. Eventy agenta są re-emi
 | Gdzie | Co |
 |---|---|
 | `data/agent-events.jsonl` | wszystkie eventy agenta (append-only) |
-| SQLite `events` | z agenta: `task.*`, `plan.*`, `step.*`, `tool.*`, `web.started/completed`, `computer.{started, needs_user, completed, failed, cancelled, action, observation, note, loop}`; bez szumu z chatu (`say.*`, `voice.*`, `user.level`, `agent.state`…) |
+| SQLite `events` | z agenta: `task.*`, `plan.*`, `step.*`, `milestone.*`, `unit.*`, `req.*`, `data.produced`, `tool.*`, `web.started/completed`, `computer.{started, needs_user, completed, failed, cancelled, action, observation, note, loop}`; bez szumu z chatu (`say.*`, `voice.*`, `user.level`, `agent.state`…) |
 
 Po reloadzie UI odtwarza karty z `GET /api/sessions/:id` → `events`.
 

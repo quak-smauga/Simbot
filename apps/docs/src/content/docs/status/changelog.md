@@ -7,6 +7,14 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-06 — plan z milestone'ami (pętla understand → plan → act → observe → evaluate, F0–F1)
+
+- Nowy rodzaj bloku `<nativeapi>`: `{ kind: "milestones" }` — `<milestone>` z unitami (call = narzędzie, run = subagent), `<data id>`, `<req id kind>`, `data-in`, `after`, `run-if`. Parser na nowym lexerze (`core/lexer.ts`), kontrakty w `core/loop.ts`, walidacja + executor + raport w `core/milestones.ts`. Projekt: `design/agent-loop.md`.
+- Agent server wykonuje `kind: "milestones"` (`runMilestones`): walidacja z nazwami narzędzi runtime, zły plan → `<nativeresult eval="replan" error="invalid_plan">` zamiast błędu taska. `task.result` niesie `state` (observe) i `report` (gotowy `<nativeresult>`); chat oddaje `report` simowi.
+- Kontrakt capability: `ToolResult.out` (sloty danych), `ToolResult.reqs` (werdykty wymagań), `ToolCallContext.unit`.
+- Nowe eventy: `plan.invalid`, `milestone.*`, `unit.*`, `req.verdict`, `data.produced` (zapisywane w SQLite jak `plan.*`). Karty i widget pokazują unity jak kroki planu.
+- Stary `<plan>` bez zmian (zostaje dla kompatybilności i planów z lokalnymi narzędziami). Prompt sima jeszcze nie uczy milestone'ów.
+
 ## 2026-11-29 — scena głosowa dla wielu simów
 
 - Głos + co najmniej dwa simy w rozmowie → panel głosu pokazuje scenę (`public/ui/stage.js`): kafelek na sima, pierścień mówiącego, plakietka z bieżącym narzędziem, napis na żywo. Kropka zostaje mała w rogu jako znak mikrofonu. Tylko UI — eventy i kontrakt WS bez zmian. Rozmowa 1:1 dalej z kropką.

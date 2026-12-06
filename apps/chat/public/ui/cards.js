@@ -78,7 +78,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       pending = newCard();
       pending.callId = e.callId; pending.kind = e.block.kind; pending.bot = e.bot || null;
       if (e.block.kind === 'direct') pending.calls = e.block.calls;
-      else pending.steps = e.block.steps.map(s => ({ ...s, status: 'pending' }));
+      else pending.steps = (e.block.steps || e.block.units || []).map(s => ({ ...s, status: 'pending' }));
       pending.local = pending.calls.length > 0 && pending.calls.every(c => LOCAL.has(c.name));
       if (pending.local) { pending.state = 'running'; pending.el.classList.add('local'); locals.push(pending); render(pending); return true; }
       locals.push(pending);
@@ -119,6 +119,9 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       case 'task.cancelled': card.state = 'cancelled'; card.waiting = null; break;
       case 'plan.started': card.kind = 'plan'; card.steps = (e.steps || []).map(s => ({ ...s, status: 'pending', args: (card.steps.find(x => x.id === s.id) || {}).args })); break;
       case 'step.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
+      // plan z milestone'ami: unity to kroki karty (pełne karty milestone'ów — F5)
+      case 'unit.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
+      case 'unit.completed': case 'unit.failed': case 'unit.skipped': { const s = card.steps.find(x => x.id === e.stepId); if (s) { s.status = type === 'unit.completed' ? 'completed' : type.split('.')[1]; s.ms = e.ms; s.error = e.error || e.why; } break; }
       case 'step.completed': case 'step.failed': case 'step.skipped': { const s = card.steps.find(x => x.id === e.stepId); if (s) { s.status = type.split('.')[1]; s.ms = e.ms; s.error = e.error; } break; }
       case 'tool.call': { const t = toolFor(card, key(e), e.name); t.args = e.args; t.status = 'running'; t.at = ts(e); break; }
       case 'tool.result': { const t = toolFor(card, key(e), e.name); t.status = e.ok ? 'completed' : 'failed'; t.ok = e.ok; t.ms = e.ms; if (e.error) t.log.push({ err: e.error }); break; }

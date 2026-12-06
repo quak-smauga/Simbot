@@ -48,7 +48,7 @@ function reduce(t, m) {
   if (t === 'task.enqueued' || !task || task.id !== m.taskId) {
     if (t !== 'task.enqueued' && task && live(task)) return; // event ze starszego zadania
     task = W.task = newTask(m.taskId, typeof m.agent === 'string' ? m.agent : W.call?.bot);
-    if (W.call?.block?.kind === 'plan') { task.kind = 'plan'; task.steps = W.call.block.steps.map(s => ({ id: s.id, name: s.name, status: 'pending' })); }
+    if (W.call?.block?.kind === 'plan' || W.call?.block?.kind === 'milestones') { task.kind = 'plan'; task.steps = (W.call.block.steps || W.call.block.units || []).map(s => ({ id: s.id, name: s.name, status: 'pending' })); }
     else if (W.call?.block?.calls?.[0]) task.name = W.call.block.calls[0].name;
   }
   switch (t) {
@@ -62,6 +62,8 @@ function reduce(t, m) {
     case 'plan.started': task.kind = 'plan'; task.steps = (m.steps || []).map(s => ({ id: s.id, name: s.name, status: 'pending' })); break;
     case 'step.started': { const s = task.steps.find(x => x.id === m.stepId); if (s) s.status = 'running'; break; }
     case 'step.completed': case 'step.failed': case 'step.skipped': { const s = task.steps.find(x => x.id === m.stepId); if (s) s.status = t.split('.')[1]; break; }
+    case 'unit.started': { const s = task.steps.find(x => x.id === m.stepId); if (s) s.status = 'running'; break; }
+    case 'unit.completed': case 'unit.failed': case 'unit.skipped': { const s = task.steps.find(x => x.id === m.stepId); if (s) s.status = t.split('.')[1]; break; }
     case 'tool.call': if (!task.name) task.name = m.name; if (m.name === 'web.query') task.label = `szukam: ${(m.args && m.args._) || ''}`; else if (String(m.name).startsWith('mcp.')) { const x = /^mcp\.([^.]+)\.(.+)$/.exec(m.name); task.label = x ? `${x[1]}: ${x[2]}` : `${(m.args && m.args.server) || 'mcp'}: ${(m.args && m.args.tool) || m.name.slice(4)}`; } break;
     case 'web.started': task.label = `szukam: ${m.query || ''}`; break;
     case 'web.completed': task.label = `${(m.results || []).length} wyników · ${m.query || ''}`; break;

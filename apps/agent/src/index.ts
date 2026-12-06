@@ -87,7 +87,7 @@ r.get("/api/capabilities/:name", (q, res) => {
 r.post("/api/tasks", async (q, res) => {
   const body = await readJson<{ sessionId?: string; requestedBy?: string; agent?: string; block?: NativeBlock }>(q);
   const b = body.block;
-  if (!b || (b.kind === "direct" && !b.calls?.length) || (b.kind === "plan" && !b.steps?.length)) return json(res, { error: "wymagane block: {kind:'direct',calls:[…]} | {kind:'plan',steps:[…]}" }, 400);
+  if (!b || (b.kind === "direct" && !b.calls?.length) || (b.kind === "plan" && !b.steps?.length) || (b.kind === "milestones" && !b.units?.length)) return json(res, { error: "wymagane block: {kind:'direct',calls:[…]} | {kind:'plan',steps:[…]} | {kind:'milestones',milestones:[…],units:[…]}" }, 400);
   const task = rt.submit(b, { sessionId: body.sessionId, requestedBy: body.requestedBy, agent: body.agent });
   json(res, { taskId: task.id, state: task.state }, 202);
 });

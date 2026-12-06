@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { ToolStreamParser, parseNativeBlock, withClosedTag } from "./nativeapi.js";
 import { executePlan, validatePlan } from "./plan.js";
 import { extractJson } from "./llm.js";
+import { lexXml, elements } from "./lexer.js";
+import { executeMilestones, milestoneReport, validateMilestonePlan } from "./milestones.js";
+import type { MilestonePlan } from "./loop.js";
+import type { ToolResult } from "./capability.js";
 import { matchVoiceCommand, containsPhrase } from "./text.js";
 import { markMentions, parseMentions, resolveTargets, tagMentions, userSlug, voiceAddress } from "./mentions.js";
 
@@ -93,6 +97,151 @@ await test("executor: fail zależności → skipped, plan.failed", async () => {
   });
   assert.equal(res[1].status, "skipped");
   assert.ok(types.includes("plan.failed"));
+});
+
+// ───────── milestone'y (design/agent-loop.md) ─────────
+
+const YT = `<milestone id="m1" title="Znany stan repo">
+    <repo id="a1"> <!-- subagent -->
+      Znajdź slider na głównej.
+      <data repo-list>lista video w sliderze</data>
+      <req id="r1">Lista pobrana</req>
+    </repo>
+  </milestone>
+  <milestone id="m2" title="Kanał i różnica">
+    <web id="w1">Lista video na kanale <b>apokalipsis</b>
+      <data id="yt-list">2 ostatnie</data>
+      <req id="r3" kind="info">lista z datami</req>
+    </web>
+    <repo id="a2" data-in="repo-list, yt-list">Porównaj.
+      <data id="new-videos">brakujące video</data>
+      <req id="r4">Różnica ustalona</req>
+    </repo>
+  </milestone>
+  <milestone id="m3" title="Strona pokazuje nowe" run-if="new-videos">
+    <repo id="a3" data-in="new-videos">Dodaj do slidera.<req>Nowe video w sliderze</req></repo>
+    <web.query id="q1" after="a3">sprawdź</web.query>
+  </milestone>
+</nativeapi>`;
+
+await test("lexer: gołe atrybuty, komentarze, niedomknięte tagi, '<' w tekście", () => {
+  const top = elements(lexXml(`<data yt-list kind='x'>a < b</data><!-- c --><m><u>bez końca`));
+  assert.equal(top[0].name, "data");
+  assert.deepEqual(top[0].bare, ["yt-list"]);
+  assert.equal(top[0].attrs.kind, "x");
+  assert.deepEqual(top[0].children, ["a < b"]);
+  assert.equal(top.length, 2);
+  assert.equal(elements(top[1].children)[0].name, "u");
+});
+
+await test("milestones: parser — runy, calle, data/req, data-in, run-if, cel bez <data>/<req>", () => {
+  const b = parseNativeBlock(YT);
+  assert.equal(b?.kind, "milestones");
+  if (b?.kind !== "milestones") return;
+  assert.deepEqual(b.milestones.map((m) => m.id), ["m1", "m2", "m3"]);
+  const [a1, w1, a2, a3, q1] = b.units;
+  assert.equal(a1.kind, "run");
+  assert.deepEqual(a1.dataOut, [{ id: "repo-list", desc: "lista video w sliderze" }]);
+  assert.equal(a1.goal, "Znajdź slider na głównej.");
+  assert.equal(w1.goal, "Lista video na kanale <b>apokalipsis</b>");
+  assert.equal(w1.reqs[0].kind, "info");
+  assert.deepEqual(a2.dataIn, ["repo-list", "yt-list"]);
+  assert.deepEqual(b.milestones[2].runIf, { data: "new-videos" });
+  assert.equal(a3.reqs[0].id, "r2"); // auto-id omija zajęte r1, r3, r4
+  assert.equal(q1.kind, "call");
+  assert.equal(q1.args._, "sprawdź");
+  assert.equal(q1.args.after, undefined);
+  assert.equal(validateMilestonePlan(b), null);
+});
+
+await test("milestones: walidacja — brak producenta, nieznany subagent, zły run-if, cykl", () => {
+  const p = (x: string) => parseNativeBlock(x) as MilestonePlan;
+  assert.match(validateMilestonePlan(p(`<milestone><web data-in="x">a</web></milestone>`))!, /"x", których nikt nie oddaje/);
+  assert.match(validateMilestonePlan(p(YT), ["web", "web.query"])!, /nieznany subagent <repo> \(dostępni: web\)/);
+  assert.match(validateMilestonePlan(p(`<milestone run-if="r9.success"><web>a</web></milestone>`))!, /nie ma wymagania "r9"/);
+  assert.match(validateMilestonePlan(p(`<milestone><web id="a" data-in="y"><data id="x">.</data>a</web><web id="b" data-in="x"><data id="y">.</data>b</web></milestone>`))!, /cykl/);
+  assert.match(validateMilestonePlan(p(`<milestone><web id="a">a</web><web id="a">b</web></milestone>`))!, /powtórzone id "a"/);
+});
+
+await test("stary <plan> dalej parsuje się jako plan", () => {
+  assert.equal(parseNativeBlock(`<plan><web.query id="s1">q</web.query></plan>`)?.kind, "plan");
+});
+
+const runYT = async (newVideos: string, fail?: string) => {
+  const plan = parseNativeBlock(YT) as MilestonePlan;
+  const started: string[] = [];
+  const events: [string, Record<string, unknown>][] = [];
+  let live = 0;
+  let peak = 0;
+  const state = await executeMilestones({
+    plan,
+    signal: new AbortController().signal,
+    emit: (t, d) => events.push([t, d]),
+    async run(u, dataIn): Promise<ToolResult> {
+      started.push(u.id);
+      live++;
+      peak = Math.max(peak, live);
+      await new Promise((r) => setTimeout(r, 20));
+      live--;
+      if (u.id === fail) return { ok: false, text: "padło" };
+      if (u.id === "a2") {
+        assert.equal(dataIn["repo-list"].text, "v1, v2");
+        assert.equal(dataIn["yt-list"].text, "v3, v2");
+        return { ok: true, text: "porównane", out: { "new-videos": { text: newVideos } }, reqs: [{ id: "r4", status: "met", evidence: "v3 nie ma w repo" }] };
+      }
+      if (u.id === "a1") return { ok: true, text: "v1, v2", out: { "repo-list": { text: "v1, v2" } } };
+      return { ok: true, text: u.id === "w1" ? "v3, v2" : "ok" }; // bez kontraktu runu: slot = cały wynik
+    },
+  });
+  return { plan, state, started, events, peak };
+};
+
+await test("executor milestone'ów: a1 i w1 równolegle, dane płyną, m3 leci, gdy są nowe video", async () => {
+  const { state, started, peak } = await runYT("v3");
+  assert.equal(peak, 2);
+  assert.deepEqual(started.slice(0, 2).sort(), ["a1", "w1"]);
+  assert.deepEqual(started.slice(2), ["a2", "a3", "q1"]);
+  assert.equal(state.data["yt-list"].text, "v3, v2");
+  assert.equal(state.reqs.find((r) => r.id === "r4")?.status, "met");
+  assert.equal(state.reqs.find((r) => r.id === "r1")?.status, "unconfirmed");
+  assert.deepEqual(state.milestones.map((m) => m.status), ["achieved", "achieved", "achieved"]);
+  assert.equal(state.eval, "done");
+});
+
+await test("executor milestone'ów: puste new-videos → m3 not_needed, eval done", async () => {
+  const { plan, state, started, events } = await runYT("brak");
+  assert.ok(!started.includes("a3") && !started.includes("q1"));
+  assert.equal(state.milestones[2].status, "not_needed");
+  assert.equal(state.units.find((u) => u.id === "a3")?.reason, "condition");
+  assert.equal(state.eval, "done");
+  assert.ok(events.some(([t, d]) => t === "milestone.skipped" && d.id === "m3"));
+  const rep = milestoneReport(plan, state);
+  assert.match(rep, /eval="done"/);
+  assert.match(rep, /<milestone id="m3" title="Strona pokazuje nowe" status="not_needed"/);
+  assert.match(rep, /<req id="r4" status="met">✓ Różnica ustalona — dowód: v3 nie ma w repo<\/req>/);
+  assert.match(rep, /<data id="new-videos" by="a2" empty="true">/);
+});
+
+await test("executor milestone'ów: błąd w1 → a2 i m3 pominięte (zależność), eval replan", async () => {
+  const { state, started } = await runYT("v3", "w1");
+  assert.ok(!started.includes("a2"));
+  assert.equal(state.units.find((u) => u.id === "a2")?.reason, "dependency");
+  assert.equal(state.units.find((u) => u.id === "a3")?.reason, "dependency");
+  assert.deepEqual(state.milestones.map((m) => m.status), ["achieved", "failed", "failed"]);
+  assert.equal(state.reqs.find((r) => r.id === "r3")?.status, "unmet");
+  assert.equal(state.eval, "replan");
+});
+
+await test("executor milestone'ów: blocked → clarify; anulowanie → reszta skipped, cancelled", async () => {
+  const plan = parseNativeBlock(`<milestone><web id="a">x<req id="r1">zalogowany</req></web></milestone><milestone after="m1"><web id="b">y</web></milestone>`) as MilestonePlan;
+  const st = await executeMilestones({ plan, signal: new AbortController().signal, emit: () => {}, run: async () => ({ ok: true, status: "partial", text: "login", reqs: [{ id: "r1", status: "blocked", why: "wymaga logowania" }] }) });
+  assert.equal(st.milestones[0].status, "blocked");
+  assert.equal(st.units[1].reason, "dependency");
+  assert.equal(st.eval, "clarify");
+  const ac = new AbortController();
+  const st2 = await executeMilestones({ plan, signal: ac.signal, emit: () => {}, run: async () => (ac.abort(), { ok: true, text: "x" }) });
+  assert.equal(st2.units[1].reason, "cancelled");
+  assert.equal(st2.eval, "cancelled");
 });
 
 await test("extractJson: wyciąga obiekt z gadania modelu", () => {
