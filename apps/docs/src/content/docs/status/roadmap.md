@@ -49,7 +49,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Koordynaty 0..1 z vision jako fallback na desktopie | computer (desktop) |
 | **Pakowanie**: electron-builder, **Chromium Playwrighta w paczce** (nie zakładamy Chrome'a u usera), bundle id (np. `pl.quak.simbot`), podpis Developer ID i notaryzacja (konto Apple Developer) | desktop |
 | MCP: OAuth dla zdalnych serwerów, stary transport HTTP+SSE, sampling / elicitation (serwer → model / user), subskrypcje zasobów | [Serwery MCP](/capabilities/mcp/#klient-qwemcp) |
-| **Pętla understand → plan → act → observe → evaluate** (`design/agent-loop.md`), dalsze fazy po executorze milestone'ów i subagencie `<web>`: pętla zbierania kontekstu w understand, `<browser>` w prompcie sima (i połączenie z `<web>` w jeden run z poziomem: tekst → render → klikanie), prompt sima i karty milestone'ów w UI; potem `<repo>`, `<terminal>` (zgoda w UI) | core, chat, plugins |
+| **Pętla understand → plan → act → observe → evaluate** (`design/agent-loop.md`), dalsze fazy po executorze milestone'ów i subagencie `<web>`: pętla zbierania kontekstu w understand, połączenie `<web>` i `<browser>` w jeden run z poziomem (tekst → render → klikanie), `run-if` na wartościach i dane ustrukturyzowane (`[{title,url,date}]`, różnica liczona w kodzie); potem `<repo>`, `<terminal>` (zgoda w UI) | core, chat, plugins |
 | Alternatywny backend planu jako DAG (kontrakt `PlanStep[]` → `StepResult[]` już jest) | core |
 | Streaming STT, barge-in (`user.interrupt` → `voice.abort` już jest w eventach) | głos |
 | Dashboard agenta w nowym wyglądzie (tokeny chatu, awatary simów) | agent |

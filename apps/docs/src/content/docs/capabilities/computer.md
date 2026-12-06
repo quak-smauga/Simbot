@@ -154,7 +154,7 @@ Statusy (`ToolResult.status`): `ok` (w przeglądarce: wszystkie wymagania potwie
 
 ## Run `<browser>`
 
-To samo, co `computer.run` w przeglądarce, ale na kontrakcie **runu** (jak [`<web>`](/capabilities/web/#subagent-web)) — do planu z milestone'ami i do wywołania z wymaganiami i danymi. Narzędzie `browser` jest zarejestrowane w `ToolMap` (walidacja planu je zna), ale nie ma go jeszcze w `capability.yaml`, więc sim nie widzi go w `{{TOOLS}}` — uczy go dopiero prompt z milestone'ami.
+To samo, co `computer.run` w przeglądarce, ale na kontrakcie **runu** (jak [`<web>`](/capabilities/web/#subagent-web)) — do planu z milestone'ami i do wywołania z wymaganiami i danymi. Narzędzie `browser` jest w `capability.yaml`, więc sim widzi je w `{{TOOLS}}`: opis mówi, że to wybór do planu z milestone'ami i do sprawdzenia czegoś na stronie z danymi dla następnego kroku, a zwykłe zadanie w przeglądarce i desktop zostają przy `computer.run` (`<browser>` nie ma trybu desktop).
 
 ```xml
 <browser>Otwórz quak.com.pl i odczytaj video osadzone w sliderze.

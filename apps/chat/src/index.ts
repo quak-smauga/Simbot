@@ -23,6 +23,7 @@
 //   GET    /api/camera/frame          ostatnia klatka (podgląd)
 //   (osobny serwer HTTPS na QWE_CAM_PORT dla telefonu — patrz camera.ts)
 //   WS     /ws?session=<id>|lobby
+import { reconcileTasks } from "./reconcile.js";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { WebSocketServer } from "ws";
@@ -216,9 +217,12 @@ r.post("/api/sessions", async (q, res) => {
   hub.announce(s.id);
   json(res, s, 201);
 });
-r.get("/api/sessions/:id", (q, res) => {
+/** Start tego procesu — task sprzed niego, którego agent nie zna albo nie odpowiada, przerwało wyłączenie serwera (reconcile.ts). */
+const STARTED_AT = new Date().toISOString();
+r.get("/api/sessions/:id", async (q, res) => {
   const s = store.getSession(q.params.id);
   if (!s) return json(res, { error: "nieznana rozmowa" }, 404);
+  await reconcileTasks(s.id, { events: (id) => store.events(id, 100_000), addEvent: (id, type, data, taskId) => void store.addEvent(id, type, data, taskId), taskState: (id) => hub.link.taskState(id), startedAt: STARTED_AT }).catch((e) => log("warn", `sprzątanie tasków: ${(e as Error).message}`));
   const live = hub.live(s.id);
   const wf = s.workflow_id ? store.getWorkflow(s.workflow_id) : undefined;
   json(res, {

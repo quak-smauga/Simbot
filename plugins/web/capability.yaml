@@ -19,7 +19,8 @@ tools:
   - name: web
     usage: "<web>cel: co ustalić w internecie i jaki ma być wynik</web> — subagent wyszukiwania: sam szuka, czyta strony, wraca z raportem, źródłami i cytatami"
     notes: |
-      Bierz <web> zamiast <web.query>, gdy trzeba kilku wyszukiwań, przeczytania konkretnych stron albo wynik ma być udowodniony.
+      Bierz <web> zamiast <web.query>, gdy trzeba kilku wyszukiwań, przeczytania konkretnych stron albo fakt jest zmienny lub sporny i trzeba go potwierdzić źródłem.
+      Wiedzy stałej, której jesteś pewny, nie sprawdzaj. Weryfikacja wąsko: jedno konkretne twierdzenie („potwierdź: X = Y”), nie „rozpisz wszystko ze źródeł”.
       Wymagania (sprawdzalne, po jednym w tagu) i dane do oddania dopisz w środku:
       <web>Najnowsze video na kanale youtube.com/@apokalipsis.
       <req>podany tytuł i data najnowszego video</req>

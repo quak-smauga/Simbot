@@ -108,7 +108,7 @@ const YT = `<milestone id="m1" title="Znany stan repo">
       <req id="r1">Lista pobrana</req>
     </repo>
   </milestone>
-  <milestone id="m2" title="Kanał i różnica">
+  <milestone id="m2" title="Kanał i różnica" parallel>
     <web id="w1">Lista video na kanale <b>apokalipsis</b>
       <data id="yt-list">2 ostatnie</data>
       <req id="r3" kind="info">lista z datami</req>
@@ -118,7 +118,7 @@ const YT = `<milestone id="m1" title="Znany stan repo">
       <req id="r4">Różnica ustalona</req>
     </repo>
   </milestone>
-  <milestone id="m3" title="Strona pokazuje nowe" run-if="new-videos">
+  <milestone id="m3" title="Strona pokazuje nowe" after="m2" run-if="new-videos">
     <repo id="a3" data-in="new-videos">Dodaj do slidera.<req>Nowe video w sliderze</req></repo>
     <web.query id="q1" after="a3">sprawdź</web.query>
   </milestone>
@@ -230,6 +230,25 @@ await test("executor milestone'ów: błąd w1 → a2 i m3 pominięte (zależnoś
   assert.deepEqual(state.milestones.map((m) => m.status), ["achieved", "failed", "failed"]);
   assert.equal(state.reqs.find((r) => r.id === "r3")?.status, "unmet");
   assert.equal(state.eval, "replan");
+});
+
+await test("milestones: sekwencyjnie domyślnie, parallel / after wyłączają", async () => {
+  const plan = parseNativeBlock(`<milestone><web id="a">x</web></milestone><milestone><web id="b">y</web></milestone><milestone parallel><web id="c">z</web></milestone><milestone after="m1"><web id="d">w</web></milestone>`) as MilestonePlan;
+  assert.deepEqual(plan.milestones.map((m) => m.after), [[], ["m1"], [], ["m1"]]);
+  const order: string[] = [];
+  let live = 0, peak = 0;
+  await executeMilestones({ plan, signal: new AbortController().signal, emit: () => {}, run: async (u) => {
+    order.push(u.id); peak = Math.max(peak, ++live);
+    await new Promise((r) => setTimeout(r, 5)); live--;
+    return { ok: true, text: "ok" };
+  } });
+  assert.ok(order.indexOf("b") > order.indexOf("a"));
+  assert.ok(order.indexOf("d") > order.indexOf("a"));
+  assert.deepEqual(order.slice(0, 2).sort(), ["a", "c"]);
+  // błąd poprzedniego → następny pominięty (zależność)
+  const p2 = parseNativeBlock(`<milestone><web id="a">x</web></milestone><milestone><web id="b">y</web></milestone>`) as MilestonePlan;
+  const st = await executeMilestones({ plan: p2, signal: new AbortController().signal, emit: () => {}, run: async () => ({ ok: false, text: "padło" }) });
+  assert.equal(st.units[1].reason, "dependency");
 });
 
 await test("executor milestone'ów: blocked → clarify; anulowanie → reszta skipped, cancelled", async () => {

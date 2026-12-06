@@ -91,7 +91,7 @@ W polu wiadomości wzmianki są plakietkami (`public/ui/editor.js`), ale to tylk
 
 Odpowiedź sima jest przepuszczana przez ten sam parser (`from` = ten sim). Wołani simy odpowiadają po nim i widzą jego wypowiedź. Limit: domyślnie **3 przekazania** po wiadomości usera (`CHAIN_DEFAULT` w `session.ts`); workflow rozmowy zmienia go polem **„simy wołają się bez Ciebie”** (`workflows.chain`: `null` = domyślnie 3, 10, 30 albo `CHAIN_MAX` = 100 = „Do Stopu”; stałe w `store.ts`). Na limicie event `chain.limit` → linia w wątku z przyciskiem **Kontynuuj** (WS `chain.continue`).
 
-**Stop**: przycisk wysyłania zamienia się w Stop, gdy simy myślą/mówią, a pole jest puste. Stop i Esc (WS `interrupt`) przerywają bieżącą wypowiedź i kończą łańcuch; nowa wiadomość usera też kończy łańcuch (po bieżącej wypowiedzi) i ma pierwszeństwo. Zadania komputera trwają — te anuluje się wprost.
+**Stop**: przycisk wysyłania zamienia się w Stop, gdy simy myślą/mówią, a pole jest puste. Stop i Esc (WS `interrupt`) przerywają bieżącą wypowiedź i kończą łańcuch; nowa wiadomość usera też kończy łańcuch (po bieżącej wypowiedzi) i ma pierwszeństwo. Esc nie rusza zadań agenta. Przycisk Stop przy zadaniu w toku (subagent, przeglądarka, komputer) anuluje je wprost (`control cancel`), tak jak „Anuluj” na karcie.
 
 ## Slug usera
 

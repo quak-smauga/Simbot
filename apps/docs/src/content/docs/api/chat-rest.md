@@ -6,6 +6,7 @@ sidebar:
 status: implemented
 sources:
   - apps/chat/src/index.ts
+  - apps/chat/src/reconcile.ts
 ---
 
 Bazowy adres: `http://127.0.0.1:3100`. JSON w obie strony. Błędy: `{ "error": "…" }` z kodem 400 / 404 / 500 / 502. Brak autoryzacji — serwer słucha tylko na `127.0.0.1`.
@@ -99,7 +100,9 @@ Wybór z przycisku modelu pod polem wiadomości. Zapis w `settings` (`llm`), prz
 | `POST` | `/api/sessions/:id/files/open` | `{ path? }` | Finder / menedżer plików: bez `path` folder rozmowy, z `path` — ten element (na macOS zaznaczony, `open -R`). Tylko z UI |
 | `POST` | `/api/sessions/:id/control` | `{ op: "pause" \| "resume" \| "cancel", taskId? }` | sterowanie zadaniem (bez `taskId` — aktywne zadanie rozmowy) |
 
-Odpowiedź `GET /api/sessions/:id`:
+Odpowiedź `GET /api/sessions/:id` (przed nią **sprzątanie tasków**, `src/reconcile.ts`): task z eventami bez końca (`task.succeeded|failed|cancelled`) chat sprawdza w agencie (`GET /api/tasks/:id`). Agent go nie zna (404) albo nie odpowiada, a ostatni event jest sprzed startu chatu → dopisany `task.failed { error: "przerwane — serwer został wyłączony w trakcie zadania", interrupted: true }`. Agent zna go jako skończony → dopisany jego koniec. Pracujący zostaje. Bez tego karta po wyłączeniu serwera w trakcie zadania wisiała jako „pracuje” z rosnącym czasem.
+
+Odpowiedź:
 
 ```json
 {

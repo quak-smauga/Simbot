@@ -1295,3 +1295,42 @@ body:not([data-page="chat"]) .fpanel { visibility: hidden; }
 .sl__slot { display: flex; flex-direction: column; gap: 4px; }
 .sl__slot > span { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
 @media (prefers-reduced-motion: reduce) { .sl__det, .sl__chev { transition: none; } .sl--in { animation: none; } }
+
+/* plan z milestone'ami: etapy, sloty danych, wymagania */
+.mss { display: flex; flex-direction: column; gap: 12px; }
+.ms { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ms[data-s="pending"] { opacity: .6; }
+.ms[data-s="not_needed"] { opacity: .7; border-style: dashed; }
+.ms__h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.ms__h b { font-weight: 600; }
+.ms__h small { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.ms__h em { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--ink-3); }
+.ms__ic { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; background: var(--soft); color: var(--ink-2); flex: none; align-self: center; }
+.ms[data-s="active"] .ms__ic { color: var(--warn); animation: blink 1.2s infinite; }
+.ms[data-s="achieved"] .ms__ic { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.ms[data-s="partial"] .ms__ic { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+.ms[data-s="failed"] .ms__ic, .ms[data-s="blocked"] .ms__ic { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.ms__why { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; }
+.ms[data-s="failed"] .ms__why, .ms[data-s="blocked"] .ms__why { color: var(--bad); }
+.ms__units { display: flex; flex-direction: column; }
+.ms__units .fstep:last-child { padding-bottom: 4px; }
+.ms__data { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 8px 36px; }
+.ms__slot { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: baseline; font-size: 12.5px; }
+.ms__slot span { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--soft); color: var(--ink-2); }
+.ms__slot p { margin: 0; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+.ms__slot[data-s="wait"] p, .ms__slot[data-s="empty"] p { color: var(--ink-3); font-style: italic; }
+.ms__slot[data-s="ok"] span { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.ms__reqs { border-top: 1px solid var(--line); padding-top: 8px; }
+.ms__reqs li[data-s="pending"] > span { color: var(--ink-3); }
+.ms__rid { display: inline !important; font-family: var(--mono); }
+.ms__eval { font-size: 12.5px; color: var(--ink-2); padding: 6px 10px; border-radius: 8px; background: var(--soft); }
+.ms__eval[data-e="done"] { color: var(--ok); }
+.ms__eval[data-e="replan"] { color: var(--warn); }
+.ms__eval[data-e="clarify"] { color: var(--bad); }
+.fstep[data-s="partial"] .fstep__dot { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+.step[data-s="partial"] .step__icon { color: var(--warn); }
+/* rozwinięta karta: wiersz (tło hover / fokus wychodzi 8px w lewo) i box szczegółów mają wspólną lewą i prawą krawędź */
+.task.open .tsteps { width: auto; max-width: calc(100% + 8px); }
+.task .tdet { margin-left: -8px; }
+.tsteps:focus { outline: none; }
+.tsteps:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 45%, transparent); }

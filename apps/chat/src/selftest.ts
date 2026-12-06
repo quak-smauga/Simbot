@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createLlm, parseNativeBlock, type LlmAdapter } from "@qwe/core";
 import type { MessageRow } from "./store.js";
+import { INTERRUPTED, openTasks, reconcileTasks } from "./reconcile.js";
 import { mockUnderstanding, normalizeUnderstanding, runUnderstand, understandInput, understandingText, understandMaterial, UNDERSTAND } from "./understand.js";
 
 let passed = 0;
@@ -62,7 +63,7 @@ await test("understand: normalizacja — snake_case, zły status → ready, pyta
 await test("understand: raport dla sima — sekcje, a DALEJ zależy od statusu (needs_clarification = nie planuj, pytaj)", () => {
   const i = understandInput({ ...base, messages: [msg("user", "Kacper", "x")] });
   const ready = understandingText(normalizeUnderstanding({ status: "ready", intent: "a", desired_outcome: "b", assumptions: ["c"] }, i));
-  assert.match(ready, /^STATUS: ready\nINTERPRETACJA: a\nINTENCJA: a\nSTAN DOCELOWY: b\nZAŁOŻENIA \(nie fakty\):\n- c\nDALEJ: zaplanuj/);
+  assert.match(ready, /^STATUS: ready\nINTERPRETACJA: a\nINTENCJA: a\nSTAN DOCELOWY: b\nZAŁOŻENIA \(nie fakty\):\n- c\nDALEJ: jeśli do STANU DOCELOWEGO wystarczy Twoja wiedza i materiał od usera .* odpowiadaj od razu, bez narzędzi\. Inaczej zaplanuj/);
   const ask = understandingText(normalizeUnderstanding({ status: "needs_clarification", intent: "a", questions: ["Które konto?"] }, i));
   assert.match(ask, /PYTANIA DO USERA:\n- Które konto\?\nDALEJ: NIE planuj/);
 });
@@ -93,6 +94,29 @@ await test("understand: mock sima woła <understand />, a po wyniku odpowiada in
   assert.match(await say(ready), /^Rozumiem tak: Chodzi o: przygotuj nową sekcję/);
   const ask = (await runUnderstand(llm, { name: "understand", args: { _: "" } }, () => understandInput({ ...base, messages: [msg("user", "Kacper", "zrób to")] }))).text;
   assert.match(await say(ask), /^Zanim zacznę: Co dokładnie mam zrobić/);
+});
+
+await test("sprzątanie tasków: bez końca i nieznany agentowi → task.failed (przerwane); skończony w agencie → jego koniec; pracujący → zostaje", async () => {
+  const ev = (type: string, task_id: string | null, at = "2026-12-06T10:00:00.000Z") => ({ type, task_id, at });
+  const events = [
+    ev("task.enqueued", "t1"), ev("task.started", "t1"), ev("plan.started", "t1"), // serwer padł w trakcie
+    ev("task.enqueued", "t2"), ev("task.succeeded", "t2"), ev("tool.result", "t2"), // skończony — tool.result po końcu nie otwiera
+    ev("task.enqueued", "t3"), // agent mówi: cancelled
+    ev("task.enqueued", "t4", "2026-12-06T12:00:00.000Z"), // świeży, agent nie odpowiada → zostaje
+    ev("task.enqueued", "t5"), // agent: running → zostaje
+    ev("user.text", null),
+  ];
+  assert.deepEqual([...openTasks(events).keys()], ["t1", "t3", "t4", "t5"]);
+  const added: [string, unknown, string | undefined][] = [];
+  const state: Record<string, string | null> = { t1: "missing", t3: "cancelled", t4: null, t5: "running" };
+  const n = await reconcileTasks("s", { events: () => events, addEvent: (_s, type, data, taskId) => void added.push([type, data, taskId]), taskState: async (id) => state[id] ?? null, startedAt: "2026-12-06T11:00:00.000Z" });
+  assert.equal(n, 2);
+  assert.deepEqual(added.map(([t, , id]) => `${id}:${t}`).sort(), ["t1:task.failed", "t3:task.cancelled"]);
+  assert.equal((added.find(([, , id]) => id === "t1")![1] as { error: string }).error, INTERRUPTED);
+  // stary task, agent nie odpowiada (np. padł razem z chatem) → też przerwany
+  const added2: string[] = [];
+  await reconcileTasks("s", { events: () => [ev("task.started", "t9")], addEvent: (_s, type) => void added2.push(type), taskState: async () => null, startedAt: "2026-12-06T11:00:00.000Z" });
+  assert.deepEqual(added2, ["task.failed"]);
 });
 
 console.log(`chat: ${passed} testów OK`);

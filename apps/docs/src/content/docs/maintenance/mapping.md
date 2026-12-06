@@ -17,7 +17,7 @@ sidebar:
 | `packages/core/src/mcp.ts`, `packages/mcp/src/*`, `apps/chat/src/mcp.ts`, `apps/chat/public/ui/mcp.js` | [Serwery MCP](/capabilities/mcp/), [Chat REST → MCP](/api/chat-rest/#serwery-mcp), [Agent API → MCP](/api/agent/#serwery-mcp) |
 | `packages/voice/src/*` | [@qwe/voice](/components/voice/) |
 | `packages/cli/src/*` | [CLI](/components/cli/), [Docker](/development/docker/) |
-| `apps/chat/src/index.ts` | [Chat REST](/api/chat-rest/), [Chat server](/components/chat/) |
+| `apps/chat/src/index.ts`, `src/reconcile.ts` | [Chat REST](/api/chat-rest/), [Chat server](/components/chat/) |
 | `apps/chat/src/ws.ts`, `hub.ts`, `events.ts` | [Chat WebSocket](/api/chat-ws/), [Eventy](/events/) |
 | `apps/chat/src/session.ts`, `chat.ts` | [Cykl życia tury](/architecture/lifecycle/), [Chat server](/components/chat/) |
 | `apps/chat/src/bots.ts` | [Chat server → prompt](/components/chat/#prompt-systemowy-sima), [Pamięć](/capabilities/memory/) |

@@ -59,9 +59,13 @@ export function parseMilestones(src: string): MilestonePlan | null {
 
   const milestones: Milestone[] = [];
   const units: PlanUnit[] = [];
-  for (const m of ms) {
-    const mid = m.attrs.id || fresh("m");
-    const ml: Milestone = { id: mid, title: (m.attrs.title ?? "").trim(), after: list(m.attrs.after), units: [], reqs: [] };
+  // id milestone'ów najpierw: domyślna kolejność odwołuje się do poprzedniego
+  const mids = ms.map((m) => m.attrs.id || fresh("m"));
+  ms.forEach((m, i) => {
+    const mid = mids[i];
+    // sekwencyjnie domyślnie: bez `after` milestone czeka na poprzedni; `after="…"` albo gołe `parallel` wyłącza tę regułę
+    const after = "after" in m.attrs ? list(m.attrs.after) : m.bare.includes("parallel") || "parallel" in m.attrs || !i ? [] : [mids[i - 1]];
+    const ml: Milestone = { id: mid, title: (m.attrs.title ?? "").trim(), after, units: [], reqs: [] };
     const cond = parseCondition(m.attrs["run-if"]);
     if (cond) ml.runIf = cond;
     for (const el of elements(m.children)) {
@@ -93,7 +97,7 @@ export function parseMilestones(src: string): MilestonePlan | null {
       ml.units.push(u.id);
     }
     milestones.push(ml);
-  }
+  });
   return { kind: "milestones", milestones, units };
 }
 

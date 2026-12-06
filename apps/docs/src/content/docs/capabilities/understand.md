@@ -88,7 +88,7 @@ DALEJ: …
 
 Linia `DALEJ` zależy od statusu:
 
-- `ready` → planuj, `STAN DOCELOWY` to cel planu, ograniczenia są twarde, istotne założenia powiedz userowi jednym zdaniem;
+- `ready` → jeśli wystarczy wiedza sima i materiał od usera (rozmowa, pliki), odpowiadaj od razu bez narzędzi; inaczej planuj: `STAN DOCELOWY` to cel planu, ograniczenia są twarde, istotne założenia powiedz userowi jednym zdaniem;
 - `needs_clarification` → nie planuj i nie wołaj narzędzi, zadaj pytania;
 - `ambiguous` → pytaj, jeśli pomyłka byłaby kosztowna albo nieodwracalna, inaczej działaj według interpretacji i powiedz, jak to zrozumiałeś.
 
@@ -115,5 +115,5 @@ Pytań do usera i niepewności tam nie ma: to sprawa sima, nie wykonawcy. Sim ni
 
 ## Czego jeszcze nie ma
 
-- Prompt sima nie uczy jeszcze milestone'ów, więc understand poprzedza dziś zwykły plan albo pojedyncze wywołanie.
+- Pętla understand → plan z milestone'ami jest w prompcie sima, ale nie jest wymuszana w kodzie: sim może pominąć understand albo dać od razu pojedyncze wywołanie.
 - Brak pętli zbierania kontekstu (`memory.search`, `files.read` w środku understand) i segmentacji bardzo długich promptów.

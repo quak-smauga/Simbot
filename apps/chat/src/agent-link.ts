@@ -216,6 +216,18 @@ export class AgentLink {
     }
   }
 
+  /** Stan taska w agent serverze: "running" itd., "missing" = agent go nie zna (np. po restarcie), null = agent nieosiągalny. */
+  async taskState(taskId: string): Promise<string | null> {
+    try {
+      const r = await fetch(`${this.o.url}/api/tasks/${taskId}`, { signal: AbortSignal.timeout(1500) });
+      if (r.status === 404) return "missing";
+      if (!r.ok) return null;
+      return ((await r.json()) as { state?: string }).state ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   screenshotUrl(id: string) {
     return `${this.o.url}/api/screenshots/${id}`;
   }

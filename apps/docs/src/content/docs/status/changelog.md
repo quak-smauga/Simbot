@@ -7,6 +7,25 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-06 — narzędzie czy z głowy (mniej nadgorliwego weba)
+
+- `prompts/system.md`: zamiast „czego nie wiesz na pewno (…fakty…) → narzędzie” reguła „Narzędzie czy z głowy”: zmienne i zewnętrzne rzeczy → narzędzie, wiedza stała i pewna → z głowy, niepewny detal oznaczony w odpowiedzi, plik od usera to materiał, web „dla pewności” tylko na prośbę o źródła albo przy kosztownej pomyłce. Powód: rozpiska symboliki kart z pliku odpaliła `<web>` dla każdej karty, a raport wniósł błędy.
+- Understand `DALEJ` przy `ready`: najpierw „odpowiadaj od razu, bez narzędzi”, jeśli wystarczy wiedza i materiał, dopiero potem „zaplanuj”.
+- Opis `<web>` i sekcja planu: „wynik ma być udowodniony” → „fakt zmienny lub sporny do potwierdzenia źródłem”; weryfikacja wąska (jedno konkretne twierdzenie).
+
+## 2026-12-06 — Stop dla zadań i sprzątanie przerwanych tasków
+
+- Przycisk Stop w composerze pokazuje się też wtedy, gdy w rozmowie trwa zadanie agenta (subagent `<web>`, przeglądarka, komputer), i anuluje je (`control cancel`). Esc dalej tylko ucisza simy.
+- `GET /api/sessions/:id` najpierw domyka taski bez eventu końcowego (`apps/chat/src/reconcile.ts`, nowe `AgentLink.taskState()`): nieznane agentowi albo sprzed startu chatu przy niedostępnym agencie → `task.failed` z `interrupted: true`. Karta po wyłączeniu serwera w trakcie zadania nie wisi już jako „pracuje”.
+
+## 2026-12-06 — plan z milestone'ami w prompcie sima, karty etapów (F5)
+
+- Milestone'y są **domyślnie sekwencyjne**: parser daje milestone'owi bez `after` zależność od poprzedniego (`after: ["m1"]` w `plan.started`). `after="…"` i gołe `parallel` to wyłączają. Padnięty poprzedni → następne `skipped` (dependency).
+- Prompt sima (`apps/chat/prompts/system.md`) uczy: `<understand />` → plan z milestone'ami → odpowiedź według `EVALUATE`. Stary `<plan>` zostaje w promptcie tylko do mieszania narzędzi lokalnych z innymi.
+- `browser` trafił do `plugins/computer/capability.yaml` — sim widzi go w `{{TOOLS}}` obok `computer.run` (podział: run w planie i z danymi vs zwykłe zadanie / desktop).
+- UI: karty etapów z `milestone.*`, `req.verdict`, `data.produced`, `plan.completed|failed` (ocena). Mock: „etap / milestone” → plan web → browser → web.query z `run-if`.
+- Poprawka UI: karta `partial` nie zmienia się już w „błąd” po `tool.result` z chatu.
+
 ## 2026-12-06 — `<browser>` jako run i understand dla wykonawców (F4)
 
 - Nowe narzędzie `browser` w capability `computer`: `computer.run` w przeglądarce na kontrakcie runu — `<req>` → etapy z dowodem → `ToolResult.reqs`, `<data id>` → `"done".data` decydenta → `ToolResult.out` (+ sekcja `DANE` w raporcie, `data.slots`). Jeszcze bez wpisu w `capability.yaml` (sim go nie widzi do czasu promptu z milestone'ami).

@@ -35,3 +35,9 @@ tools:
       <computer.run target="desktop">Otwórz Notatki i zapisz nową notatkę „zakupy: mleko, chleb”</computer.run>
       Strony WWW rób domyślnym trybem (przeglądarka) — jest pewniejszy. Desktop tylko dla natywnych aplikacji, plików i rzeczy poza przeglądarką.
       W Terminalu, Ustawieniach systemowych i menedżerach haseł każda akcja czeka na potwierdzenie usera.
+  - name: browser
+    usage: "<browser>cel na stronie WWW<req>…</req><data id=\"…\">…</data></browser> — computer.run w przeglądarce jako subagent planu: rozlicza każde <req> i oddaje dane <data id>"
+    notes: |
+      To samo środowisko co computer.run (wbudowana przeglądarka), tylko na kontrakcie runu: wymagania wracają z werdyktem (✓ ? ✗ ⛔), dane jako <data> dla następnych kroków.
+      Bierz <browser> w planie z milestone'ami i wtedy, gdy potrzebujesz danych dla kolejnego kroku albo sprawdzenia czegoś na stronie (np. „nowe video widać w sliderze”).
+      Poza tym — zwykłe zadanie w przeglądarce albo desktop (target="desktop") — wystarczy computer.run. <browser> nie ma trybu desktop.

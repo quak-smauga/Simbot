@@ -507,7 +507,7 @@ function onEvent(t, m) {
     case 'user.level': break;
     case 'tool.call': case 'tool.result': if (t === 'tool.call') hideThinking(); if (app.stage && m.bot) { if (t === 'tool.call') app.stage.tool(m.bot, toolLabel(m.block)); else app.stage.toolEnd(m.bot, m.ok); } app.cards.handle(t, m); scrollDown(); if (m.agent) agentLamp('[agent] online'); break;
     default:
-      if (m.agent) { app.cards.handle(t, m); scrollDown(); agentLamp('[agent] online'); if (t === 'computer.action' && m.status === 'started') app.kropka && app.kropka.pulse(); }
+      if (m.agent) { app.cards.handle(t, m); syncSend(); scrollDown(); agentLamp('[agent] online'); if (t === 'computer.action' && m.status === 'started') app.kropka && app.kropka.pulse(); }
   }
 }
 /** Streaming: delty przychodzą częściej niż klatki — renderujemy markdown najwyżej raz na klatkę (całość, w trybie streaming:
@@ -669,7 +669,9 @@ function send() {
   attach.clear();
 }
 /** Simy myślą/mówią, a pole puste → strzałka staje się Stopem (kończy też łańcuch sim→sim). Z tekstem — wyślij (i tak przerywa łańcuch). */
-const isBusy = () => app.state === 'thinking' || app.state === 'speaking';
+const isBusy = () => app.state === 'thinking' || app.state === 'speaking' || !!runningTask();
+/** Zadanie agenta w toku w tej rozmowie (subagent, przeglądarka, komputer) — Stop w composerze je anuluje. */
+const runningTask = () => (app.cards && app.cards.activeTask) || null;
 function syncSend() {
   const b = $('sendBtn'); if (!b) return;
   const has = !editor.empty || !!(attach && attach.count);
@@ -678,9 +680,15 @@ function syncSend() {
   $('cbox').classList.toggle('is-rest', !stop && !has && !$('cbox').contains(document.activeElement));
   if (b.classList.contains('send--stop') !== stop || !b.firstElementChild) { b.classList.toggle('send--stop', stop); b.innerHTML = icon(stop ? 'square' : 'arrow-up', stop ? 14 : undefined); }
   b.disabled = !stop && !has;
-  b.title = stop ? 'Zatrzymaj simy (Esc)' : 'Wyślij (Enter)';
+  b.title = stop ? (runningTask() ? 'Zatrzymaj zadanie' : 'Zatrzymaj simy (Esc)') : 'Wyślij (Enter)';
 }
-$('sendBtn').onclick = () => { if ($('sendBtn').classList.contains('send--stop')) { app.net && app.net.interrupt(); return; } send(); };
+$('sendBtn').onclick = () => {
+  if (!$('sendBtn').classList.contains('send--stop')) return send();
+  // Stop = koniec mówienia i łańcucha simów, a przy zadaniu w toku także jego anulowanie (Esc dalej tylko ucisza)
+  const t = runningTask();
+  if (t && t.taskId && app.net) app.net.control('cancel', t.taskId);
+  app.net && app.net.interrupt();
+};
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !mention.open) { e.preventDefault(); send(); } });
 input.addEventListener('ed:change', () => { syncSend(); renderLead(); });
 $('cbox').addEventListener('focusin', syncSend);

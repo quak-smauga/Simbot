@@ -145,7 +145,7 @@ export async function understand(llm: LlmAdapter, i: UnderstandInput, signal?: A
 }
 
 const NEXT: Record<UnderstandStatus, string> = {
-  ready: "DALEJ: zaplanuj na tej podstawie — STAN DOCELOWY to cel planu, OGRANICZENIA i WYKLUCZENIA są twarde. Istotne ZAŁOŻENIA powiedz userowi jednym zdaniem.",
+  ready: "DALEJ: jeśli do STANU DOCELOWEGO wystarczy Twoja wiedza i materiał od usera (rozmowa, pliki) — odpowiadaj od razu, bez narzędzi. Inaczej zaplanuj na tej podstawie — STAN DOCELOWY to cel planu, OGRANICZENIA i WYKLUCZENIA są twarde. Istotne ZAŁOŻENIA powiedz userowi jednym zdaniem.",
   needs_clarification: "DALEJ: NIE planuj i nie wołaj narzędzi. Zadaj userowi PYTANIA (krótko, naturalnie) i poczekaj na odpowiedź.",
   ambiguous: "DALEJ: jeśli pomyłka byłaby kosztowna albo nieodwracalna — zadaj PYTANIA. Inaczej działaj według INTERPRETACJI i powiedz userowi jednym zdaniem, jak to zrozumiałeś.",
 };

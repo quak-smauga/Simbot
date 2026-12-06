@@ -287,7 +287,7 @@ export function extractJson<T = unknown>(raw: string): T {
 
 /**
  * --mock: skrypt bez API. Każde pytanie z "?" / "szukaj" / "sprawdź" → web.query; "zbadaj"/"ustal" → subagent <web>; "wejdź"/"otwórz"/"komputer" → computer.run;
- * "zrozum"/"przygotuj"/"zaplanuj" → <understand />; "plan"/"i potem" → plan (search → computer). Po <nativeresult> → podsumowuje. Delty słowo po słowie, żeby TTS/UI dostały strumień.
+ * "zrozum"/"przygotuj"/"zaplanuj" → <understand />; "etap"/"milestone" → plan z milestone'ami (web → browser → web.query z run-if); "plan"/"i potem" → plan (search → computer). Po <nativeresult> → podsumowuje. Delty słowo po słowie, żeby TTS/UI dostały strumień.
  */
 function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<LlmAdapter, "stream" | "json"> {
   return {
@@ -301,15 +301,19 @@ function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<
         if (last.includes("<nativeresult")) {
           const mem = /name="memory\.search"[^>]*>\s*([\s\S]{0,300})/.exec(last);
           const m = /name="computer\.run"[^>]*>\s*([\s\S]{0,220})/.exec(last);
+          const plan = /name="plan"[^>]*eval="([a-z]+)"/.exec(last);
           const und = /name="understand"[^>]*status="([a-z_]+)"[^>]*>([\s\S]*?)<\/nativeresult>/.exec(last);
           const line = (k: string) => (und ? new RegExp(`^${k}:\\s*(.+)$`, "m").exec(und[2])?.[1] : undefined);
           const ask = und ? /PYTANIA DO USERA:\n- (.+)/.exec(und[2])?.[1] : undefined;
-          text = und ? (und[1] === "ready" ? `Rozumiem tak: ${line("INTERPRETACJA") ?? "jasne"}. W trybie testowym na tym kończę.` : `Zanim zacznę: ${ask ?? "co dokładnie mam zrobić?"}`) : mem ? `Pamiętam: ${mem[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)}` : m ? `Zrobione. ${m[1].split("\n")[0].trim()} Pytaj dalej.` : "Mam. Z tego, co znalazłem, wynika, że to tryb testowy, więc nic prawdziwego nie wiem, ale strumień działa jak trzeba.";
+          text = plan ? (plan[1] === "done" ? "Plan przeszedł: wszystkie etapy osiągnięte. W trybie testowym dane są na niby." : `Plan skończył się z oceną ${plan[1]} — część etapów się nie udała.`) : und ? (und[1] === "ready" ? `Rozumiem tak: ${line("INTERPRETACJA") ?? "jasne"}. W trybie testowym na tym kończę.` : `Zanim zacznę: ${ask ?? "co dokładnie mam zrobić?"}`) : mem ? `Pamiętam: ${mem[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)}` : m ? `Zrobione. ${m[1].split("\n")[0].trim()} Pytaj dalej.` : "Mam. Z tego, co znalazłem, wynika, że to tryb testowy, więc nic prawdziwego nie wiem, ale strumień działa jak trzeba.";
         } else if (/ostatnio|wcześniej|pamiętasz|mówiliśmy|rozmawialiśmy/i.test(last)) {
           const q = last.replace(/[?.!,]/g, "").replace(/\b(pamiętasz|ostatnio|wcześniej|mówiliśmy|rozmawialiśmy|o|co|jak)\b/gi, "").trim().slice(0, 60);
           text = `Chwila, przypomnę sobie.\n<nativeapi>\n  <memory.search>${q}</memory.search>\n</nativeapi>`;
         } else if (/zapamiętaj jak|zapamietaj jak|następnym razem/i.test(last)) {
           text = `Jasne, zapisuję to sobie jako workflow.\n<nativeapi>\n  <skill.save name="mock-workflow" description="skill testowy z mocka">1. Wejdź na stronę.\n2. Kliknij to, co trzeba.\n3. Przed wysłaniem zapytaj Kacpra.</skill.save>\n</nativeapi>`;
+        } else if (/etap|milestone/i.test(last)) {
+          const q = last.replace(/[?.!]/g, "").replace(/etapami|etapy|etap|milestone'?y?/gi, "").trim().slice(0, 60) || "qwe";
+          text = `Rozpisuję to na etapy.\n<nativeapi>\n  <milestone id="m1" title="Znane źródło">\n    <web id="w1">${q}\n      <data id="src">adres strony z odpowiedzią</data>\n      <req id="r1">podane źródło</req>\n    </web>\n  </milestone>\n  <milestone id="m2" title="Sprawdzone na stronie">\n    <browser id="b1" data-in="src">Otwórz stronę z danych i odczytaj nagłówek.\n      <data id="title">nagłówek strony</data>\n      <req id="r2" kind="info">odczytany nagłówek</req>\n    </browser>\n  </milestone>\n  <milestone id="m3" title="Notatka" run-if="title">\n    <web.query id="q1" data-in="title">${q} opinie</web.query>\n  </milestone>\n</nativeapi>`;
         } else if (/zrozum|przygotuj|zaplanuj|ogarnij/i.test(last)) {
           text = `Dobra, najpierw ogarnę, o co dokładnie chodzi.\n<nativeapi>\n  <understand />\n</nativeapi>`;
         } else if (/zbadaj|research|ustal/i.test(last)) {
