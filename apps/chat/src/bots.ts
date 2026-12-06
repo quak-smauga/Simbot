@@ -27,6 +27,7 @@ import {
 } from "@qwe/core";
 import { readFileSync } from "node:fs";
 import { MEMORY_SEARCH_USAGE } from "./recall.js";
+import { UNDERSTAND_USAGE } from "./understand.js";
 import { FILES_USAGE } from "./files.js";
 import { CAMERA_PROMPT, CAMERA_USAGE } from "./camera.js";
 import { resolve } from "node:path";
@@ -75,7 +76,7 @@ export function memoryPrompt(bot: string, who: string, mem: MemoryView): string 
 export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""): string {
   const tpl = readFileSync(resolve(import.meta.dirname, "..", "prompts", "system.md"), "utf8");
   // + narzędzia chat servera, które ma każdy sim (pamięć poprzednich rozmów) + serwery MCP tego sima (z katalogu na dysku)
-  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor)), `- ${MEMORY_SEARCH_USAGE.usage}\n  ${MEMORY_SEARCH_USAGE.notes}`, `- ${FILES_USAGE.usage}\n  ${FILES_USAGE.notes}`, `- ${CAMERA_USAGE.usage}\n  ${CAMERA_USAGE.notes}`, mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
+  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor)), `- ${UNDERSTAND_USAGE.usage}\n  ${UNDERSTAND_USAGE.notes}`, `- ${MEMORY_SEARCH_USAGE.usage}\n  ${MEMORY_SEARCH_USAGE.notes}`, `- ${FILES_USAGE.usage}\n  ${FILES_USAGE.notes}`, `- ${CAMERA_USAGE.usage}\n  ${CAMERA_USAGE.notes}`, mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
   const skills = spec.skills.length
     ? "## Umiejętności (jak podchodzić do zadań)\n" + spec.skills.map((s) => `### ${s.name}${s.description ? ` — ${s.description}` : ""}\n${s.body}`).join("\n\n")
     : "";

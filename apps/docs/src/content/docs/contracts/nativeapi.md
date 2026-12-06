@@ -28,6 +28,7 @@ Spoko, zaraz sprawdzę.
 - **Treść tagu** → `args._`; **atrybuty** → `args.<nazwa>` (np. `<computer.run target="desktop">`).
 - Kilka tagów w bloku = kilka niezależnych wywołań (`{ kind: "direct", calls: [...] }`).
 - Encje `&lt; &gt; &quot; &amp;` są dekodowane.
+- Cudzysłów bez escapowania **w środku** wartości atrybutu nie zamyka jej, jeśli tag po nim nie idzie dalej: `context="na stronie jest "Apokalipsa z Kacprem""` daje całą wartość z cudzysłowami. Zamyka cudzysłów, po którym jest `>`, `/>` albo ` nazwa=` (to samo w parserze pierwszego poziomu i w lexerze milestone'ów). Wcześniej taki atrybut rozsypywał tag i zagnieżdżone `<done_when>` wychodziły jako osobne narzędzia.
 
 ## Plan
 

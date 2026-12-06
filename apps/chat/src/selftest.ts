@@ -1,0 +1,98 @@
+// SELFTEST chatu — bez API i bez serwera. Na razie: faza understand (wejście z zapisu rozmowy, normalizacja odpowiedzi modelu,
+// raport dla sima, tryb mock, błąd modelu) i to, że <understand /> parsuje się jako wywołanie lokalnego narzędzia.
+import assert from "node:assert/strict";
+import { createLlm, parseNativeBlock, type LlmAdapter } from "@qwe/core";
+import type { MessageRow } from "./store.js";
+import { mockUnderstanding, normalizeUnderstanding, runUnderstand, understandInput, understandingText, understandMaterial, UNDERSTAND } from "./understand.js";
+
+let passed = 0;
+const test = async (name: string, fn: () => Promise<void> | void) => {
+  await fn();
+  passed++;
+  console.log(`  ✓ ${name}`);
+};
+const msg = (role: MessageRow["role"], author: string, content: string, meta?: object): MessageRow => ({ id: `m${Math.random()}`, session_id: "s", role, author, content, meta: meta ? JSON.stringify(meta) : null, created_at: "" });
+const base = { summary: "", hint: "", user: "Kacper", sim: "sima", memory: { user: [], sim: [] }, skills: [], files: [] };
+
+console.log("chat:");
+
+await test("understand: prośba = ostatnia wiadomość usera w całości; historia przed nią bez wyników narzędzi, sim bez bloku <nativeapi>", () => {
+  const long = "Zaktualizuj slider na stronie. ".repeat(100);
+  const i = understandInput({
+    ...base,
+    messages: [
+      msg("user", "Kacper", "mamy kanał quak na YT"),
+      msg("assistant", "sima", "Ok, sprawdzę.\n<nativeapi><web.query>quak</web.query></nativeapi>", { spoken: "Ok, sprawdzę." }),
+      msg("tool", "sima", "<nativeresult name=\"web.query\">dużo treści</nativeresult>"),
+      msg("assistant", "sima", "Kanał ma 40 filmów.\n<nativeapi><x/></nativeapi>"),
+      msg("user", "Kacper", long),
+    ],
+  });
+  assert.equal(i.request, long.trim());
+  assert.deepEqual(i.history, [{ who: "Kacper", text: "mamy kanał quak na YT" }, { who: "@sima", text: "Ok, sprawdzę." }, { who: "@sima", text: "Kanał ma 40 filmów." }]);
+  assert.ok(i.history.length <= UNDERSTAND.historyMessages);
+});
+
+await test("understand: materiał dla modelu ma tylko niepuste sekcje (pamięć, umiejętności, pliki, podpowiedź)", () => {
+  const i = understandInput({ ...base, hint: "chodzi o slider", memory: { user: ["Kacper ma stronę quak.com.pl"], sim: [] }, skills: [{ name: "deploy", description: "jak wdrażać stronę" }], files: ["raport.pdf"], messages: [msg("user", "Kacper", "zrób update")] });
+  const m = understandMaterial(i);
+  assert.match(m, /## Prośba \(Kacper, ostatnia wiadomość, w całości\)\nzrób update/);
+  assert.match(m, /## Podpowiedź sima @sima, na czym się skupić\nchodzi o slider/);
+  assert.match(m, /## Co wiadomo o Kacper \(pamięć\)\n- Kacper ma stronę quak\.com\.pl/);
+  assert.match(m, /- deploy — jak wdrażać stronę/);
+  assert.match(m, /- raport\.pdf/);
+  assert.ok(!/Notatki z pracy|Wcześniej w rozmowie|Ostatnie wiadomości/.test(m));
+});
+
+await test("understand: normalizacja — snake_case, zły status → ready, pytania tylko przy niejasności, niejasność bez pytań → pytania z NIEPEWNE", () => {
+  const i = understandInput({ ...base, messages: [msg("user", "Kacper", "podmień video na stronie")] });
+  const a = normalizeUnderstanding({ status: "ready", intent: "nowe video na stronie", desired_outcome: "slider pokazuje najnowsze video", questions: ["po co?"], constraints: ["nie ruszaj menu", 5, ""] }, i);
+  assert.equal(a.status, "ready");
+  assert.equal(a.desiredOutcome, "slider pokazuje najnowsze video");
+  assert.deepEqual(a.questions, []);
+  assert.deepEqual(a.constraints, ["nie ruszaj menu"]);
+  assert.equal(normalizeUnderstanding({ status: "whatever" }, i).status, "ready");
+  const b = normalizeUnderstanding({ status: "needs_clarification", uncertainties: ["który kanał"] }, i);
+  assert.equal(b.status, "needs_clarification");
+  assert.deepEqual(b.questions, ["który kanał?"]);
+  assert.equal(b.intent, "podmień video na stronie", "brak intencji → prośba");
+  assert.equal(normalizeUnderstanding({ status: "ambiguous" }, i).status, "ready", "niejasność bez pytań i niepewności nic nie daje simowi");
+});
+
+await test("understand: raport dla sima — sekcje, a DALEJ zależy od statusu (needs_clarification = nie planuj, pytaj)", () => {
+  const i = understandInput({ ...base, messages: [msg("user", "Kacper", "x")] });
+  const ready = understandingText(normalizeUnderstanding({ status: "ready", intent: "a", desired_outcome: "b", assumptions: ["c"] }, i));
+  assert.match(ready, /^STATUS: ready\nINTERPRETACJA: a\nINTENCJA: a\nSTAN DOCELOWY: b\nZAŁOŻENIA \(nie fakty\):\n- c\nDALEJ: zaplanuj/);
+  const ask = understandingText(normalizeUnderstanding({ status: "needs_clarification", intent: "a", questions: ["Które konto?"] }, i));
+  assert.match(ask, /PYTANIA DO USERA:\n- Które konto\?\nDALEJ: NIE planuj/);
+});
+
+await test("understand: mock (bez modelu) i błąd modelu → wynik dla sima zamiast wyjątku", async () => {
+  const input = (msgs: MessageRow[]) => () => understandInput({ ...base, messages: msgs });
+  assert.equal(mockUnderstanding(understandInput({ ...base, messages: [msg("user", "Kacper", "zrób to")] })).status, "needs_clarification");
+  const mock = createLlm({ chatModel: "x", executorModel: "x", mock: true });
+  const r = await runUnderstand(mock, { name: "understand", args: { _: "" } }, input([msg("user", "Kacper", "przygotuj listę nowych video z kanału quak na stronę")]));
+  assert.ok(r.ok && r.understanding?.status === "ready");
+  assert.match(r.text, /^<nativeresult name="understand" ok="true" status="ready">\nSTATUS: ready/);
+  const broken = { mock: false, json: async () => { throw new Error("model nie oddał JSON-a"); }, stream: async () => ({ text: "", stopReason: null, usage: { input: 0, output: 0 } }) } as LlmAdapter;
+  const e = await runUnderstand(broken, { name: "understand", args: { _: "" } }, input([msg("user", "Kacper", "coś")]));
+  assert.equal(e.ok, false);
+  assert.match(e.text, /ok="false"[^>]*>\nNie udało się ustalić znaczenia zadania \(model nie oddał JSON-a\)/);
+});
+
+await test("understand: <understand /> i <understand>podpowiedź</understand> parsują się jako wywołanie lokalnego narzędzia", () => {
+  assert.deepEqual(parseNativeBlock("\n  <understand />\n"), { kind: "direct", calls: [{ name: "understand", args: { _: "" } }] });
+  assert.deepEqual(parseNativeBlock("<understand>chodzi o slider</understand>"), { kind: "direct", calls: [{ name: "understand", args: { _: "chodzi o slider" } }] });
+});
+
+await test("understand: mock sima woła <understand />, a po wyniku odpowiada interpretacją albo pytaniem", async () => {
+  const llm = createLlm({ chatModel: "x", executorModel: "x", mock: true });
+  const say = async (content: string) => (await llm.stream("", [{ role: "user", content }], () => {})).text;
+  assert.match(await say("przygotuj nową sekcję na stronie"), /<nativeapi>\n {2}<understand \/>/);
+  const ready = (await runUnderstand(llm, { name: "understand", args: { _: "" } }, () => understandInput({ ...base, messages: [msg("user", "Kacper", "przygotuj nową sekcję z video na stronie")] }))).text;
+  assert.match(await say(ready), /^Rozumiem tak: Chodzi o: przygotuj nową sekcję/);
+  const ask = (await runUnderstand(llm, { name: "understand", args: { _: "" } }, () => understandInput({ ...base, messages: [msg("user", "Kacper", "zrób to")] }))).text;
+  assert.match(await say(ask), /^Zanim zacznę: Co dokładnie mam zrobić/);
+});
+
+console.log(`chat: ${passed} testów OK`);

@@ -74,7 +74,7 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
         }
         if (name === "tool.result") {
           const p = payload as ChatEvents["tool.result"];
-          send({ t: name, callId: p.callId, taskId: p.taskId, ok: p.ok, ms: p.ms, bot: p.bot, found: p.found, shots: p.shots });
+          send({ t: name, callId: p.callId, taskId: p.taskId, ok: p.ok, ms: p.ms, bot: p.bot, found: p.found, shots: p.shots, understanding: p.understanding });
           return;
         }
         send({ t: name, ...(payload as object) });

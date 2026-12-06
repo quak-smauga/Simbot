@@ -5,7 +5,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPO_ROOT, type AgentEvent, type LlmSelection, type NativeBlock } from "@qwe/core";
+import { REPO_ROOT, type AgentEvent, type LlmSelection, type NativeBlock, type TaskUnderstanding } from "@qwe/core";
 
 export interface AgentTaskResult {
   ok: boolean;
@@ -185,9 +185,9 @@ export class AgentLink {
   }
 
   /** Wyślij blok (direct | plan) jako task i czekaj na wynik. `onTaskId` od razu po 202 (UI, komendy głosowe). */
-  async submit(block: NativeBlock, sessionId: string, agent: string, onTaskId?: (taskId: string) => void): Promise<AgentTaskResult> {
+  async submit(block: NativeBlock, sessionId: string, agent: string, onTaskId?: (taskId: string) => void, extra: { understanding?: TaskUnderstanding } = {}): Promise<AgentTaskResult> {
     await this.ensure();
-    const r = await fetch(`${this.o.url}/api/tasks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, agent, block, requestedBy: "chat" }) });
+    const r = await fetch(`${this.o.url}/api/tasks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, agent, block, requestedBy: "chat", ...(extra.understanding ? { understanding: extra.understanding } : {}) }) });
     if (r.status !== 202) throw new Error(`agent: ${r.status} ${(await r.text()).slice(0, 200)}`);
     const { taskId } = (await r.json()) as { taskId: string };
     onTaskId?.(taskId);

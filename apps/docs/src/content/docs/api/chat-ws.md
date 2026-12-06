@@ -31,7 +31,7 @@ Potem mirror eventów busa rozmowy (`MIRROR` w `ws.ts`):
 |---|---|
 | sim | `agent.state` · `agent.thinking` · `agent.error` · `bot.turn` · `assistant.message` |
 | mowa | `say.start` · `say.text` · `say.end` · `voice.end` |
-| narzędzia | `tool.call` · `tool.result` (bez pełnego tekstu; `found` dla `memory.search`, `shots` = id obrazów z wyniku: `camera.look`, MCP) |
+| narzędzia | `tool.call` · `tool.result` (bez pełnego tekstu; `found` dla `memory.search`, `understanding` dla `understand`, `shots` = id obrazów z wyniku: `camera.look`, MCP) |
 | user | `user.text` · `user.heard` · `user.level` (max 10/s) · `user.command` |
 | rozmowa | `session.voice` · `session.title` · `session.members` · `session.workflow` · `memory.saved` · `mention.user` · `mention.absent` · `chain.limit` · `tools.limit` · `log` |
 | z agenta | każdy `AgentEvent` spłaszczony: `{ t: e.type, agent: true, seq, at, taskId, stepId, planId, ...e.data }` |

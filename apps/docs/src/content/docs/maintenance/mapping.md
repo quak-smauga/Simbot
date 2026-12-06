@@ -23,6 +23,8 @@ sidebar:
 | `apps/chat/src/bots.ts` | [Chat server → prompt](/components/chat/#prompt-systemowy-sima), [Pamięć](/capabilities/memory/) |
 | `apps/chat/src/store.ts`, `context.ts` | [Dane i pamięć](/architecture/data/) |
 | `apps/chat/src/recall.ts` | [Pamięć i memory.search](/capabilities/memory/) |
+| `apps/chat/src/understand.ts`, `prompts/understand.md`, `src/selftest.ts` | [understand](/capabilities/understand/), [Testy](/development/testing/) |
+| `apps/chat/public/ui/cards.js`, `public/ui/steps.js` | [UI](/components/ui/), [web.query i subagent <web>](/capabilities/web/#w-ui) |
 | `apps/chat/public/ui/editor.js`, `public/ui/mentions.js` | [UI](/components/ui/), [Mentions](/contracts/mentions/) |
 | `apps/chat/src/files.ts`, `public/ui/attach.js`, `public/ui/files.js` | [Pliki rozmowy](/capabilities/files/), [REST](/api/chat-rest/), [UI](/components/ui/) |
 | `apps/chat/src/camera.ts`, `public/cam.html`, `public/ui/camera.js` | [Kamera z telefonu](/capabilities/camera/), [REST](/api/chat-rest/), [Konfiguracja](/development/configuration/), [UI](/components/ui/) |
@@ -36,7 +38,7 @@ sidebar:
 | `apps/desktop/src/preload.cjs` | [Desktop API → window.qwe](/api/desktop/#windowqwe-preload) |
 | `apps/desktop/src/desktop.js`, `helper/qwe-helper.swift` | [Desktop API → bridge i helper](/api/desktop/#desktop-bridge), [computer → desktop](/capabilities/computer/#target-desktop-macos) |
 | `apps/desktop/src/server.js` | [Procesy i komunikacja](/architecture/system/#kto-kogo-uruchamia) |
-| `plugins/web/*` | [web.query](/capabilities/web/) |
+| `plugins/web/*` | [web.query i subagent <web>](/capabilities/web/) |
 | `plugins/computer/*` | [computer.run](/capabilities/computer/) |
 | `plugins/skills/*` | [skill.save](/capabilities/skills/) |
 | `agents/*` | [Pojęcia](/overview/concepts/), [AgentManifest.yaml](/contracts/agent-manifest/) |

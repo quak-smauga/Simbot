@@ -80,6 +80,8 @@ export interface TaskUnderstanding {
 
 Kiedy sim pomija understand: proste pytanie, jedno wywołanie (`bilet miesięczny Poznań`). Reguła w prompcie: understand przed każdym planem z milestone'ami.
 
+**Stan po F3 (2026-12-06):** wdrożone jako zwykłe wywołanie lokalnego narzędzia (`kind: "direct"`, nazwa `understand`), bez osobnego `NativeBlock`. Kod: `apps/chat/src/understand.ts`, prompt `apps/chat/prompts/understand.md`, typ `TaskUnderstanding` w `core/loop.ts` (pole `questions` zawsze jest, puste przy `ready`). Zamiast eventów `understand.*` dane idą w `tool.result.understanding` (karta lokalna w wątku). Jeszcze nie ma: interpretacji w `context` subagentów i pętli zbierania kontekstu.
+
 ---
 
 ## 3. Plan: składnia
@@ -257,6 +259,8 @@ export interface RunResult extends ToolResult {
 Rejestracja w `capability.yaml`: nowe pole `agents:` obok `tools:` (np. `name: web`, `usage`, `notes`). `toolsPrompt` buduje z nich sekcję „Subagenci” w prompcie sima. To zmiana kontraktu capability, więc idą docsy i changelog.
 
 `computer.run` dostaje cienką nakładkę: `<browser>` → `runComputerTask({ goal, required: reqs, context })`. Etapy z `req` już dziś mają typ i dowód, a zostaje tylko oddać `data` (z notatek i wyniku) oraz `reqs` jako werdykty.
+
+**Stan po F4 (2026-12-06):** narzędzie `browser` w `plugins/computer/src/index.ts` (bez wpisu w yaml do F5). Sloty `<data>` oddaje decydent w `"done".data`, werdykty z etapów (`stageVerdicts`). `TaskUnderstanding` idzie z chatu w `POST /api/tasks` i jest w `ToolCallContext.understanding`; kontekst wykonawców składa `subagentContext()` (`core/milestones.ts`). Bez osobnego `RunInput/RunResult` — wystarczyły `call.unit` + `ToolResult.out/reqs`.
 
 ---
 

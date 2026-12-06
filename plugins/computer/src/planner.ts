@@ -18,7 +18,7 @@ export type StageStatus = "todo" | "doing" | "done" | "unconfirmed" | "unmet" | 
  * state  = stan strony (adres, widok) → warunek `check` sprawdzany przez executor; bez `check` — słowo decydenta.
  * action = coś trzeba kliknąć / wpisać / ustawić (filtr, sortowanie, formularz) → dowodem jest KROK, po którym strona się zmieniła.
  *          Samo wejście na stronę tego nie spełnia; `check` jest tu ignorowany.
- * info   = dane do odczytania i podania w raporcie → dowodem jest dosłowny CYTAT z tekstu strony.
+ * info   = dane do odczytania i podania w raporcie → decydent podaje odczytaną wartość (z tekstu albo ze zrzutu); dosłownych cytatów nie wymagamy.
  */
 export type StageKind = "state" | "action" | "info";
 /**
@@ -43,7 +43,7 @@ export interface Stage {
   check?: StageCheck;
   /** Numer wymagania od zlecającego (<done_when>, od 1), które ten etap zamyka. */
   req?: number;
-  /** Jak etap został zaliczony: dowód („URL xkcd.com/1773/”, „krok 3: click [12] „Hybrid””, „cytat „THC 21%””) albo „decydent”. */
+  /** Jak etap został zaliczony: dowód („URL xkcd.com/1773/”, „krok 3: click [12] „Hybrid””, „odczytane: THC 21%”) albo „decydent”. */
   doneBy?: string;
   /** Krok, który zaliczył etap (jedna akcja nie jest dowodem dwóch wymagań typu action). */
   doneStep?: number;
@@ -121,7 +121,7 @@ Zasady:
 - Każdy etap ma "kind":
   · "state" — stan strony do osiągnięcia: adres, otwarta podstrona, widoczny widok. Tylko taki etap może mieć "check".
   · "action" — coś trzeba KLIKNĄĆ / WPISAĆ / USTAWIĆ na stronie: filtr, sortowanie, zakładka, formularz, przycisk. Samo wejście na stronę, na której ta kontrolka jest, NIE spełnia takiego etapu. Bez "check".
-  · "info" — dane do odczytania i podania w raporcie (cena, tytuł, parametry, opis). Bez "check": to, że słowo jest gdzieś na stronie, nie znaczy, że dane zostały odczytane.
+  · "info" — dane do odczytania i podania w raporcie (cena, tytuł, parametry, opis). Bez "check": to, że słowo jest gdzieś na stronie, nie znaczy, że dane zostały odczytane. Tytuł i "done_when" pisz jako „X odczytane” — NIE wymagaj cytatu ani „dosłownego” brzmienia (także gdy CEL mówi „zacytuj”): wystarczy, że wykonawca widzi wartość w tekście albo na zrzucie i ją poda.
 - "check" (opcjonalne, ale dodawaj ZAWSZE, gdy się da): warunek, który executor sprawdzi SAM po każdej akcji i zaliczy etap bez pytania modelu. Pola (wszystkie podane muszą pasować): "url_contains" (fragment adresu), "url_matches" (regex na adres), "title_contains", "text_contains" (dosłowny fragment tekstu strony, bez rozróżniania wielkości liter). Adres porównywany BEZ "https://" i "www.", np. "xkcd.com/1773/". Adres, który przekierowuje (losowanie, skracacz linków, logowanie) → warunek pisz na adres DOCELOWY, nie na ten, który wpisujesz: "c.xkcd.com/random/comic/" ląduje na "xkcd.com/<numer>/", więc "url_matches":"^xkcd[.]com/[0-9]+". W regexie NIE używaj ukośników wstecznych (pisz [.] i [0-9]). Nie dawaj "check", jeśli warunek byłby prawdziwy już na AKTUALNEJ obserwacji albo nie da się go zapisać adresem/tekstem (wtedy sam "done_when").
 ${COMMON}`;
 

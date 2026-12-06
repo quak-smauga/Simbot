@@ -9,7 +9,7 @@
 
 import type { AgentEvent } from "./events.js";
 import type { LlmAdapter } from "./llm.js";
-import type { DataValue, ReqVerdict, UnitContext } from "./loop.js";
+import type { DataValue, ReqVerdict, TaskUnderstanding, UnitContext } from "./loop.js";
 
 export interface ToolSpec {
   /** Tag w <nativeapi>, np. "web.query". */
@@ -58,6 +58,8 @@ export interface ToolCallContext {
   priorResults: Record<string, ToolResult>;
   /** Unit planu z milestone'ami: wymagania, dane wejściowe i sloty do oddania. Dla direct call i starego <plan> — brak. */
   unit?: UnitContext;
+  /** Faza understand tej tury (chat → task): co user właściwie zlecił. Subagenci dokładają to do kontekstu (`subagentContext`). */
+  understanding?: TaskUnderstanding;
   /** Emituj zdarzenie do event streamu (koperta dostaje taskId/sessionId/stepId automatycznie). */
   emit(type: string, data?: Record<string, unknown>): AgentEvent;
   /**

@@ -103,3 +103,35 @@ export interface UnitContext {
   dataIn: Record<string, DataValue>;
   dataOut: DataSlot[];
 }
+
+// ── UNDERSTAND ──
+// Pierwsza faza pętli: co user właściwie zlecił (znaczenie), zanim sim zaplanuje drogę. Robi to chat (ma rozmowę, pamięć, pliki),
+// jednym wywołaniem modelu — to NIE planner: nie wybiera narzędzi ani kroków.
+
+/** ready = można planować · needs_clarification = bez odpowiedzi usera nie ruszymy · ambiguous = kilka sensownych odczytań. */
+export type UnderstandStatus = "ready" | "needs_clarification" | "ambiguous";
+export interface TaskUnderstanding {
+  status: UnderstandStatus;
+  /** Co user chce osiągnąć (po co). */
+  intent: string;
+  /** Stan świata, który ma zaistnieć — z niego sim robi milestone'y. */
+  desiredOutcome: string;
+  /** Okoliczności z rozmowy, pamięci i plików, potrzebne do zadania (nazwy, adresy, wcześniejsze ustalenia). */
+  context: string;
+  /** Czego nie wolno naruszyć. */
+  constraints: string[];
+  /** Co warto, ale nie bezwzględnie. */
+  preferences: string[];
+  /** Co user wprost wykluczył. */
+  exclusions: string[];
+  /** Interpretacje przyjęte bez potwierdzenia (nie fakty). */
+  assumptions: string[];
+  /** Czego nie da się ustalić z tego, co jest. */
+  uncertainties: string[];
+  /** Pytania do usera — przy needs_clarification i ambiguous. */
+  questions: string[];
+  /** Synteza w 1–3 zdaniach. */
+  interpretation: string;
+  /** Skąd kontekst: „rozmowa”, „pamięć o userze”, „plik raport.pdf”… */
+  sources: string[];
+}

@@ -1,6 +1,6 @@
 // @qwe/plugin-computer — capability "computer": tool computer.run.
 // Jedna przeglądarka na proces agenta (trwały profil w dataDir/browser-profile), jeden task naraz (lock).
-import type { CapabilityContext, CapabilityDescriptor, ToolMap, ToolResult } from "@qwe/core";
+import { splitRunGoal, subagentContext, type CapabilityContext, type CapabilityDescriptor, type DataValue, type ReqVerdict, type Requirement, type ToolMap, type ToolResult } from "@qwe/core";
 import { BrowserRuntime } from "./browser.js";
 import { llmDecider, mockDecider, mockDesktopDecider } from "./decider.js";
 import { DesktopDriver } from "./desktop.js";
@@ -34,6 +34,18 @@ export function splitGoal(raw: string): { goal: string; required: string[] } {
   return { goal, required };
 }
 
+/** Etap executora → werdykt wymagania runu: done = met (dowód w `by`), unconfirmed = zadeklarowane bez dowodu, reszta = unmet / blocked. */
+type StageRow = { req?: number; status: string; by?: string; why?: string; blocked?: boolean };
+export function stageVerdicts(reqs: Requirement[], stages: StageRow[]): ReqVerdict[] {
+  return reqs.map((r, i) => {
+    const s = stages.find((x) => x.req === i + 1);
+    if (!s) return { id: r.id, status: "unconfirmed", why: "wykonawca nie dotarł do tego wymagania" };
+    if (s.status === "done") return { id: r.id, status: "met", ...(s.by ? { evidence: s.by } : {}) };
+    if (s.status === "unconfirmed") return { id: r.id, status: "unconfirmed", why: s.why ?? "bez dowodu" };
+    return { id: r.id, status: s.blocked ? "blocked" : "unmet", why: s.why ?? "niezrobione" };
+  });
+}
+
 export const descriptor: Partial<CapabilityDescriptor> = { name: "computer" };
 
 const bool = (v: string | undefined, d: boolean) => (v === undefined || v === "" ? d : v === "1" || v.toLowerCase() === "true");
@@ -55,17 +67,32 @@ export function create(ctx: CapabilityContext): ToolMap {
   const desktopPlanner = !planOn ? undefined : ctx.mock ? mockPlanner() : llmPlanner(ctx.llm, { vision: true, model: planModel || ctx.env.QWE_EXECUTOR_DESKTOP_MODEL || ctx.env.QWE_EXECUTOR_MODEL || undefined });
 
   return {
+    // subagent (run) <browser>: to samo co computer.run w przeglądarce, ale na kontrakcie runu — <req> → etapy z dowodem
+    // (werdykty w `reqs`), <data id> → sloty, które decydent oddaje w "done".data (wartości w `out`). W milestonie wymagania
+    // i sloty są w call.unit; jako direct call — w treści tagu. Kontekst: context="…", faza understand, data-in.
+    browser: async (args, call): Promise<ToolResult> => {
+      const own = call.unit ? { goal: (args._ ?? "").trim(), reqs: call.unit.reqs, dataOut: call.unit.dataOut } : splitRunGoal(args._ ?? "", "browser");
+      // <done_when> w celu też działa (splitRunGoal traktuje je jak <req>)
+      if (!own.goal) return { ok: false, text: "Pusty cel dla <browser>." };
+      const context = subagentContext({ own: args.context, understanding: call.understanding, dataIn: call.unit?.dataIn, prior: call.priorResults });
+      const r = await browser.withLock(() => runComputerTask({ goal: own.goal, context, maxSteps, browser, decider, planner, mode: "browser", required: own.reqs.map((q) => q.text), dataOut: own.dataOut, call, log: ctx.log }));
+      const d = (r.data ?? {}) as { requirements?: StageRow[]; slots?: Record<string, string>; shot?: string; url?: string };
+      const reqs = stageVerdicts(own.reqs, d.requirements ?? []);
+      const out: Record<string, DataValue> = {};
+      for (const s of own.dataOut) {
+        const v = d.slots?.[s.id];
+        if (v) out[s.id] = { text: v, ...(d.shot ? { shots: [d.shot] } : {}) };
+      }
+      return { ...r, reqs, out };
+    },
     "computer.run": async (args, call): Promise<ToolResult> => {
       // <done_when>…</done_when> w treści = wymagania od zlecającego (kryteria akceptacji); reszta to cel
       const { goal, required } = splitGoal(args._ ?? args.task ?? "");
       if (!goal) return { ok: false, text: "Pusty cel dla computer.run." };
       // kontekst z wcześniejszych kroków planu (np. wyniki web.query) — przycięty, to podpowiedź, nie instrukcja
       // + kontekst podany przez sima wprost (atrybut context="…": co user powiedział, co już wiadomo) — też tylko podpowiedź
-      const own = (args.context ?? "").trim();
-      const context = [
-        own ? `— od sima (rozmowa):\n${own.slice(0, 1500)}` : "",
-        ...Object.entries(call.priorResults).map(([id, r]) => `— krok ${id}:\n${r.text.slice(0, 1500)}`),
-      ].filter(Boolean).join("\n\n");
+      // + faza understand tej tury (co user właściwie zlecił) i dane z data-in, gdy computer.run stoi w milestonie
+      const context = subagentContext({ own: args.context, understanding: call.understanding, dataIn: call.unit?.dataIn, prior: call.priorResults });
       if ((args.target ?? "").trim().toLowerCase() === "desktop") {
         // desktop widać tylko na zrzucie — model zadań bez vision byłby ślepy
         const tools = ctx.llm.caps?.("tools");

@@ -11,7 +11,7 @@
 // a sim decyduje w następnym kroku.
 import type { ToolResult } from "./capability.js";
 import { elements, innerWithout, lexXml, textOf, type XmlNode } from "./lexer.js";
-import type { Condition, DataValue, ExecutionState, Milestone, MilestonePlan, MilestoneStatus, PlanUnit, ReqKind, ReqVerdict, Requirement, SkipReason, UnitState } from "./loop.js";
+import type { Condition, DataSlot, DataValue, ExecutionState, Milestone, MilestonePlan, MilestoneStatus, PlanUnit, ReqKind, ReqVerdict, Requirement, SkipReason, TaskUnderstanding, UnitState } from "./loop.js";
 import { nativeResult } from "./nativeapi.js";
 
 const UNIT_RESERVED = new Set(["id", "after", "data-in", "run-if"]);
@@ -496,4 +496,64 @@ export function milestoneReport(plan: MilestonePlan, state: ExecutionState): str
     else out.push(`<data id="${id}" by="${v.by}"${isEmptyData(v) ? ` empty="true"` : ""}>\n${v.text}\n</data>`);
   }
   return nativeResult("plan", out.join("\n\n"), { ok: String(state.eval === "done"), eval: state.eval });
+}
+
+
+// ── wspólne dla subagentów (run) ──
+
+/**
+ * Run wołany jako direct call (poza milestonem): <req>, <done_when> i <data> siedzą w treści tagu — wyciągamy je lexerem.
+ * W milestonie to samo daje parser planu (ToolCallContext.unit), więc subagent bierze stamtąd.
+ */
+export function splitRunGoal(raw: string, tag = "run"): { goal: string; reqs: Requirement[]; dataOut: DataSlot[] } {
+  const src = `<${tag}>${raw}</${tag}>`;
+  const root = elements(lexXml(src))[0];
+  if (!root) return { goal: raw.trim(), reqs: [], dataOut: [] };
+  const kids = elements(root.children);
+  const rq = kids.filter((c) => c.name === "req" || c.name === "done_when");
+  // wymaganie bez id dostaje kolejne wolne rN — bez kolizji z jawnymi id
+  const used = new Set(rq.map((c) => c.attrs.id).filter(Boolean));
+  let n = 0;
+  const next = () => {
+    while (used.has(`r${++n}`));
+    return `r${n}`;
+  };
+  const reqs = rq.map((c) => ({ id: c.attrs.id || next(), text: textOf(c), ...(["state", "action", "info"].includes(c.attrs.kind) ? { kind: c.attrs.kind as ReqKind } : {}) }));
+  const dataOut = kids.filter((c) => c.name === "data").map((c) => ({ id: c.attrs.id || c.bare[0] || "", desc: textOf(c) })).filter((d) => d.id);
+  return { goal: innerWithout(src, root, (c) => ["req", "done_when", "data"].includes(c.name)), reqs, dataOut };
+}
+
+/** Faza understand jako tekst dla wykonawcy: po co, stan docelowy, twarde granice, założenia. Bez pytań do usera — to nie jego sprawa. */
+export function understandingBrief(u: TaskUnderstanding | undefined): string {
+  if (!u) return "";
+  const list = (t: string, xs: string[]) => (xs.length ? `${t}: ${xs.join("; ")}` : "");
+  return [
+    `PO CO (user): ${u.interpretation || u.intent}`,
+    u.desiredOutcome ? `STAN DOCELOWY CAŁEGO ZADANIA: ${u.desiredOutcome}` : "",
+    u.context ? `KONTEKST: ${u.context}` : "",
+    list("NIE WOLNO", [...u.constraints, ...u.exclusions.map((x) => `wykluczone: ${x}`)]),
+    list("WARTO", u.preferences),
+    list("ZAŁOŻENIA (niepotwierdzone)", u.assumptions),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Kontekst dla subagenta z czterech źródeł, każde podpisane: atrybut context="…" od sima, faza understand tej tury,
+ * dane z data-in (milestone) albo wyniki wcześniejszych kroków starego <plan>. To podpowiedź, nie instrukcja — przycięte.
+ */
+export function subagentContext(o: { own?: string; understanding?: TaskUnderstanding; dataIn?: Record<string, DataValue>; prior?: Record<string, ToolResult>; max?: number }): string {
+  const max = o.max ?? 1500;
+  const cut = (t: string) => (t.length > max ? `${t.slice(0, max)}…` : t);
+  const dataIds = new Set(Object.keys(o.dataIn ?? {}));
+  return [
+    o.own?.trim() ? `— od sima (rozmowa):\n${cut(o.own.trim())}` : "",
+    o.understanding ? `— zlecenie usera (faza understand):\n${understandingBrief(o.understanding)}` : "",
+    ...Object.entries(o.dataIn ?? {}).map(([id, v]) => `— dane „${id}”:\n${cut(v.text)}`),
+    // w milestonie runtime podaje data-in także jako priorResults — bez dubli
+    ...Object.entries(o.prior ?? {}).filter(([id]) => !dataIds.has(id)).map(([id, r]) => `— krok ${id}:\n${cut(r.text)}`),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }

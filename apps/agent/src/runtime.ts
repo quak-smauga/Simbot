@@ -21,6 +21,7 @@ import {
   type PlanStep,
   type ToolCallContext,
   type ToolResult,
+  type TaskUnderstanding,
   type UnitContext,
   nativeResult,
   type WaitReason,
@@ -49,6 +50,8 @@ export interface Task {
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;
+  /** Faza understand z chatu (ta tura) — trafia do każdego narzędzia jako call.understanding. */
+  understanding?: TaskUnderstanding;
   waiting?: { reason: WaitReason; message: string; meta?: Record<string, unknown>; since: string };
   /** state + report tylko dla planu z milestone'ami: stan po observe i gotowy <nativeresult> dla sima. */
   result?: { ok: boolean; parts: ResultPart[]; state?: ExecutionState; report?: string };
@@ -145,11 +148,12 @@ export class AgentRuntime {
 
   // ───────── submit / lifecycle ─────────
 
-  submit(block: NativeBlock, meta: { sessionId?: string; requestedBy?: string; agent?: string } = {}): Task {
+  submit(block: NativeBlock, meta: { sessionId?: string; requestedBy?: string; agent?: string; understanding?: TaskUnderstanding } = {}): Task {
     const task: Task = {
       id: newId("task"),
       sessionId: meta.sessionId,
       agent: meta.agent,
+      ...(meta.understanding ? { understanding: meta.understanding } : {}),
       kind: block.kind,
       block,
       state: "queued",
@@ -250,6 +254,7 @@ export class AgentRuntime {
     const rt = this;
     return {
       ...(unit ? { unit } : {}),
+      ...(task.understanding ? { understanding: task.understanding } : {}),
       taskId: task.id,
       sessionId: task.sessionId,
       agent: task.agent,

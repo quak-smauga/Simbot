@@ -20,6 +20,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Agent server: taski, pause/resume/cancel, SSE, screenshoty, dashboard | `apps/agent/src/*` |
 | Leniwy start agenta, tryby `spawn` / `url` | `apps/chat/src/agent-link.ts` |
 | `web.query` z łańcuchem providerów | `plugins/web` |
+| Subagent `<web>`: pętla search / read, wymagania z cytatem sprawdzanym w kodzie, sloty danych | `plugins/web/src/agent.ts` |
 | `computer.run` w przeglądarce: planner, pętla, pętle/replan, notatki, raport, human-in-the-loop, potwierdzenia z `details` | `plugins/computer` |
 | `skill.save` | `plugins/skills` |
 | Pamięć: fakty user/sim, kroczące streszczenie, recapy, `memory.search` | `apps/chat/src/bots.ts`, `context.ts`, `recall.ts` |
@@ -48,7 +49,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Koordynaty 0..1 z vision jako fallback na desktopie | computer (desktop) |
 | **Pakowanie**: electron-builder, **Chromium Playwrighta w paczce** (nie zakładamy Chrome'a u usera), bundle id (np. `pl.quak.simbot`), podpis Developer ID i notaryzacja (konto Apple Developer) | desktop |
 | MCP: OAuth dla zdalnych serwerów, stary transport HTTP+SSE, sampling / elicitation (serwer → model / user), subskrypcje zasobów | [Serwery MCP](/capabilities/mcp/#klient-qwemcp) |
-| **Pętla understand → plan → act → observe → evaluate** (`design/agent-loop.md`), dalsze fazy po executorze milestone'ów: subagent `<web>` (Tavily, cytaty jako dowód), narzędzie `<understand/>` (`TaskUnderstanding`), `<browser>` jako adapter `computer.run` (`out` + `reqs`), prompt sima i karty milestone'ów w UI; potem `<repo>`, `<terminal>` (zgoda w UI) | core, chat, plugins |
+| **Pętla understand → plan → act → observe → evaluate** (`design/agent-loop.md`), dalsze fazy po executorze milestone'ów i subagencie `<web>`: pętla zbierania kontekstu w understand, `<browser>` w prompcie sima (i połączenie z `<web>` w jeden run z poziomem: tekst → render → klikanie), prompt sima i karty milestone'ów w UI; potem `<repo>`, `<terminal>` (zgoda w UI) | core, chat, plugins |
 | Alternatywny backend planu jako DAG (kontrakt `PlanStep[]` → `StepResult[]` już jest) | core |
 | Streaming STT, barge-in (`user.interrupt` → `voice.abort` już jest w eventach) | głos |
 | Dashboard agenta w nowym wyglądzie (tokeny chatu, awatary simów) | agent |

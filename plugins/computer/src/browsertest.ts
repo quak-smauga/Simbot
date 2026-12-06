@@ -36,6 +36,12 @@ const PAGES: Record<string, string> = {
   // przycisk z samą ikoną + pusty obszar do click_at
   "/icon": page("Ikona", `<h1>Strona z ikoną</h1><button class="close-btn" style="position:fixed;top:8px;right:8px;width:32px;height:32px"><svg width="16" height="16"><path d="M0 0L16 16"/></svg></button><div class="wrap" style="height:600px"></div>`),
   // strona z samych div/span
+  // sklep: cała strona jest od razu, cena siedzi pod szkieletem i dochodzi po 1,5 s (Botland)
+  "/skeleton": page("Produkt", `<h1>Raspberry Pi 5 8GB</h1><div id="price"><div class="price-skeleton" style="width:160px;height:28px;background:#ddd;animation:sk 1s infinite"></div></div><p>Opis produktu.</p><div style="height:3000px"></div><script>setTimeout(function () { document.getElementById("price").innerHTML = "<b>Cena: 429,00 zł</b>"; }, 1500);</script>`, "@keyframes sk{50%{opacity:.4}}"),
+  // spinner bez klasy, tylko animacja w nieskończoność — i nigdy nie znika
+  "/spinner": page("Wieczny spinner", `<h1>Lista</h1><div id="s" style="width:32px;height:32px;border:3px solid #ccc;border-top-color:#333;border-radius:50%;animation:rotate360 1s linear infinite"></div><p>Treść strony jest obok.</p><div style="height:3000px"></div>`, "@keyframes rotate360{to{transform:rotate(360deg)}}"),
+  // klasy „loading” / „skeleton” zostawione na gotowej treści i pasek z wartością — to NIE ładowanie
+  "/loaded": page("Gotowe", `<h1>Gotowa strona</h1><div class="product-skeleton"><p>Ten kontener ma klasę skeleton, ale jest w nim prawdziwa, długa treść produktu z opisem i ceną 99 zł.</p></div><progress value="40" max="100"></progress><div class="loading" style="display:none">x</div>`),
   "/divs": page("Same divy", `<div><span>Pierwsza linia treści w divie.</span></div><div><span>Druga linia treści w divie.</span></div>`),
 };
 
@@ -197,6 +203,33 @@ try {
     await browser.navigate(`${base}/divs`);
     const o = await browser.observe();
     assert.match(o.text, /Pierwsza linia treści w divie\.\nDruga linia treści w divie\./);
+  });
+
+  await test("szkielet w miejscu ceny (dochodzi po 1,5 s) → obserwacja czeka i ma już cenę w tekście, bez hintu LOADING", async () => {
+    await browser.navigate(`${base}/skeleton`);
+    const t0 = Date.now();
+    const o = await browser.observe();
+    assert.match(o.text, /Cena: 429,00 zł/, o.text);
+    assert.ok(!hint(o.hints, "LOADING"), o.hints.join(" | "));
+    assert.ok(Date.now() - t0 < 4000, "nie czeka do limitu, gdy szkielet zniknął");
+  });
+
+  await test("spinner, który nie znika → raz LOADING (po czekaniu do limitu), potem LOADING_STUCK bez czekania", async () => {
+    await browser.navigate(`${base}/spinner`);
+    const first = await browser.observe();
+    assert.match(hint(first.hints, "LOADING:") ?? "", /animacja div#s .*NIE przewijaj/, first.hints.join(" | "));
+    const t0 = Date.now();
+    const second = await browser.observe();
+    assert.ok(hint(second.hints, "LOADING_STUCK") && !hint(second.hints, "LOADING:"), second.hints.join(" | "));
+    assert.ok(Date.now() - t0 < 2500, `druga obserwacja nie czeka drugi raz (${Date.now() - t0} ms)`);
+  });
+
+  await test("klasa skeleton na gotowej treści, pasek z wartością, ukryty loader → to nie ładowanie", async () => {
+    await browser.navigate(`${base}/loaded`);
+    const t0 = Date.now();
+    const o = await browser.observe();
+    assert.ok(!o.hints.some((h) => h.startsWith("LOADING")), o.hints.join(" | "));
+    assert.ok(Date.now() - t0 < 2500);
   });
 
   console.log(`computer browser: ${passed} testów OK`);

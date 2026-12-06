@@ -17,6 +17,7 @@ sources:
 | [`computer.run`](/capabilities/computer/) | `computer` (`plugins/computer`) | agent (+ helper dla `target="desktop"`) | Przeglądarka: działa · desktop: częściowo |
 | [`skill.save`](/capabilities/skills/) | `skills` (`plugins/skills`) | agent | Działa |
 | [`memory.search`](/capabilities/memory/) | — (narzędzie lokalne) | chat server | Działa |
+| [`understand`](/capabilities/understand/) | — (narzędzie lokalne) | chat server | Działa — świeże |
 | [`mcp.<serwer>.<narzędzie>`](/capabilities/mcp/) | — (serwery MCP, `@qwe/mcp`) | agent | Działa — świeże |
 
 ## Skąd sim wie, co umie
@@ -25,12 +26,12 @@ sources:
 flowchart LR
   m["AgentManifest.yaml<br/>capabilities.builtin: [web, computer, skills]"] --> p["BotRegistry.systemPrompt()"]
   y["capability.yaml<br/>tools[].usage / notes"] --> tp["toolsPrompt()"] --> p
-  l["memory.search<br/>(MEMORY_SEARCH_USAGE)"] --> p
+  l["memory.search, understand<br/>(MEMORY_SEARCH_USAGE, UNDERSTAND_USAGE)"] --> p
   p --> prompt["{{TOOLS}} w prompcie sima"]
 ```
 
 - Sim widzi tylko capability ze **swojego** manifestu, ale agent server ładuje unię capability wszystkich simów.
-- `memory.search` jest dopisywane każdemu simowi i wykonywane w chacie (potrzebuje bazy rozmów).
+- `memory.search` i `understand` są dopisywane każdemu simowi i wykonywane w chacie (potrzebują bazy rozmów i pamięci).
 
 ## Własne narzędzia
 

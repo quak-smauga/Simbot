@@ -455,7 +455,7 @@ const leaflyPlan = () => normalizePlan({ estimated_steps: 5, stages: [
   { title: "Dane odmiany odczytane", kind: "info", done_when: "widać THC", check: { text_contains: "THC" } },
 ] });
 
-await test("leafly: „filtr użyty” bez kliknięcia filtra → dowód odrzucony, podejście naprawcze, uczciwe „nie zrobiłem” → partial z ✗ i dowodami cytatów", async () => {
+await test("leafly: „filtr użyty” bez kliknięcia filtra → dowód odrzucony, podejście naprawcze, uczciwe „nie zrobiłem” → partial z ✗; informacja zaliczona odczytaną wartością", async () => {
   const { call, events } = fakeCall();
   const seen: DeciderInput[] = [];
   const plan = leaflyPlan();
@@ -468,15 +468,15 @@ await test("leafly: „filtr użyty” bez kliknięcia filtra → dowód odrzuco
       if (i.step === 2) return { action: "click", target: 12 };
       if (i.step === 3) return { action: "click", target: 53 };
       // 1. „done”: zmyślony filtr (dowodem ma być wejście do katalogu) · 2. „done” po weryfikacji: uczciwie
-      return ++dones === 1 ? { action: "done", result: "Blue Dream. Filtr Hybrid został użyty.", stages: [{ id: 3, met: true, step: 2 }, { id: 5, met: true, quote: "thc 21%" }] } : { action: "done", result: "Blue Dream: hybryda, THC 21%. Filtra nie kliknąłem.", stages: [{ id: 3, met: false, why: "nie kliknąłem żadnego filtra" }] };
+      return ++dones === 1 ? { action: "done", result: "Blue Dream. Filtr Hybrid został użyty.", stages: [{ id: 3, met: true, step: 2 }, { id: 5, met: true, value: "THC 21%" }] } : { action: "done", result: "Blue Dream: hybryda, THC 21%. Filtra nie kliknąłem.", stages: [{ id: 3, met: false, why: "nie kliknąłem żadnego filtra" }] };
     }, seen) });
   const log = seen.at(-1)!.log.join("\n");
   assert.match(log, /WERYFIKACJA: "done" odrzucone[^\n]*etap 3 „Filtr typu ustawiony” \[akcja\] — krok 2 \(click \[12\] „Strains” \(link\)\) zaliczył już etap 2 „Katalog odmian otwarty” — jedna akcja nie jest dowodem dwóch wymagań/);
-  assert.ok(!/etap 5/.test(/WERYFIKACJA[^\n]*/.exec(log)![0]), "etap z poprawnym cytatem nie jest w brakach");
+  assert.ok(!/etap 5/.test(/WERYFIKACJA[^\n]*/.exec(log)![0]), "etap z odczytaną informacją nie jest w brakach");
   assert.match(seen.at(-1)!.plan ?? "", /→ 3\. Filtr typu ustawiony \[akcja\][^\n]*\(NIE ZALICZONO: krok 2/);
   assert.equal(r.status, "partial");
-  assert.match(r.text, /WYMAGANIA[^\n]*:\n✓ 1\. Strona leafly\.com otwarta \[stan\] — URL leafly\.com\/\n✓ 2\. Katalog odmian otwarty \[stan\] — URL leafly\.com\/strains\/lists\n✗ 3\. Filtr typu ustawiony \[akcja\] — NIEZROBIONE: nie kliknąłem żadnego filtra\n✓ 4\. Odmiana inna niż Gelato otwarta \[stan\] — URL leafly\.com\/strains\/blue-dream\n✓ 5\. Dane odmiany odczytane \[informacja\] — cytat „thc 21%”/);
-  assert.match(r.text, /DOWODY Z EKRANU[^\n]*:\n- \[5\] „thc 21%” — https:\/\/www\.leafly\.com\/strains\/blue-dream\n  …[^\n]*THC 21% CBD 0%/);
+  assert.match(r.text, /WYMAGANIA[^\n]*:\n✓ 1\. Strona leafly\.com otwarta \[stan\] — URL leafly\.com\/\n✓ 2\. Katalog odmian otwarty \[stan\] — URL leafly\.com\/strains\/lists\n✗ 3\. Filtr typu ustawiony \[akcja\] — NIEZROBIONE: nie kliknąłem żadnego filtra\n✓ 4\. Odmiana inna niż Gelato otwarta \[stan\] — URL leafly\.com\/strains\/blue-dream\n✓ 5\. Dane odmiany odczytane \[informacja\] — odczytane: THC 21%/);
+  assert.ok(!/DOWODY Z EKRANU/.test(r.text));
   assert.match(r.text, /WYNIK: Blue Dream: hybryda, THC 21%\. Filtra nie kliknąłem\./);
   assert.deepEqual((r.data as { requirements: { id: number; status: string }[] }).requirements.map((q) => `${q.id}:${q.status}`), ["1:done", "2:done", "3:unmet", "4:done", "5:done"]);
   assert.deepEqual(events.filter((e) => e.type === "computer.verify").map((e) => [e.data.ok, e.data.repair]), [[false, true], [false, false]]);
@@ -492,7 +492,7 @@ await test("leafly: po WERYFIKACJI decydent klika filtr i podaje ten krok jako d
       if (i.log.some((l) => l.includes("WERYFIKACJA")) && !i.log.some((l) => /click \[7\]/.test(l))) return { action: "click", target: 7 };
       const filterStep = Number(/(\d+)\. (?:\[etap \d+\] )?click \[7\]/.exec(i.log.join("\n"))?.[1]);
       if (filterStep && !/blue-dream/.test(i.observation.url)) return { action: "click", target: 53, stage: 3, stage_done: true, proof_step: filterStep };
-      if (/blue-dream/.test(i.observation.url)) return { action: "done", result: "Blue Dream, filtr Hybrid kliknięty.", stages: [{ id: 5, met: true, quote: "THC 21%" }] };
+      if (/blue-dream/.test(i.observation.url)) return { action: "done", result: "Blue Dream, filtr Hybrid kliknięty.", stages: [{ id: 5, met: true, value: "THC 21%" }] };
       return ++dones === 1 ? { action: "done", result: "za wcześnie", stages: [{ id: 3, met: true }] } : { action: "click", target: 7 };
     }) });
   assert.equal(r.status, "ok", r.text);
@@ -500,17 +500,28 @@ await test("leafly: po WERYFIKACJI decydent klika filtr i podaje ten krok jako d
   assert.ok(!/[✗?] \d\./.test(r.text), r.text);
 });
 
-await test("xkcd: opis komiksu z obrazka (informacja bez cytatu) → status ok, ale „? NIEPOTWIERDZONE”; bez podejścia naprawczego", async () => {
+await test("xkcd: opis komiksu z obrazka (informacja odczytana ze zrzutu, nie ma jej w tekście strony) → ok, etapy ✓ z odczytaną wartością; etap pominięty w rozliczeniu → ✗", async () => {
   const { call, events } = fakeCall();
   const plan = normalizePlan({ estimated_steps: 2, stages: [{ title: "Komiks załadowany", kind: "state", done_when: "xkcd.com/<n>", check: { url_matches: "^xkcd[.]com/[0-9]+" } }, { title: "Opis komiksu odczytany", kind: "info", done_when: "widać komiks", check: { url_matches: "^xkcd[.]com/[0-9]+" } }, { title: "Tekst alt odczytany", kind: "info", done_when: "title obrazka" }] });
   const seen: DeciderInput[] = [];
   const r = await runComputerTask({ goal: "losowy xkcd", context: "", maxSteps: 20, browser: randomComicBrowser(), planner: fixedPlanner([plan]), mode: "browser", call, log: () => {},
-    decider: scripted((i) => (i.step === 1 ? { action: "navigate", url: "https://c.xkcd.com/random/comic/" } : { action: "done", result: "Komiks o katamari i tęczowej fladze.", stages: [{ id: 2, met: true }, { id: 3, met: true, quote: "tego zdania nie ma na stronie" }] }), seen) });
-  assert.equal(seen.length, 2, "nie ma podejścia naprawczego dla samych niepotwierdzonych informacji");
+    decider: scripted((i) => (i.step === 1 ? { action: "navigate", url: "https://c.xkcd.com/random/comic/" } : { action: "done", result: "Komiks o katamari i tęczowej fladze.", stages: [{ id: 2, met: true }, { id: 3, met: true, value: "tego zdania nie ma na stronie" }] }), seen) });
+  assert.equal(seen.length, 2, "bez podejścia naprawczego");
   assert.equal(r.status, "ok");
-  assert.match(r.text, /✓ 1\. Komiks załadowany \[stan\] — URL xkcd\.com\/100\/\n\? 2\. Opis komiksu odczytany \[informacja\] — NIEPOTWIERDZONE: bez cytatu z tekstu strony[^\n]*\n\? 3\. Tekst alt odczytany \[informacja\] — NIEPOTWIERDZONE: cytatu „tego zdania nie ma na stronie” nie ma w tekście odwiedzonych stron/);
-  assert.deepEqual(events.filter((e) => e.type === "computer.stage").map((e) => `${e.data.id}:${e.data.status}`), ["1:done", "2:unconfirmed", "3:unconfirmed"]);
+  assert.match(r.text, /✓ 1\. Komiks załadowany \[stan\] — URL xkcd\.com\/100\/\n✓ 2\. Opis komiksu odczytany \[informacja\] — decydent\n✓ 3\. Tekst alt odczytany \[informacja\] — odczytane: tego zdania nie ma na stronie/);
+  assert.deepEqual(events.filter((e) => e.type === "computer.stage").map((e) => `${e.data.id}:${e.data.status}`), ["1:done", "2:done", "3:done"]);
   assert.deepEqual(events.filter((e) => e.type === "computer.verify").map((e) => [e.data.ok, e.data.repair]), [[true, false]]);
+});
+
+await test("informacja zaliczana w trakcie: stage_done z value (albo sama notatka) wystarcza — bez cytatu, bez szukania po stronie", async () => {
+  const { call, events } = fakeCall();
+  const plan = normalizePlan({ estimated_steps: 2, stages: [{ title: "Cena odczytana", kind: "info", done_when: "widać cenę" }, { title: "Dostępność odczytana", kind: "info", done_when: "widać dostępność" }] });
+  const r = await runComputerTask({ goal: "cena i dostępność", context: "", maxSteps: 10, browser: startedBrowser("https://sklep.test/p/1"), planner: fixedPlanner([plan]), mode: "browser", call, log: () => {},
+    decider: scripted((i) => (i.step === 1 ? { action: "wait", ms: 1, stage: 1, stage_done: true, value: "79,90 zł brutto (ze zrzutu)" } : i.step === 2 ? { action: "wait", ms: 1, stage: 2, stage_done: true, note: "dostępny od 08.01.2027" } : { action: "done", result: "79,90 zł, od 08.01.2027", stages: [] })) });
+  assert.equal(r.status, "ok", r.text);
+  assert.equal(trSteps(r.text), 2);
+  assert.match(r.text, /✓ 1\. Cena odczytana \[informacja\] — odczytane: 79,90 zł brutto \(ze zrzutu\)\n✓ 2\. Dostępność odczytana \[informacja\] — odczytane: dostępny od 08\.01\.2027/);
+  assert.deepEqual(events.filter((e) => e.type === "computer.stage").map((e) => e.data.status), ["done", "done"]);
 });
 
 await test("etap zgłoszony jako niemożliwy („blocked”) → od razu partial z „(nie da się)”, bez podejścia naprawczego; zły dowód przy stage_done → powód w logu", async () => {
@@ -553,6 +564,40 @@ await test("<done_when>: wymagania wycinane z celu; planner, który jedno zgubi�
   assert.deepEqual(plans[1], ["1:state:done:Strona odmiany otwarta", "-:state:doing:Cokolwiek innego", "2:action:todo:kliknięty co najmniej jeden filtr"], "zaliczone wymaganie zostaje, zgubione wraca");
   assert.equal(r.status, "partial");
   assert.match(r.text, /✓ 1\. Strona odmiany otwarta \[stan\] — URL leafly\.com\/strains\/blue-dream\n✓ 2\. Cokolwiek innego \[stan\] — decydent\n✗ 3\. kliknięty co najmniej jeden filtr \[akcja\] — NIEZROBIONE \(nie da się\): filtrów nie użyłem/);
+});
+
+await test("LOADING w widoku: scroll zamieniany na wait (treść dojdzie tutaj); LOADING_STUCK → scroll przechodzi", async () => {
+  const { call, events } = fakeCall();
+  const seen: DeciderInput[] = [];
+  let n = 0, seq = 0;
+  const done: string[] = [];
+  const hints = () => (n === 0 ? ["LOADING: w widoku ładuje się jeszcze 1 miejsce (szkielet div.price-skeleton box=[0,0.1,0.2,0.04])"] : n === 1 ? ["LOADING_STUCK: szkielet div.price-skeleton — nie zmienia się"] : []);
+  const b: BrowserLike = {
+    async observe(): Promise<Observation> {
+      return { url: "https://sklep.test/p/1", title: "Produkt", text: `# Produkt ${n}`, hints: hints(), elements: [{ id: 1, role: "link", name: "Opis", inViewport: true }], screenshot: Buffer.alloc(0), observationId: `obs_${++seq}`, at: Date.now() };
+    },
+    async scroll() { done.push("scroll"); n++; },
+    async wait(ms: number) { done.push(`wait ${ms}`); n++; },
+    async navigate() {}, async click() {}, async clickAt() {}, async hover() {}, async type() {}, async press() {}, async back() {},
+  };
+  await run(b, scripted((i) => (i.step <= 2 ? { action: "scroll", direction: "down" } : { action: "done", result: "x" }), seen), call);
+  assert.deepEqual(done, ["wait 2000", "scroll"]);
+  assert.match(seen[1].log.join("\n"), /scroll wstrzymany: w widoku coś się jeszcze ładuje/);
+  assert.deepEqual(events.filter((e) => e.type === "computer.action" && e.data.status === "started").map((e) => e.data.action), ["wait", "scroll"]);
+});
+
+await test("<browser> (run): sloty <data> z \"done\".data → DANE w raporcie i data.slots; etapy z <req> → werdykty met/unmet/blocked/unconfirmed", async () => {
+  const { stageVerdicts } = await import("./index.js");
+  const { call } = fakeCall();
+  const seen: DeciderInput[] = [];
+  const r = await runComputerTask({ goal: "odczytaj video", context: "", maxSteps: 10, browser: startedBrowser("https://quak.com.pl/"), mode: "browser", call, log: () => {}, dataOut: [{ id: "site-video", desc: "tytuł i adres video" }],
+    decider: scripted(() => ({ action: "done", result: "Video: Robot.", data: { "site-video": "Robot — https://youtu.be/x", obcy: "nie z kontraktu" } }), seen) });
+  assert.match(seen[0].dataOut?.[0].id ?? "", /site-video/);
+  assert.deepEqual((r.data as { slots: Record<string, string> }).slots, { "site-video": "Robot — https://youtu.be/x" });
+  assert.match(r.text, /WYNIK: Video: Robot\.\nDANE:\n- site-video: Robot — https:\/\/youtu\.be\/x/);
+  const v = stageVerdicts([{ id: "r1", text: "a" }, { id: "r2", text: "b" }, { id: "r3", text: "c" }, { id: "r4", text: "d" }], [{ req: 1, status: "done", by: "URL quak.com.pl/" }, { req: 2, status: "unmet", why: "login", blocked: true }, { req: 3, status: "unconfirmed" }]);
+  assert.deepEqual(v.map((x) => `${x.id}:${x.status}`), ["r1:met", "r2:blocked", "r3:unconfirmed", "r4:unconfirmed"]);
+  assert.equal(v[0].evidence, "URL quak.com.pl/");
 });
 
 function trSteps(t: string) { return Number(/KROKI: (\d+)/.exec(t)?.[1] ?? 99); }

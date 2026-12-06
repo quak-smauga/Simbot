@@ -1,7 +1,47 @@
 // OBSERVE — kod wykonywany W PRZEGLĄDARCE (page.evaluate). Trzymany jako string, nie funkcja TS:
 // tsx/esbuild w dev dokleja do funkcji helper `__name`, którego strona nie zna → ReferenceError. String jest nietykalny.
-// Czysty JS (bez typów). Wejście: { ATTR, maxElements, textChars, fullChars }. Wyjście: { url, title, elements[], text, hints[], fullText? }.
+// Czysty JS (bez typów). Wejście: { ATTR, maxElements, textChars, fullChars }. Wyjście: { url, title, elements[], text, hints[], loading[], fullText? }.
 // text = to, co w WIDOKU (zmienia się po przewinięciu); fullText = cały innerText strony, tylko dla executora (sprawdzanie warunków), nie dla modelu.
+
+/**
+ * Co w WIDOKU jeszcze się ładuje: szkielety (skeleton / shimmer / placeholder), spinnery, paski postępu bez wartości, aria-busy,
+ * animacje w nieskończoność o „ładujących” nazwach. Wyjście: [{ kind, name, box }] (maks. 6). Samodzielna funkcja — przeglądarka
+ * odpytuje ją w pętli, zanim zrobi pełną obserwację (browser.ts → waitLoaded), i ta sama siedzi w OBSERVE_SRC.
+ */
+export const LOADING_SRC = String.raw`function () {
+  var vw = window.innerWidth, vh = window.innerHeight;
+  var SKEL = /skeleton|shimmer|placeholder-(glow|wave)|content-?loader|ghost-(line|box|item)/i;
+  var SPIN = /(^|[\s_-])(loading|is-loading|loader|spinner|preloader|spin|throbber)([\s_-]|$)/i;
+  var ANIM = /spin|rotat|shimmer|skeleton|pulse|load|progress|placeholder|throb/i;
+  var out = [], els = [];
+  var clsOf = function (el) { var c = el.className; return typeof c === "string" ? c : (c && c.baseVal) || ""; };
+  var textLen = function (el) { return String(el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().length; };
+  var add = function (el, kind) {
+    if (!el || !el.getBoundingClientRect || el === document.body || el === document.documentElement || out.length >= 6) return;
+    for (var i = 0; i < els.length; i++) if (els[i] === el || els[i].contains(el) || el.contains(els[i])) return;
+    var r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 4 || !(r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw)) return;
+    if (el.checkVisibility ? !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : getComputedStyle(el).display === "none") return;
+    els.push(el);
+    var rd = function (v) { return Math.round(v * 100) / 100; };
+    var cls = clsOf(el).trim().split(/\s+/).slice(0, 2).join(".");
+    out.push({ kind: kind, name: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (cls ? "." + cls : ""), box: [rd(r.left / vw), rd(r.top / vh), rd(r.width / vw), rd(r.height / vh)] });
+  };
+  var each = function (sel, fn) { try { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); } catch (e) {} };
+  // szkielet z treścią w środku = klasa została po załadowaniu, to już nie ładowanie
+  each('[class*="skeleton" i], [class*="shimmer" i], [class*="placeholder-" i], [class*="loader" i], [class*="ghost-" i]', function (el) { if (SKEL.test(clsOf(el)) && textLen(el) < 40) add(el, "szkielet"); });
+  each('[class*="loading" i], [class*="loader" i], [class*="spinner" i], [class*="spin" i], [class*="throbber" i]', function (el) { if (SPIN.test(clsOf(el)) && textLen(el) < 40) add(el, "spinner"); });
+  each('progress:not([value]), [role="progressbar"]:not([aria-valuenow])', function (el) { add(el, "pasek"); });
+  each('[aria-busy="true"]', function (el) { add(el, "aria-busy"); });
+  try {
+    (document.getAnimations ? document.getAnimations() : []).forEach(function (a) {
+      var t = a.effect && a.effect.target, tm = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+      if (!t || !tm || tm.iterations !== Infinity || a.playState !== "running" || !ANIM.test(String(a.animationName || ""))) return;
+      if (textLen(t) < 20) add(t, "animacja");
+    });
+  } catch (e) {}
+  return out;
+}`;
 
 export const OBSERVE_SRC = String.raw`function (a) {
   var ATTR = a.ATTR, maxElements = a.maxElements, textChars = a.textChars, fullChars = a.fullChars || 0;
@@ -237,7 +277,7 @@ export const OBSERVE_SRC = String.raw`function (a) {
     }
   }
   if (errors.length) hints.push("ELEMENT_ERRORS: " + errors.length + " (" + errors[0].slice(0, 80) + ")");
-  var out = { url: location.href, title: document.title, elements: elements, text: text, hints: hints };
+  var out = { url: location.href, title: document.title, elements: elements, text: text, hints: hints, loading: (${LOADING_SRC})() };
   if (fullChars && document.body) out.fullText = String(document.body.innerText || "").slice(0, fullChars);
   return out;
 }`;

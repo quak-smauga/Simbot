@@ -31,9 +31,12 @@ Content-Type: application/json
   "sessionId": "ses_…",
   "agent": "sima",
   "requestedBy": "chat",
-  "block": { "kind": "direct", "calls": [{ "name": "web.query", "args": { "_": "pogoda Poznań" } }] }
+  "block": { "kind": "direct", "calls": [{ "name": "web.query", "args": { "_": "pogoda Poznań" } }] },
+  "understanding": { "status": "ready", "intent": "…", "desiredOutcome": "…", "…": "…" }
 }
 ```
+
+`understanding` (opcjonalne) = [`TaskUnderstanding`](/capabilities/understand/) z fazy understand tej tury; trafia do każdego narzędzia jako `call.understanding`.
 
 → `202 { "taskId": "task_…", "state": "queued" }`. Blok bez kroków → 400. `block` to [`NativeBlock`](/contracts/nativeapi/#typy) — `direct` albo `plan`.
 

@@ -68,6 +68,8 @@ Model wybrany w UI (przycisk pod polem wiadomości, zapis w `settings` pod klucz
 | `SEARCH_FETCH_PAGES` | `3` | |
 | `SEARCH_PAGE_CHARS` | `3500` | |
 | `SEARCH_TIMEOUT_MS` | `8000` | timeout zapytań |
+| `QWE_WEB_MODEL` | `QWE_EXECUTOR_MODEL` | model decydenta subagenta `<web>` |
+| `QWE_WEB_MAX_STEPS` | `6` | kroki pętli subagenta `<web>` |
 
 ## Computer
 

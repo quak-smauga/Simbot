@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "qwe capability: web.query — szuka w internecie (tavily → brave → duckduckgo) i oddaje czytelną treść stron",
+  "description": "qwe capability: web.query (tavily → brave → duckduckgo) i subagent <web> — szuka, czyta strony, wraca z cytatami jako dowodem",
   "exports": {
     ".": {
       "types": "./src/index.ts",
@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --conditions=development src/selftest.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "tsx": "^4.19.0"
   }
 }

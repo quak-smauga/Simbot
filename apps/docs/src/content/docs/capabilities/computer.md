@@ -12,6 +12,7 @@ sources:
   - plugins/computer/src/browser.ts
   - plugins/computer/src/desktop.ts
   - plugins/computer/capability.yaml
+  - packages/core/src/milestones.ts
 ---
 
 Agent opisuje **cel i oczekiwany rezultat**, nie kliknięcia. Executor ma własną pętlę na tańszym modelu (`QWE_EXECUTOR_MODEL`).
@@ -64,6 +65,9 @@ flowchart TB
     - razem ≥ 40% ekranu albo któraś jest dialogiem → `OVERLAY: … zasłania N% ekranu i M elementów, box=[…]` (zamknij przed kliknięciem),
     - mniej → `STICKY_BANNER: … to pasek na N% ekranu, box=[…]` (nie trzeba zamykać).
   - **Ramki (iframe)**: elementy z kilku największych widocznych ramek trafiają na listę jak każde inne, z numerami od `1001` i dopiskiem `(w ramce iframe#x)` (pole `PageElement.frame`). Reklamy trzymają „Zamknij X” w ramce, której główny dokument nie widzi — teraz klika się go po numerze. Elementy wyglądające na zamknięcie (`zamknij`, `close`, `×`, ikona z klasą `close`) są na początku listy. Działa też dla ramek z innego originu.
+  - **Ładowanie** (`Observation.loading`, hinty `LOADING` / `LOADING_STUCK`): zanim przeglądarka przeczyta stronę, sprawdza, czy w widoku coś się jeszcze ładuje — szkielet (klasy `skeleton`, `shimmer`, `placeholder-glow`…, bez treści w środku), spinner (klasy `loading`, `loader`, `spinner`…), pasek postępu bez wartości (`progress`, `role="progressbar"`), `aria-busy="true"` albo animacja w nieskończoność o nazwie typu `spin` / `rotate` / `pulse` na elemencie bez tekstu. Jeśli tak — czeka, aż zniknie (odpytuje co 250 ms, najwyżej 4 s), i dopiero wtedy zbiera tekst i robi zrzut. Powód: w sklepie cała strona jest od razu, a cena dochodzi sekundę później pod szkieletem; tekst był czytany za wcześnie, decydent nie miał ceny i szukał jej przewijaniem.
+    - nie zniknęło w 4 s → hint `LOADING: … NIE przewijaj … daj "wait"`. Jeśli decydent mimo to wybierze `scroll`, executor zamienia go na `wait` 2 s (wpis w logu: „scroll wstrzymany”).
+    - to samo „ładowanie” na tym samym adresie przy następnej obserwacji → `LOADING_STUCK` (stały element strony, np. ozdobna animacja): bez czekania i bez blokady przewijania.
   - **CAPTCHA_SUSPECTED** tylko przy widocznym widżecie (iframe reCAPTCHA / hCaptcha / Turnstile w widoku, ≥ 40×40 px) albo stronie-bramce („nie jestem robotem”, „Just a moment…”). Samo słowo w HTML, ukryty widżet i plakietka reCAPTCHA v3 nie wystarczą.
   - **Błąd kliku**: z logu Playwrighta wyciągany jest powód („`<div …>` intercepts pointer events” → „klik zasłonięty — `<div …>` przechwytuje kliknięcie”), zamiast samego „Timeout”.
 - **Efekt akcji**: po każdej akcji executor porównuje stan przed i po i mówi wprost, co wyszło — decydentowi w logu, w raporcie i w evencie `computer.action` (`outcome`, `url`):
@@ -92,15 +96,15 @@ flowchart TB
   |---|---|---|
   | `state` (stan) | adres, otwarta podstrona, widoczny widok | warunek `check` — `url_contains`, `url_matches` (regex), `title_contains`, `text_contains`; wszystkie podane pola muszą pasować. Executor sprawdza go sam po każdej akcji (`computer.stage` z `auto: true`). Bez `check` wystarcza `stage_done` decydenta |
   | `action` (akcja) | coś trzeba kliknąć, wpisać, ustawić: filtr, sortowanie, formularz | **krok**: `click` / `click_at` / `type` / `press`, po którym strona się zmieniła. Nawigacja, scroll i czekanie się nie liczą; jeden krok nie jest dowodem dwóch etapów. `check` jest ignorowany |
-  | `info` (informacja) | dane do odczytania i podania w raporcie | **dosłowny cytat** znaleziony w tekście którejś odwiedzonej strony (porównanie bez wielkości liter i interpunkcji). `check` jest ignorowany |
+  | `info` (informacja) | dane do odczytania i podania w raporcie | **słowo decydenta z odczytaną wartością** (`value`) — z tekstu strony albo ze zrzutu. Kod nie porównuje jej ze stroną; trafia do raportu jako `odczytane: …`. `check` jest ignorowany |
 
   Adres w `check` porównywany bez protokołu i `www.`, tekst w całym `fullText`. Warunek prawdziwy już na obserwacji, na której powstał plan, odpada. Zaliczenie etapu nie rusza wcześniejszych: zostają otwarte.
-- **Dowody od decydenta**: `stage_done` z `proof_step` (numer kroku) albo `proof_quote` (cytat). Zły dowód = etap zostaje otwarty, a decydent dostaje powód w logu. `done` niesie pole `stages` z rozliczeniem każdego niezaliczonego etapu: `{id, met: true, step | quote}` albo `{id, met: false, why, blocked}`.
+- **Dowody od decydenta**: `stage_done` z `proof_step` (numer kroku, etap `action`) albo z `value` (odczytana informacja, etap `info`; bez `value` brana jest notatka z tego kroku). Zły dowód kroku = etap zostaje otwarty, a decydent dostaje powód w logu. `done` niesie pole `stages` z rozliczeniem każdego niezaliczonego etapu: `{id, met: true, step | value}` albo `{id, met: false, why, blocked}`. Dosłownych cytatów nie ma (do 2026-12-06 etap `info` wymagał cytatu znalezionego w tekście strony — decydent widział cenę na zrzucie, a i tak krążył po stronie, szukając zdania do zacytowania).
 - **Weryfikacja przed `ok`** (event `computer.verify`): przy `done` executor rozlicza wszystkie etapy.
   - Wszystko potwierdzone → `ok`.
   - Braki, które da się naprawić (etap `state` / `action` niezrobiony albo z odrzuconym dowodem) → **jedno podejście naprawcze**: decydent dostaje w logu „WERYFIKACJA: »done« odrzucone — brakuje: …” i do 8 kroków. Potem drugie `done` jest ostateczne.
   - Etap zgłoszony jako `blocked` (logowanie, brak funkcji na stronie) → bez poprawki, od razu `partial`.
-  - Informacja podana bez cytatu albo z cytatem, którego nie ma na stronie (np. opis odczytany z obrazka) → `?` w raporcie, ale status zostaje `ok`: ocenia to sim.
+  - Etap `info` pominięty w rozliczeniu (decydent nic o nim nie powiedział) → niezrobiony, jak każdy inny.
 - **Wymagania od sima (`<done_when>`)**: sim może dopisać do celu kryteria akceptacji, po jednym tagu na rzecz. Plugin wycina je z celu (`splitGoal`) i przekazuje plannerowi jako `required`; etap, który zamyka wymaganie, ma `req: numer`. Wymaganie, którego planner nie ujął, executor dokłada jako osobny etap (typ zgadywany z treści). Zaliczone wymaganie przechodzi do nowego planu przy replanie.
 
   ```xml
@@ -138,15 +142,31 @@ Wznów = zgoda na wznowienie; runtime robi nową obserwację i sam sprawdza stan
 
 Każde zakończenie wraca do sima jako pełny raport: tryb, odwiedzone strony po kolei, kroki, notatki, przekazania kontroli, co nie zadziałało, ostatni widok. Sim nie dostaje samego „anulowano”, kiedy zadanie w połowie się udało.
 
+- `DANE` — tylko w runie `<browser>` z `<data id>`: wartości slotów oddane przez decydenta.
 - `TRYB` — pierwsza linia: przeglądarka wbudowana albo desktop.
-- `WYMAGANIA` (przeglądarka) — każdy etap z typem i dowodem: `✓ 2. Katalog otwarty [stan] — URL leafly.com/strains` · `? 5. Opis komiksu [informacja] — NIEPOTWIERDZONE: bez cytatu…` · `✗ 3. Filtr ustawiony [akcja] — NIEZROBIONE: powód` (z dopiskiem `(nie da się)` przy `blocked`). W desktopie sekcja nazywa się `PLAN` i nie ma dowodów.
-- `DOWODY Z EKRANU` — potwierdzone cytaty z adresem strony i kontekstem.
+- `WYMAGANIA` (przeglądarka) — każdy etap z typem i dowodem: `✓ 2. Katalog otwarty [stan] — URL leafly.com/strains` · `✓ 5. Cena odczytana [informacja] — odczytane: 79,90 zł brutto` · `✗ 3. Filtr ustawiony [akcja] — NIEZROBIONE: powód` (z dopiskiem `(nie da się)` przy `blocked`). W desktopie sekcja nazywa się `PLAN` i nie ma dowodów.
 - `NIE ZADZIAŁAŁO` — z nagłówkiem, że to potknięcia wykonawcy, a nie cechy strony (żeby sim nie zapisywał ich jako nauczek o serwisie).
 - `START` — strona otwarta przed zadaniem (po poprzednim); nie jest częścią wyniku.
 - `PRZEBIEG` — każdy krok z efektem akcji (patrz wyżej).
 - `ZEBRANE PO DRODZE` — surowe notatki z kolejnych kroków; przy różnicach obowiązuje `WYNIK`.
 
 Statusy (`ToolResult.status`): `ok` (w przeglądarce: wszystkie wymagania potwierdzone, najwyżej informacje z `?`) · `partial` (wymaganie niezrobione albo niepotwierdzone; albo limit kroków / pętla, ale coś zebrane) · `cancelled_by_user` · `failed`. `ToolResult.data.requirements` niesie listę wymagań ze statusami. Czekanie na usera **nie** kończy zadania.
+
+## Run `<browser>`
+
+To samo, co `computer.run` w przeglądarce, ale na kontrakcie **runu** (jak [`<web>`](/capabilities/web/#subagent-web)) — do planu z milestone'ami i do wywołania z wymaganiami i danymi. Narzędzie `browser` jest zarejestrowane w `ToolMap` (walidacja planu je zna), ale nie ma go jeszcze w `capability.yaml`, więc sim nie widzi go w `{{TOOLS}}` — uczy go dopiero prompt z milestone'ami.
+
+```xml
+<browser>Otwórz quak.com.pl i odczytaj video osadzone w sliderze.
+  <data id="site-video">tytuł i adres video</data>
+  <req id="r1">odczytany tytuł video</req>
+</browser>
+```
+
+- **Wymagania**: `<req>` (i `<done_when>`) z treści albo z `call.unit.reqs` → `required` executora, czyli etapy z dowodem jak wyżej. Na koniec etap z `req = N` daje werdykt `N`-tego wymagania (`stageVerdicts`): `done` → `met` (dowód = `by`), `unconfirmed` → `unconfirmed`, reszta → `unmet` albo `blocked`; wymaganie bez etapu → `unconfirmed`.
+- **Dane**: sloty `<data id>` idą do decydenta jako `DANE DO ODDANIA`; wartości oddaje w `"done".data` (`{"site-video":"…"}`). Executor bierze tylko sloty z kontraktu, raport dostaje sekcję `DANE`, a `ToolResult.out[id] = { text, shots: [ostatni zrzut] }`. Pusty slot = nie znaleziono.
+- **Kontekst**: `subagentContext()` — `context="…"` od sima, [faza understand](/capabilities/understand/) tej tury (`call.understanding`), dane z `data-in`, wyniki starego `<plan>`.
+- W UI to ta sama karta przeglądarki (eventy `computer.*`; nazwa `browser` jest aliasem `computer.run`).
 
 ## Przeglądarka
 

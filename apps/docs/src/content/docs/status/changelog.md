@@ -7,6 +7,40 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-06 — `<browser>` jako run i understand dla wykonawców (F4)
+
+- Nowe narzędzie `browser` w capability `computer`: `computer.run` w przeglądarce na kontrakcie runu — `<req>` → etapy z dowodem → `ToolResult.reqs`, `<data id>` → `"done".data` decydenta → `ToolResult.out` (+ sekcja `DANE` w raporcie, `data.slots`). Jeszcze bez wpisu w `capability.yaml` (sim go nie widzi do czasu promptu z milestone'ami).
+- `TaskUnderstanding` z fazy understand idzie z chatu z każdym taskiem (`POST /api/tasks { understanding }`) → `Task.understanding` → nowe pole `ToolCallContext.understanding`. `computer.run`, `browser` i `web` budują kontekst przez wspólne `subagentContext()` / `understandingBrief()` (`@qwe/core`); `splitRunGoal()` zastępuje parser `<req>`/`<data>` z `<web>`.
+- Parser `<nativeapi>` i lexer: cudzysłów bez escapowania w środku wartości atrybutu nie zamyka jej (model pisał `context="… "QUAK" …"` i tag rozsypywał się na osobne narzędzia `done_when`).
+
+## 2026-12-06 — faza understand (`<understand />`, F3)
+
+- Nowe lokalne narzędzie chatu `understand` (`apps/chat/src/understand.ts`, prompt `prompts/understand.md`): prośba usera w całości, rozmowa, pamięć, umiejętności sima i pliki rozmowy → jedno wywołanie `llm.json` → `TaskUnderstanding` (kontrakt w `@qwe/core`, `loop.ts`). Sim dostaje `<nativeresult name="understand" status="ready|needs_clarification|ambiguous">` z linią `DALEJ` (planuj / pytaj).
+- `tool.result` niesie `understanding` (WS i zapis w historii); karta lokalna „rozumiem zadanie” w wątku. Pierwszy selftest chatu (`pnpm --filter @qwe/chat test`).
+
+## 2026-12-06 — computer.run bez dosłownych cytatów
+
+- Etap `info` zalicza słowo decydenta z odczytaną wartością (`value` w `stage_done` i w `stages` przy `done`), także gdy informacja jest tylko na zrzucie. Znikają: `proof_quote`, `quote` w `stages`, sprawdzanie cytatu w tekście strony, sekcja `DOWODY Z EKRANU` w raporcie i status „? niepotwierdzone” dla informacji.
+- Powód: na stronie produktu decydent miał cenę już w pierwszym kroku (zrzut, notatka), ale nie mógł zaliczyć etapu bez dosłownego fragmentu tekstu — przewijał i klikał w kółko, aż do „6 kroków bez postępu”. Etapy `action` dalej wymagają kroku, który zmienił stronę.
+
+## 2026-12-06 — computer.run czeka na ładowanie zamiast przewijać
+
+- Obserwacja przeglądarki wykrywa ładowanie w widoku (szkielet, spinner, pasek bez wartości, `aria-busy`, animacja w nieskończoność) i czeka do 4 s, zanim przeczyta stronę. Nowe pole `Observation.loading` i hinty `LOADING` / `LOADING_STUCK`.
+- Executor przy hincie `LOADING` zamienia `scroll` decydenta na `wait` 2 s. Powód: na stronie produktu (Botland) cena dochodziła pod szkieletem po reszcie strony — tekst był czytany za wcześnie, bot przewijał w kółko i kończył „6 kroków bez postępu”.
+
+## 2026-12-06 — lista kroków subagenta w UI
+
+- Nowy moduł `public/ui/steps.js`: prosta, rozwijana lista kroków (shimmer na bieżącym, treść w polu z przewijaniem) — wzór dla pętli subagentów. Pierwszy użytkownik: `<web>`; w wątku zostaje jedna linia z shimmerem, która otwiera panel.
+- Eventy `<web>` niosą teraz `name: "web"` i treść do pokazania: `web.search` ma `step` / `skipped` / `error`, `web.read` — `step`, `title`, `text` (podgląd 6000 znaków), `web.completed` — `result`, pełne `reqs[]` i `data`. `web.step`, `web.search`, `web.read` są zapisywane w SQLite (lista odtwarza się z historii).
+- Poprawka w subagencie: przeczytanie strony nie nadpisuje już treści z wyszukiwarki dla tego samego adresu (cytat z fragmentu wyszukiwania dalej się weryfikuje).
+- Tryb `--mock`: „zbadaj …” / „ustal …” → `<web>` z dwoma wymaganiami i slotem; atrapa decydenta robi szukanie → czytanie → wynik.
+
+## 2026-12-06 — subagent `<web>` (F2)
+
+- Capability `web` dostaje drugie narzędzie: `web` (tag bez kropki = run). Pętla: decydent (LLM, JSON) → `search` / `read` / `done` / `fail`. Wymagania weryfikowane w kodzie: `met` tylko z cytatem, który dosłownie występuje w pobranej treści. Oddaje `ToolResult.out` (sloty `<data>`) i `ToolResult.reqs` (werdykty z dowodem) — pierwszy unit, z którym milestone może być `achieved` z potwierdzonymi wymaganiami.
+- Działa też jako direct call: `<req>` / `<done_when>` / `<data>` w treści tagu. Opis w `capability.yaml`, więc sim widzi `<web>` w swoich narzędziach.
+- Nowe eventy `web.step`, `web.search`, `web.read`; `web.started` / `web.completed` z `mode: "agent"`. Nowe env `QWE_WEB_MODEL`, `QWE_WEB_MAX_STEPS`. Plugin ma własne testy (`pnpm --filter @qwe/plugin-web test`).
+
 ## 2026-12-06 — plan z milestone'ami (pętla understand → plan → act → observe → evaluate, F0–F1)
 
 - Nowy rodzaj bloku `<nativeapi>`: `{ kind: "milestones" }` — `<milestone>` z unitami (call = narzędzie, run = subagent), `<data id>`, `<req id kind>`, `data-in`, `after`, `run-if`. Parser na nowym lexerze (`core/lexer.ts`), kontrakty w `core/loop.ts`, walidacja + executor + raport w `core/milestones.ts`. Projekt: `design/agent-loop.md`.

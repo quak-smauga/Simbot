@@ -66,6 +66,7 @@ function reduce(t, m) {
     case 'unit.completed': case 'unit.failed': case 'unit.skipped': { const s = task.steps.find(x => x.id === m.stepId); if (s) s.status = t.split('.')[1]; break; }
     case 'tool.call': if (!task.name) task.name = m.name; if (m.name === 'web.query') task.label = `szukam: ${(m.args && m.args._) || ''}`; else if (String(m.name).startsWith('mcp.')) { const x = /^mcp\.([^.]+)\.(.+)$/.exec(m.name); task.label = x ? `${x[1]}: ${x[2]}` : `${(m.args && m.args.server) || 'mcp'}: ${(m.args && m.args.tool) || m.name.slice(4)}`; } break;
     case 'web.started': task.label = `szukam: ${m.query || ''}`; break;
+    case 'web.step': task.label = m.action === 'search' ? `szukam: ${m.query || ''}` : m.action === 'read' ? `czytam: ${String(m.url || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)}` : m.action === 'done' ? 'składam wynik' : task.label; break;
     case 'web.completed': task.label = `${(m.results || []).length} wyników · ${m.query || ''}`; break;
     case 'computer.started': task.name = 'computer.run'; task.goal = m.goal || ''; task.maxSteps = m.maxSteps || task.maxSteps; task.mode = m.mode || 'browser'; task.label = task.mode === 'desktop' ? 'biorę komputer' : 'otwieram przeglądarkę'; break;
     case 'computer.plan': if (m.budget) task.maxSteps = m.budget; task.label = m.alreadyDone ? 'cel już spełniony' : `plan: ${(m.stages || []).length} etap(y) · ~${m.estimatedSteps || '?'} kroków`; break;

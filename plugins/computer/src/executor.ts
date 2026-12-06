@@ -12,7 +12,7 @@
 //   computer.verify { ok, repair, unmet[] } — executor sprawdził „done” decydenta: czego brakuje i czy daje jedno podejście naprawcze
 //
 // WERYFIKACJA (tylko przeglądarka): status „ok” nie zależy już od słowa decydenta. Każdy etap ma typ i dowód sprawdzany w kodzie:
-// stan → warunek na adres/tekst · akcja → krok (klik/wpisanie), po którym strona się zmieniła · informacja → dosłowny cytat z tekstu strony.
+// stan → warunek na adres/tekst · akcja → krok (klik/wpisanie), po którym strona się zmieniła · informacja → słowo decydenta z odczytaną wartością (bez dosłownych cytatów: to, co widać na zrzucie, też jest odczytane).
 // „done” z niespełnionym etapem → jedno podejście naprawcze (kilka kroków), potem koniec jako partial z listą, czego nie zrobiono.
 //   computer.started niesie mode: browser|desktop — UI nazywa zadanie „przeglądarka” albo „komputer”.
 //
@@ -54,6 +54,8 @@ export interface RunOptions {
   mode?: "browser" | "desktop";
   /** Wymagania od zlecającego (<done_when> w celu) — każde musi być etapem planu i przejść weryfikację. */
   required?: string[];
+  /** Sloty danych do oddania (run <browser> z <data id>): decydent wpisuje je w "done".data, wracają w data.slots. */
+  dataOut?: { id: string; desc: string }[];
   /** Akcja wymaga potwierdzenia niezależnie od decydenta (desktop: Terminal, Ustawienia) → powód, inaczej null. */
   guard?(d: Decision): string | null;
 }
@@ -73,14 +75,10 @@ const REPAIR_STEPS = 8;
 const INTERACT = new Set(["click", "click_at", "type", "press"]);
 const KIND_PL: Record<StageKind, string> = { state: "stan", action: "akcja", info: "informacja" };
 const kindOf = (s: Stage): StageKind => s.kind ?? "state";
-/** Tekst do porównywania cytatów: małe litery, same litery i cyfry (interpunkcja, spacje i cudzysłowy nie mają znaczenia). */
-const normText = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Wymaganie od zlecającego, którego planner nie ujął w planie: typ z treści („kliknij filtr” = akcja, „podaj cenę” = informacja). */
 const guessKind = (t: string): StageKind => (/klikn|filtr|ustaw|wybierz|wpisz|posortuj|zaznacz|wyślij|użyj|przełącz/i.test(t) ? "action" : /podaj|podan|odczyt|opisz|wypisz|ile |cen[aęy]|list[aęy] /i.test(t) ? "info" : "state");
 type Verdict = { ok: true; by: string; step?: number } | { ok: false; why: string };
 type Problem = { stage: Stage; status: "unmet" | "unconfirmed"; why: string; blocked: boolean };
-/** „Miękki” problem nie psuje statusu ok: informacja podana bez cytatu (np. odczytana z obrazu) — raport ją oznacza, sim ocenia. */
-const isSoft = (p: Problem) => kindOf(p.stage) === "info" && p.status === "unconfirmed";
 
 /** Notatki „prawie takie same” (model przepisuje ten sam fakt innymi słowami) nie są nową wiedzą. */
 const words = (t: string) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length > 2));
@@ -120,6 +118,10 @@ const describeDecision = (d: Decision) => {
 /** URL bez #fragmentu i końcowego „/” — do liczenia powrotów na tę samą stronę. */
 const pageKey = (url: string) => url.replace(/#.*$/, "").replace(/\/$/, "");
 const overlayOf = (o: Observation) => o.hints.find((h) => h.startsWith("OVERLAY:"));
+/** Świeże ładowanie w widoku (hint LOADING z przeglądarki; LOADING_STUCK się nie liczy — to stały element). */
+const loadingOf = (o: Observation) => o.hints.find((h) => h.startsWith("LOADING:"));
+/** Tyle czekamy, gdy decydent chciał przewijać stronę, która jeszcze się ładuje. */
+const LOADING_WAIT_MS = 2000;
 const overlayPct = (h: string | undefined) => /(\d+)% ekranu/.exec(h ?? "")?.[1] ?? "?";
 /** Czy akcja coś zmieniła? To, co widać: adres, tytuł, początek tekstu, liczba elementów — i czy stronę zasłania nakładka (ile elementów). */
 const signature = (o: Observation) => `${pageKey(o.url)}|${o.title}|${o.elements.length}|${overlayOf(o) ? "overlay" : ""}|${o.elements.filter((e) => e.occluded).length}|${o.text.slice(0, 400)}`;
@@ -179,6 +181,8 @@ class Trace {
   visits: { url: string; title: string }[] = [];
   visitCount = new Map<string, number>();
   notes: string[] = [];
+  /** Wartości slotów danych z ostatniego "done" decydenta. */
+  slots: Record<string, string> = {};
   failures: string[] = [];
   handoffs: string[] = [];
   loops: string[] = [];
@@ -188,11 +192,6 @@ class Trace {
   stages: Stage[] = [];
   /** Każdy wykonany krok z intencją — do raportu (sim widzi przebieg, nie zgaduje). */
   history: { step: number; stage?: number; label: string; think?: string; outcome: string; action: string; ok: boolean; changed: boolean }[] = [];
-  /** Pełny tekst odwiedzonych stron (ostatni stan każdej) — tylko do sprawdzania cytatów; do modelu nie idzie. */
-  texts = new Map<string, { url: string; text: string; norm: string }>();
-  /** Potwierdzone cytaty z kontekstem — sekcja DOWODY Z EKRANU w raporcie. */
-  proofs: { stage: number; quote: string; url: string; context: string }[] = [];
-
   constructor(readonly goal: string, public budget: number, readonly mode: "browser" | "desktop" = "browser") {}
   /** Weryfikacja dowodów działa w przeglądarce; desktop zostaje przy słowie decydenta (osobny etap prac). */
   get strict() {
@@ -203,26 +202,14 @@ class Trace {
   get current() {
     return this.stages.find((s) => s.status === "todo" || s.status === "doing");
   }
-  /** Czy cytat jest w tekście którejś odwiedzonej strony? Zwraca adres i kontekst (do DOWODÓW) albo null. */
-  findQuote(quote: string): { url: string; context: string } | null {
-    const q = normText(quote);
-    if (q.length < 3) return null;
-    for (const p of [...this.texts.values()].reverse()) {
-      if (!p.norm.includes(q)) continue;
-      // kontekst z oryginalnego tekstu: szukamy pierwszego słowa cytatu, bierzemy okolicę
-      const first = quote.trim().split(/\s+/)[0].toLowerCase();
-      const at = Math.max(0, p.text.toLowerCase().indexOf(first));
-      return { url: p.url, context: p.text.slice(Math.max(0, at - 60), at + quote.length + 100).replace(/\s+/g, " ").trim() };
-    }
-    return null;
-  }
   /**
    * Czy dowód decydenta wystarcza, żeby zaliczyć etap? Zależy od typu:
    * stan — warunek `check` na bieżącej stronie; bez warunku wystarcza słowo decydenta (asserted) ·
    * akcja — krok K istnieje, był kliknięciem/wpisaniem, zmienił stronę i nie jest już dowodem innego etapu ·
-   * informacja — cytat jest w tekście którejś odwiedzonej strony.
+   * informacja — słowo decydenta; `value` (co odczytał — z tekstu albo ze zrzutu) idzie do raportu jako dowód. Dosłownego cytatu nie wymagamy:
+   *   decydent widział cenę na zrzucie i w notatce, a i tak kręcił się po stronie, szukając zdania do zacytowania.
    */
-  verifyClaim(s: Stage, c: { step?: number; quote?: string; asserted?: boolean }): Verdict {
+  verifyClaim(s: Stage, c: { step?: number; value?: string; asserted?: boolean }): Verdict {
     const kind = kindOf(s);
     const byStep = (n: number): Verdict => {
       const h = this.history.find((x) => x.step === n);
@@ -233,23 +220,17 @@ class Trace {
       if (other) return { ok: false, why: `krok ${n} (${h.label}) zaliczył już etap ${other.id} „${other.title}” — jedna akcja nie jest dowodem dwóch wymagań` };
       return { ok: true, by: `krok ${n}: ${h.label}`, step: n };
     };
-    const byQuote = (q: string): Verdict => {
-      const hit = this.findQuote(q);
-      if (!hit) return { ok: false, why: `cytatu „${q.slice(0, 60)}” nie ma w tekście odwiedzonych stron` };
-      if (!this.proofs.some((p) => p.stage === s.id && p.quote === q)) this.proofs.push({ stage: s.id, quote: q.slice(0, 120), url: hit.url, context: hit.context });
-      return { ok: true, by: `cytat „${q.slice(0, 60)}”` };
-    };
     const step = Number.isInteger(c.step) ? (c.step as number) : undefined;
-    const quote = typeof c.quote === "string" && c.quote.trim() ? c.quote.trim() : undefined;
+    const value = typeof c.value === "string" && c.value.trim() ? c.value.trim().replace(/\s+/g, " ").slice(0, 160) : undefined;
+    const said: Verdict = c.asserted ? { ok: true, by: value ? `odczytane: ${value}` : "decydent" } : { ok: false, why: "nierozliczony: decydent zakończył bez słowa o tym etapie" };
     if (kind === "action") return step === undefined ? { ok: false, why: "brak dowodu: nie wskazano kroku, w którym to kliknięto/ustawiono" } : byStep(step);
-    if (kind === "info") return quote ? byQuote(quote) : { ok: false, why: "bez cytatu z tekstu strony (np. odczytane tylko ze zrzutu)" };
+    if (kind === "info") return said;
     if (s.check) {
       const by = this.lastObs ? checkStage(s.check, this.lastObs) : null;
       return by ? { ok: true, by } : { ok: false, why: "warunek etapu nie jest spełniony na bieżącej stronie" };
     }
-    if (quote) return byQuote(quote);
     if (step !== undefined) return byStep(step);
-    return c.asserted ? { ok: true, by: "decydent" } : { ok: false, why: "nierozliczony: decydent zakończył bez słowa o tym etapie" };
+    return said;
   }
   private markDone(s: Stage, v: Extract<Verdict, { ok: true }>) {
     s.status = "done";
@@ -267,7 +248,7 @@ class Trace {
     if (!d.stage_done || !this.stages.length) return null;
     const s = this.stages.find((x) => x.id === d.stage) ?? this.current;
     if (!s || s.status === "done") return null;
-    const v: Verdict = this.strict ? this.verifyClaim(s, { step: d.proof_step, quote: d.proof_quote, asserted: true }) : { ok: true, by: "decydent" };
+    const v: Verdict = this.strict ? this.verifyClaim(s, { step: d.proof_step, value: d.value ?? d.note, asserted: true }) : { ok: true, by: "decydent" };
     if (!v.ok) {
       s.why = v.why;
       return { rejected: s, why: v.why };
@@ -287,7 +268,7 @@ class Trace {
       let p: Problem;
       if (c && c.met === false) p = { stage: s, status: "unmet", why: (c.why || "decydent: nie zrobione").slice(0, 200), blocked: c.blocked === true };
       else {
-        const v = this.verifyClaim(s, { step: c?.step, quote: c?.quote, asserted: !!c });
+        const v = this.verifyClaim(s, { step: c?.step, value: c?.value, asserted: !!c });
         if (v.ok) {
           this.markDone(s, v);
           fresh.push(s);
@@ -338,11 +319,6 @@ class Trace {
   visit(o: Observation, start = false) {
     this.lastObs = o;
     if (o.url && o.url !== "about:blank") {
-      const text = o.fullText ?? o.text;
-      const k = pageKey(o.url);
-      this.texts.delete(k); // na koniec kolejki — najświeższe strony zostają
-      this.texts.set(k, { url: o.url, text, norm: normText(text) });
-      if (this.texts.size > 12) this.texts.delete(this.texts.keys().next().value as string);
     }
     if (start) {
       this.start = { url: o.url, title: o.title };
@@ -390,6 +366,7 @@ class Trace {
       `TRYB: ${this.mode === "desktop" ? "desktop — prawdziwy komputer usera (aplikacje, okna, fokus)" : "przeglądarka wbudowana — własne okno simbota, nie przeglądarka usera; adres i treść czytane wprost ze strony"}`,
       `STATUS: ${status}`,
       `WYNIK: ${headline || "(brak)"}`,
+      ...(Object.keys(this.slots).length ? [`DANE:\n${Object.entries(this.slots).map(([k, v]) => `- ${k}: ${v}`).join("\n")}`] : []),
       `KROKI: ${this.steps}/${this.budget}${this.lastAction ? ` · ostatni: ${this.lastAction}` : ""}`,
     ];
     if (this.stages.length && this.strict) {
@@ -401,7 +378,6 @@ class Trace {
         return `✗ ${s.id}. ${s.title}${k} — NIEZROBIONE${s.blocked ? " (nie da się)" : ""}: ${s.why ?? "zadanie skończyło się wcześniej"}`;
       };
       lines.push(`WYMAGANIA (✓ potwierdzone dowodem · ? zadeklarowane, ale niepotwierdzone — nie traktuj jako pewne · ✗ niezrobione):\n${this.stages.map(row).join("\n")}`);
-      if (this.proofs.length) lines.push(`DOWODY Z EKRANU (cytaty znalezione w tekście strony):\n${this.proofs.slice(-8).map((p) => `- [${p.stage}] „${p.quote}” — ${p.url}\n  …${p.context}…`).join("\n")}`);
     } else if (this.stages.length) {
       // desktop: bez weryfikacji dowodów — ✓ zaliczony · ? niepotwierdzony (zakończone bez zaliczenia etapu) · ✗ niezrobiony
       lines.push(`PLAN (✓ zaliczony · ? niepotwierdzony: executor zakończył bez zaliczenia tego etapu — nie wiadomo, czy zrobiony${status === "ok" ? "" : " · ✗ niezrobiony"}):\n${this.stages.map((s) => `${s.status === "done" ? "✓" : s.status === "unconfirmed" || s.status === "skipped" || status === "ok" ? "?" : "✗"} ${s.id}. ${s.title}${s.status === "done" && s.doneBy ? ` (${s.doneBy})` : ""}`).join("\n")}`);
@@ -454,8 +430,8 @@ export async function runComputerTask(o: RunOptions): Promise<ToolResult> {
   const finish = (status: ComputerStatus, headline: string, fromDone = false): ToolResult => {
     if (status === "ok") for (const s of trace.closeOpen()) emit("computer.stage", { id: s.id, title: s.title, status: "unconfirmed", next: null });
     const text = trace.report(status, headline);
-    const requirements = trace.stages.map((s) => ({ id: s.id, title: s.title, kind: kindOf(s), status: s.status, by: s.doneBy, why: s.why, req: s.req }));
-    const data = { status, steps: trace.steps, url: trace.lastObs?.url, title: trace.lastObs?.title, visited: trace.visits.map((v) => v.url), notes: trace.notes, requirements };
+    const requirements = trace.stages.map((s) => ({ id: s.id, title: s.title, kind: kindOf(s), status: s.status, by: s.doneBy, why: s.why, req: s.req, ...(s.blocked ? { blocked: true } : {}) }));
+    const data = { status, steps: trace.steps, url: trace.lastObs?.url, title: trace.lastObs?.title, visited: trace.visits.map((v) => v.url), notes: trace.notes, requirements, ...(o.dataOut?.length ? { slots: trace.slots, shot: trace.lastObs?.screenshotId } : {}) };
     if (status === "ok" || (status === "partial" && fromDone)) emit("computer.completed", { result: headline, steps: trace.steps, url: trace.lastObs?.url, status, unmet: trace.stages.filter((s) => s.status === "unmet" || s.status === "unconfirmed").map((s) => ({ id: s.id, title: s.title, status: s.status, why: s.why })) });
     else if (status === "cancelled_by_user") emit("computer.cancelled", { report: text.slice(0, 600) });
     else emit("computer.failed", { error: headline, steps: trace.steps, status });
@@ -544,7 +520,7 @@ export async function runComputerTask(o: RunOptions): Promise<ToolResult> {
     const { fresh, problems } = trace.settle(claims, true);
     for (const s of fresh) emit("computer.stage", { id: s.id, title: s.title, kind: kindOf(s), status: "done", by: s.doneBy, next: null });
     for (const p of problems) emit("computer.stage", { id: p.stage.id, title: p.stage.title, kind: kindOf(p.stage), status: p.status, why: p.why, blocked: p.blocked || undefined, next: null });
-    const hard = problems.filter((p) => !isSoft(p));
+    const hard = problems;
     emit("computer.verify", { ok: !hard.length, repair: false, unmet: problems.map((p) => ({ id: p.stage.id, title: p.stage.title, kind: kindOf(p.stage), status: p.status, why: p.why })) });
     return finish(hard.length ? "partial" : "ok", result, true);
   };
@@ -555,7 +531,7 @@ export async function runComputerTask(o: RunOptions): Promise<ToolResult> {
       await call.checkpoint(); // pauza / anuluj między krokami
       let d: Decision;
       try {
-        d = await decider.decide({ goal: o.goal, context: o.context, log, memory: trace.memory(), plan: trace.planText() || undefined, expect, observation: obs, step, maxSteps: budget }, call.signal);
+        d = await decider.decide({ goal: o.goal, context: o.context, log, memory: trace.memory(), plan: trace.planText() || undefined, expect, observation: obs, step, maxSteps: budget, ...(o.dataOut?.length ? { dataOut: o.dataOut } : {}) }, call.signal);
       } catch (e) {
         if (aborted()) break;
         o.log("warn", `[computer] decider: ${(e as Error).message}`);
@@ -580,16 +556,17 @@ export async function runComputerTask(o: RunOptions): Promise<ToolResult> {
         log.push(`${step}. ✓ etap ${doneStage.id} „${doneStage.title}” zrobiony (${doneStage.doneBy})${trace.current ? ` — teraz etap ${trace.current.id}` : " — wszystkie etapy zrobione → done"}`);
       } else if (adv && d.action !== "done") {
         // dowód nie przeszedł: etap zostaje otwarty, decydent dostaje powód (przy „done” powie mu to weryfikacja niżej)
-        log.push(`${step}. ✗ etap ${adv.rejected.id} „${adv.rejected.title}” NIE zaliczony — ${adv.why}. ${kindOf(adv.rejected) === "action" ? "Najpierw wykonaj tę akcję na stronie, potem zalicz etap z \"proof_step\": numer tego kroku." : kindOf(adv.rejected) === "info" ? "Podaj \"proof_quote\": dosłowny fragment tekstu strony." : ""}`);
+        log.push(`${step}. ✗ etap ${adv.rejected.id} „${adv.rejected.title}” NIE zaliczony — ${adv.why}. ${kindOf(adv.rejected) === "action" ? "Najpierw wykonaj tę akcję na stronie, potem zalicz etap z \"proof_step\": numer tego kroku." : ""}`);
       }
 
       // koniec? W przeglądarce „done” przechodzi weryfikację: braki → jedno podejście naprawcze, potem partial z listą.
       if (d.action === "done") {
+        if (d.data && typeof d.data === "object") for (const [k, v] of Object.entries(d.data)) if (o.dataOut?.some((s) => s.id === k) && String(v ?? "").trim()) trace.slots[k] = String(v).trim().slice(0, 4000);
         const result = (d.result || "").trim() || `Zrobione. Strona: ${obs.title || obs.url}`;
         if (!trace.strict || !trace.stages.length) return finish("ok", result);
         const canRepair = !repaired && step < o.maxSteps;
         const dry = trace.settle(d.stages, false);
-        const fixable = dry.problems.filter((p) => !p.blocked && !isSoft(p));
+        const fixable = dry.problems.filter((p) => !p.blocked);
         for (const s of dry.fresh) emit("computer.stage", { id: s.id, title: s.title, kind: kindOf(s), status: "done", by: s.doneBy, next: trace.current?.id ?? null });
         if (fixable.length && canRepair) {
           repaired = true;
@@ -616,6 +593,14 @@ export async function runComputerTask(o: RunOptions): Promise<ToolResult> {
         obs = await observe(); // nie zakładamy, że user się zalogował — sprawdzamy stan
         lastProgress = step; // czas usera nie liczy się jako brak postępu
         continue;
+      }
+
+      // ŁADOWANIE: w widoku jest szkielet / spinner / pasek, a decydent chce przewijać w poszukiwaniu treści — ona dojdzie tutaj.
+      // Zamiast scrolla czekamy; jeśli „ładowanie” się nie rusza, przeglądarka da następnym razem LOADING_STUCK i scroll przejdzie.
+      const loading = loadingOf(obs);
+      if (loading && d.action === "scroll") {
+        log.push(`${step}. (scroll wstrzymany: w widoku coś się jeszcze ładuje — czekam ${LOADING_WAIT_MS} ms zamiast przewijać; szukana treść może pojawić się w tym miejscu)`);
+        d = { action: "wait", ms: LOADING_WAIT_MS, think: "strona jeszcze się ładuje (szkielet / spinner) — czekam zamiast przewijać", stage: d.stage, expect: d.expect } as Decision;
       }
 
       const key = describeDecision(d);

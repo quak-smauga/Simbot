@@ -13,14 +13,15 @@ import type { ContextKeeper } from "./context.js";
 import { LOCAL_TOOLS, recentConversations, runLocalTool, type RecapWriter } from "./recall.js";
 import { join } from "node:path";
 import { CAMERA_TOOLS, camera, runCameraTool } from "./camera.js";
-import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, resolveScope, runFileTool } from "./files.js";
+import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, listFiles, resolveScope, runFileTool } from "./files.js";
+import { UNDERSTAND_TOOLS, runUnderstand, understandInput } from "./understand.js";
 import type { AgentState, ChatBus, ChatEvents } from "./events.js";
 import { CHAIN_DEFAULT, TOOLS_DEFAULT, TOOLS_TASK, type Store } from "./store.js";
 
 /** Eventy, których nie zapisujemy do bazy (za częste albo bez wartości przy odtwarzaniu). */
 const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit"]);
 /** Z agent servera zapisujemy to, co UI odtwarza jako karty — także plan i etapy computer.run (bez nich panel po przeładowaniu gubił plan). */
-const PERSIST_AGENT = /^(task\.|plan\.|step\.|milestone\.|unit\.|req\.|data\.produced|computer\.(started|needs_user|completed|failed|cancelled|action|observation|note|loop|plan|stage|resumed|verify)|web\.(started|completed)|tool\.|hello\.)/;
+const PERSIST_AGENT = /^(task\.|plan\.|step\.|milestone\.|unit\.|req\.|data\.produced|computer\.(started|needs_user|completed|failed|cancelled|action|observation|note|loop|plan|stage|resumed|verify)|web\.(started|completed|step|search|read)|tool\.|hello\.)/;
 /** sim → sim → sim: tyle maks. ogniw po wiadomości usera. */
 type QueueItem = { name: string; action: MentionAction; by: string; joined: boolean };
 /** Migawka pamięci w prompcie odświeża się po takiej przerwie (cache promptu i tak już wygasł — odświeżenie nic nie kosztuje). */
@@ -119,7 +120,7 @@ export class ChatSession {
       if (NO_PERSIST.has(n)) return;
       if (n === "tool.result") {
         const p = payload as ChatEvents["tool.result"];
-        d.store.addEvent(id, n, { callId: p.callId, ok: p.ok, ms: p.ms, bot: p.bot, found: p.found, shots: p.shots }, p.taskId);
+        d.store.addEvent(id, n, { callId: p.callId, ok: p.ok, ms: p.ms, bot: p.bot, found: p.found, shots: p.shots, understanding: p.understanding }, p.taskId);
         return;
       }
       d.store.addEvent(id, n, payload, this.taskId ?? undefined);
@@ -218,8 +219,10 @@ export class ChatSession {
               ? runFileTool(this.filesDir, call, this.chatCaps())
               : CAMERA_TOOLS.has(call.name)
                 ? runCameraTool(call, { dataDir: this.d.dataDir, vision: !!this.chatCaps().vision })
-                : null,
-        isLocal: (name) => LOCAL_TOOLS.has(name) || FILE_TOOLS.has(name) || CAMERA_TOOLS.has(name),
+                : UNDERSTAND_TOOLS.has(call.name)
+                  ? runUnderstand(this.d.llm, call, (hint) => this.understandInput(bot, hint))
+                  : null,
+        isLocal: (name) => LOCAL_TOOLS.has(name) || FILE_TOOLS.has(name) || CAMERA_TOOLS.has(name) || UNDERSTAND_TOOLS.has(name),
         filesDir: this.filesDir,
         shotsDir: join(this.d.dataDir, "screenshots"),
         tools: (action) => this.workflow?.tools ?? (action === "task" ? TOOLS_TASK : TOOLS_DEFAULT),
@@ -234,6 +237,16 @@ export class ChatSession {
       this.runners.set(bot, r);
     }
     return r;
+  }
+  /** Materiał dla <understand />: prośba w całości, rozmowa, pamięć, umiejętności sima i pliki rozmowy. */
+  private understandInput(bot: string, hint: string) {
+    let files: string[] = [];
+    try {
+      files = listFiles(this.filesDir).map((f) => f.name);
+    } catch {
+      /* folder rozmowy jeszcze nie istnieje */
+    }
+    return understandInput({ messages: this.d.store.messages(this.id), summary: this.d.store.getSummary(this.id).summary, hint, user: this.d.bots.getUser().name, sim: bot, memory: this.memoryFor(bot), skills: this.d.bots.get(bot)?.skills ?? [], files });
   }
   /** Wzmianki w tekście (meta.mentions): simy, user, pliki i foldery tej rozmowy. `calls` = kogo user faktycznie zawołał. */
   mark(text: string, from?: string, calls?: string[]): MentionMark[] {

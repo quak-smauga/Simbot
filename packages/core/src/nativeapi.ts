@@ -73,11 +73,16 @@ export class ToolStreamParser {
   }
 }
 
-const TAG_RE = /<([a-zA-Z_][\w.-]*)((?:\s+[\w-]+="[^"]*")*)\s*(\/>|>([\s\S]*?)<\/\1>)/g;
+// Wartość atrybutu: cudzysłów w środku (bez escapowania) nie zamyka jej, jeśli po nim tag nie idzie dalej (`>`, `/>`, ` nazwa=`) —
+// model pisze context="na stronie jest "QUAK"", a stary wzorzec rozsypywał wtedy tag na osobne elementy (<done_when> jako narzędzia).
+const VAL_IN = String.raw`(?:[^"]|"(?!\s*\/?>|\s+[\w-]+=))*`;
+const VAL = `"${VAL_IN}"`;
+const TAG_RE = new RegExp(String.raw`<([a-zA-Z_][\w.-]*)((?:\s+[\w-]+=${VAL})*)\s*(\/>|>([\s\S]*?)<\/\1>)`, "g");
+const ATTR_RE = new RegExp(String.raw`([\w-]+)="(${VAL_IN})"`, "g");
 
 function parseAttrs(s: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const a of s.matchAll(/([\w-]+)="([^"]*)"/g)) out[a[1]] = decode(a[2]);
+  for (const a of s.matchAll(ATTR_RE)) out[a[1]] = decode(a[2]);
   return out;
 }
 
@@ -88,7 +93,7 @@ function parseElements(body: string): { name: string; attrs: Record<string, stri
   TAG_RE.lastIndex = 0;
   while ((m = TAG_RE.exec(body))) out.push({ name: m[1], attrs: parseAttrs(m[2]), body: decode((m[4] ?? "").trim()) });
   if (!out.length) {
-    const open = /<([a-zA-Z_][\w.-]*)((?:\s+[\w-]+="[^"]*")*)\s*>([\s\S]+)$/.exec(body);
+    const open = new RegExp(String.raw`<([a-zA-Z_][\w.-]*)((?:\s+[\w-]+=${VAL})*)\s*>([\s\S]+)$`).exec(body);
     if (open) out.push({ name: open[1], attrs: parseAttrs(open[2]), body: decode(open[3].trim()) });
   }
   return out;

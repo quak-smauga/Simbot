@@ -11,9 +11,9 @@ export type ConfirmDetail = { label: string; value: string };
 /** stage/stage_done = postęp planu (który etap i czy właśnie zrobiony), expect = co ma być widać po tej akcji (sprawdzane w następnym kroku). */
 /**
  * Dowód przy zaliczaniu etapu (stage_done): proof_step = numer kroku, którym wykonano akcję (etap „akcja”),
- * proof_quote = dosłowny fragment tekstu strony (etap „informacja”). Executor sprawdza dowód — bez niego etap nie jest zaliczony.
+ * value = odczytana informacja (etap „informacja”) — własnymi słowami, z tekstu albo ze zrzutu; executor jej nie porównuje ze stroną, idzie do raportu.
  */
-export type Decision = { note?: string; stage?: number; stage_done?: boolean; proof_step?: number; proof_quote?: string; expect?: string } & (
+export type Decision = { note?: string; stage?: number; stage_done?: boolean; proof_step?: number; value?: string; expect?: string } & (
   | { action: "navigate"; url: string; think?: string }
   | { action: "click"; target: number; think?: string; confirm?: string; details?: ConfirmDetail[] }
   | { action: "click_at"; x: number; y: number; think?: string; confirm?: string; details?: ConfirmDetail[] }
@@ -25,12 +25,12 @@ export type Decision = { note?: string; stage?: number; stage_done?: boolean; pr
   | { action: "back"; think?: string }
   | { action: "open_app"; app: string; think?: string; confirm?: string; details?: ConfirmDetail[] }
   | { action: "needs_user"; reason: "LOGIN_REQUIRED" | "CAPTCHA" | "OTHER"; message: string; think?: string }
-  | { action: "done"; result: string; think?: string; stages?: StageClaim[] }
+  | { action: "done"; result: string; think?: string; stages?: StageClaim[]; /** wartości slotów DANE DO ODDANIA (run <browser> z <data id>) */ data?: Record<string, string> }
   | { action: "fail"; error: string; think?: string }
 );
 
-/** Rozliczenie jednego etapu w "done": zrobiony (z dowodem: step albo quote) albo nie (why; blocked = nie da się, np. logowanie). */
-export type StageClaim = { id: number; met?: boolean; step?: number; quote?: string; why?: string; blocked?: boolean };
+/** Rozliczenie jednego etapu w "done": zrobiony (z dowodem: step — akcja; value — odczytana informacja) albo nie (why; blocked = nie da się, np. logowanie). */
+export type StageClaim = { id: number; met?: boolean; step?: number; value?: string; why?: string; blocked?: boolean };
 
 export interface DeciderInput {
   goal: string;
@@ -46,6 +46,8 @@ export interface DeciderInput {
   observation: Observation;
   step: number;
   maxSteps: number;
+  /** Sloty danych do oddania w "done".data (run <browser> z <data id>). */
+  dataOut?: { id: string; desc: string }[];
 }
 
 export interface Decider {
@@ -66,7 +68,7 @@ Akcje (zwróć tylko obiekt JSON, bez komentarzy wokół):
 {"action":"wait","ms":1500}                                   – gdy strona się ładuje / coś animuje
 {"action":"back"}
 {"action":"needs_user","reason":"LOGIN_REQUIRED|CAPTCHA|OTHER","message":"co user ma zrobić"}
-{"action":"done","result":"krótki raport PO POLSKU: co znalazłeś / co zrobiłeś (2–6 zdań, konkretne fakty, bez adresów URL)","stages":[{"id":3,"met":true,"step":4},{"id":4,"met":true,"quote":"THC 21%"},{"id":5,"met":false,"why":"filtr nie reagował na kliknięcie","blocked":false}]}
+{"action":"done","result":"krótki raport PO POLSKU: co znalazłeś / co zrobiłeś (2–6 zdań, konkretne fakty, bez adresów URL)","stages":[{"id":3,"met":true,"step":4},{"id":4,"met":true,"value":"THC 21%"},{"id":5,"met":false,"why":"filtr nie reagował na kliknięcie","blocked":false}]}
 {"action":"fail","error":"dlaczego się nie da"}
 
 Każda akcja może mieć "think":"krótko dlaczego" — MAKSYMALNIE 12 słów.
@@ -92,6 +94,7 @@ Zasady:
 - Zadania z kilkoma stronami („wejdź na X, potem Y i Z i porównaj”): na każdej stronie ZANIM pójdziesz dalej zapisz fakty w "note". Odwiedzasz każdą stronę RAZ. Gdy w NOTATKACH masz dane ze wszystkich — od razu "done" z porównaniem. Nie wracaj na strony z listy ODWIEDZONE, chyba że w notatkach brakuje konkretnej rzeczy z nich.
 - Wynik zadania (wynik gry, potwierdzenie wysłania, numer zamówienia) zapisz w "note" od razu, gdy go zobaczysz — nawet jeśli grasz/klikasz dalej.
 - Cel losowy („losowy komiks”, „jakaś strona”): pierwsza załadowana strona jest OK. Jeśli na zrzucie nie widać jeszcze treści — "wait", nie losuj ponownie.
+- Hint LOADING = w widoku coś się jeszcze ładuje: szkielet (szare prostokąty w miejscu treści), kręcące się kółko, pasek postępu. Brakująca treść (cena, dostępność, wyniki) najpewniej pojawi się WŁAŚNIE TAM — NIE przewijaj i nie szukaj jej gdzie indziej, daj "wait" (2000–3000 ms) i przeczytaj stronę jeszcze raz. To samo, gdy na zrzucie widać szare placeholdery albo spinner, a w TEKŚCIE brakuje tego, czego szukasz. Hint LOADING_STUCK = to „ładowanie” nie znika mimo czekania — stały element strony, działaj normalnie (scroll, click).
 - "wait" to wyjątek, nie nawyk: najwyżej raz z rzędu. Jeśli po wait obserwacja wygląda tak samo — działaj na tym, co jest (click/scroll/navigate), albo "done"/"fail". Hint OBSERVE_FALLBACK znaczy, że lista elementów jest uproszczona, ale prawdziwa — używaj jej, nie czekaj.
 PLAN I POSTĘP (gdy w wejściu jest sekcja PLAN):
 - Pracuj na bieżącym etapie (→). Do KAŻDEJ akcji dodaj "stage":N (numer etapu) i "expect":"co ma być widać po tej akcji" (max 15 słów).
@@ -99,8 +102,9 @@ PLAN I POSTĘP (gdy w wejściu jest sekcja PLAN):
   · [stan] z dopiskiem [executor sprawdza sam] — nic nie zgłaszasz. W logu zobaczysz „✓ etap N … ZALICZONY AUTOMATYCZNIE”: etap jest zrobiony na pewno, nie powtarzaj akcji, która do niego doprowadziła.
   · [stan] bez tego dopisku — gdy warunek jest spełniony NA OBSERWACJI: "stage_done":true.
   · [akcja] (ustaw filtr, posortuj, wyślij formularz) — najpierw WYKONAJ tę akcję (click / type / press na właściwej kontrolce), a gdy w logu jej efekt to zmiana strony, zalicz: "stage_done":true,"stage":N,"proof_step":K, gdzie K = numer tego kroku. Wejście na stronę albo otwarcie podstrony to NIE jest ustawienie filtra. Jeden krok nie może być dowodem dwóch etapów.
-  · [informacja] (podaj cenę, parametry, opis) — "stage_done":true,"stage":N,"proof_quote":"dosłowny fragment TEKSTU STRONY z tą informacją". Cytat ma być w języku strony, dokładnie jak na stronie (nie tłumaczenie, nie streszczenie), 3–80 znaków. Jeśli coś widzisz tylko na zrzucie (obrazek, komiks, film) — nie wymyślaj cytatu: zostaw etap bez dowodu i napisz w "result", że to opis z obrazu.
-- "done" ZAWSZE z polem "stages": rozlicz każdy etap, który w PLANIE nie ma ✓ — {"id":N,"met":true,"step":K} albo {"id":N,"met":true,"quote":"…"} albo uczciwie {"id":N,"met":false,"why":"co poszło nie tak","blocked":false}. "blocked":true tylko gdy się NIE DA (logowanie, captcha, takiej funkcji nie ma na stronie). Nie pisz w "result", że coś zrobiłeś, jeśli w logu nie ma kroku, który to zrobił.
+  · [informacja] (podaj cenę, parametry, opis) — gdy tylko WIDZISZ tę informację (w TEKŚCIE albo na zrzucie — jedno i drugie się liczy), zalicz od razu: "stage_done":true,"stage":N,"value":"to, co odczytałeś, np. 79,90 zł brutto". Własnymi słowami, krótko, konkretne wartości. NIE szukaj dosłownego zdania do zacytowania, nie przewijaj i nie klikaj po to, żeby „potwierdzić” coś, co już widzisz. Nie widzisz tej informacji nigdzie — wtedy jej szukaj; nie zgaduj wartości.
+- DANE DO ODDANIA (jeśli są w zadaniu): w "done" pole "data" z wartością każdego slotu — konkretnie i kompletnie (lista = jedna pozycja na linię: tytuł — adres — data). Tego, czego nie znalazłeś, nie wpisuj (pusty slot = nie znaleziono); nie zgaduj.
+- "done" ZAWSZE z polem "stages": rozlicz każdy etap, który w PLANIE nie ma ✓ — {"id":N,"met":true,"step":K} albo {"id":N,"met":true,"value":"odczytana informacja"} albo uczciwie {"id":N,"met":false,"why":"co poszło nie tak","blocked":false}. "blocked":true tylko gdy się NIE DA (logowanie, captcha, takiej funkcji nie ma na stronie). Nie pisz w "result", że coś zrobiłeś, jeśli w logu nie ma kroku, który to zrobił.
 - Komunikat WERYFIKACJA w logu = executor sprawdził Twoje "done" i czegoś brakuje. Zrób dokładnie to, co wymienia (masz na to kilka kroków), potem "done" jeszcze raz. Jeśli naprawdę się nie da — "done" z "met":false i "blocked":true dla tego etapu.
 - PRZED każdą akcją sprawdź, czy CEL nie jest już spełniony na ekranie. Gdy wszystkie etapy mają ✓ — "done", nie szukaj dodatkowej pracy.
 - Jak dostaniesz PRZEPLANOWANO — trzymaj się nowego planu, poprzednia strategia nie zadziałała.`;
@@ -150,6 +154,7 @@ export function llmDecider(llm: LlmAdapter, opts: { vision: boolean; model?: str
       const user = [
         `CEL: ${input.goal}`,
         input.context ? `KONTEKST (z wcześniejszych kroków):\n${input.context}` : "",
+        input.dataOut?.length ? `DANE DO ODDANIA — w "done" dodaj pole "data": {${input.dataOut.map((s) => `"${s.id}":"…"`).join(",")}}:\n${input.dataOut.map((s) => `- ${s.id}: ${s.desc}`).join("\n")}` : "",
         input.plan ? `PLAN:\n${input.plan}` : "",
         input.memory ? `PAMIĘĆ TASKA:\n${input.memory}` : "",
         input.log.length ? `OSTATNIE KROKI (${input.step}/${input.maxSteps}):\n${input.log.slice(-12).join("\n")}` : `KROK 1/${input.maxSteps} — jeszcze nic nie zrobiłeś.`,
@@ -203,6 +208,7 @@ export function mockDecider(): Decider {
         action: "done",
         note: `${o.title || o.url}: ${heads[0] ?? "bez nagłówków"}`,
         result: `Strona „${o.title || o.url}”. Nagłówki: ${heads.join("; ") || "brak"}. Linki: ${links.join(", ") || "brak"}. (tryb mock — bez LLM)`,
+        ...(input.dataOut?.length ? { data: Object.fromEntries(input.dataOut.map((s) => [s.id, `${o.title || o.url} (mock)`])) } : {}),
       };
     },
   };

@@ -24,6 +24,18 @@ const ATTR_NAME = /[A-Za-z_][\w.:-]*/y;
 
 const decode = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
+/**
+ * Koniec wartości atrybutu. Model pisze cudzysłów w środku bez escapowania (context="na stronie jest "Apokalipsa z Kacprem"") —
+ * pierwszy cudzysłów nie może zamykać, bo reszta tagu rozsypałaby się na osobne elementy. Zamyka ten, po którym tag sensownie
+ * idzie dalej: `>`, `/>`, kolejny atrybut `nazwa=` albo gołe atrybuty i `>`. Żaden nie pasuje → pierwszy (jak dawniej).
+ */
+const AFTER_VALUE = /^(?:\s*\/?>|\s+[\w-]+\s*=|(?:\s+[\w-]+)+\s*\/?>)/;
+function closingQuote(src: string, q: string, from: number): number {
+  const first = src.indexOf(q, from);
+  for (let at = first; at !== -1; at = src.indexOf(q, at + 1)) if (AFTER_VALUE.test(src.slice(at + 1, at + 200))) return at;
+  return first;
+}
+
 type OpenTag = { name: string; attrs: Record<string, string>; bare: string[]; selfClose: boolean; end: number };
 
 /** Próba odczytu tagu otwierającego od `at` (src[at] === "<"). null = to nie tag. */
@@ -55,7 +67,7 @@ function readOpen(src: string, at: number): OpenTag | null {
       i = SPACE.lastIndex;
       const q = src[i];
       if (q !== '"' && q !== "'") return null;
-      const close = src.indexOf(q, i + 1);
+      const close = closingQuote(src, q, i + 1);
       if (close === -1) return null;
       attrs[an[0]] = decode(src.slice(i + 1, close));
       i = close + 1;

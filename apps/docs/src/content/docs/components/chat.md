@@ -47,6 +47,7 @@ flowchart TB
 | `bots.ts` | `BotRegistry`: simy z `agents/`, prompt systemowy (kontrakt + persona + skille + narzędzia + pamięć + kontekst rozmowy), CRUD, profil usera, auto-tworzenie Simy. |
 | `context.ts` | Co z rozmowy idzie do modelu: skracanie starych wyników, kroczące streszczenie. |
 | `recall.ts` | Recap rozmów po ciszy, przegląd zaległych, lokalne narzędzie `memory.search`. |
+| `understand.ts` | Lokalne narzędzie `<understand />`: prośba + rozmowa + pamięć + pliki → `TaskUnderstanding` (jedno wywołanie `llm.json`, prompt `prompts/understand.md`). Zob. [understand](/capabilities/understand/). |
 | `models.ts` | Wybór modeli: `GET/PUT /api/llm`, start Ollamy, pobieranie modeli; zapis w `settings["llm"]`, przekazanie agentowi (`AgentLink.setLlm`). |
 | `files.ts` | Folder plików rozmowy (`<data>/sessions/<id>/files`, z podfolderami): zapis, lista (`listDir`, `listAll`), nowy folder, przeniesienie, usunięcie, wymiary obrazów, `@[ścieżka]` (`resolveScope`), pliki w kontekście (budżet), narzędzia `files.list` / `files.read` / `files.look`. Zob. [Pliki rozmowy](/capabilities/files/). |
 | `camera.ts` | Kamera z telefonu: osobny serwer HTTPS z tokenem (`QWE_CAM_PORT`), ostatnia klatka w pamięci, narzędzie `camera.look`. Zob. [Kamera z telefonu](/capabilities/camera/). |
@@ -61,7 +62,7 @@ flowchart TB
 Składany w `BotRegistry.systemPrompt()`:
 
 1. `prompts/system.md` — kontrakt: jak mówić (głos vs tekst), `@`, narzędzia i `<nativeapi>`.
-2. `{{TOOLS}}` — `toolsPrompt()` z deskryptorów capability, które sim ma w manifeście, plus `memory.search` i `files.*`.
+2. `{{TOOLS}}` — `toolsPrompt()` z deskryptorów capability, które sim ma w manifeście, plus `understand`, `memory.search` i `files.*`.
 3. Skille sima (`skills/*.md`).
 4. `persona.md`.
 5. Migawka pamięci (fakty o userze + notatki sima) i lista ostatnich rozmów.

@@ -21,8 +21,8 @@ Biblioteka bez stanu aplikacji. Importują ją chat, agent, CLI i pluginy. Testy
 | `nativeapi.ts` | Kontrakt modelu ze światem | `ToolStreamParser`, `parseNativeBlock()`, `nativeResult()`, `NativeBlock`, `PlanStep` |
 | `plan.ts` | Executor zależności (stary `<plan>`) | `executePlan()`, `validatePlan()`, `StepResult`, `StepStatus` |
 | `lexer.ts` | Tolerancyjne drzewo tagów z `<nativeapi>` | `lexXml()`, `innerWithout()`, `textOf()`, `XmlNode` |
-| `loop.ts` | Kontrakty pętli understand → plan → act → observe → evaluate | `MilestonePlan`, `Milestone`, `PlanUnit`, `Requirement`, `ReqVerdict`, `DataValue`, `Condition`, `ExecutionState`, `UnitContext` |
-| `milestones.ts` | Parser, walidacja, executor i raport planu z milestone'ami | `parseMilestones()`, `validateMilestonePlan()`, `executeMilestones()`, `milestoneReport()`, `isEmptyData()` |
+| `loop.ts` | Kontrakty pętli understand → plan → act → observe → evaluate | `MilestonePlan`, `Milestone`, `PlanUnit`, `Requirement`, `ReqVerdict`, `DataValue`, `Condition`, `ExecutionState`, `UnitContext`, `TaskUnderstanding` (faza understand) |
+| `milestones.ts` | Parser, walidacja, executor i raport planu z milestone'ami | `parseMilestones()`, `validateMilestonePlan()`, `executeMilestones()`, `milestoneReport()`, `isEmptyData()`; dla subagentów: `splitRunGoal()`, `subagentContext()`, `understandingBrief()` |
 | `capability.ts` | Kontrakt pluginów | `CapabilityDescriptor`, `ToolCallContext`, `ToolResult`, `WaitReason`, `toolsPrompt()` |
 | `manifest.ts` | Foldery simów | `AgentManifest`, `AgentSpec`, `loadAgentSpec()`, `listAgents()`, `createAgent()`, `writeSkill()`, `writeMemory()` |
 | `loader.ts` | Ładowanie capability | `loadCapabilities()` — `src/index.ts` w dev, `dist/index.js` w buildzie |

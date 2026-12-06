@@ -8,6 +8,7 @@ import { makePlayer, openMic } from './audio.js';
 import { createKropka } from './kropka.js';
 import { createStage, toolLabel } from './stage.js';
 import { createCards, skeleton, shimmer } from './cards.js';
+import { keepScroll } from './steps.js';
 import { makeAvatar, mountGroup, setState as setAvatarState, startBlinking } from './avatar.js';
 import { makeLogo, blinkLogos } from './logo.js';
 import { cfgOf } from './builder.js';
@@ -105,7 +106,7 @@ app.cards = createCards({
   onControl: (op, taskId) => app.net && app.net.control(op, taskId),
   onFocus(card, user) {
     $('workTitle').textContent = app.cards.kindOf(card);
-    $('workBody').innerHTML = app.cards.panelHtml(card);
+    keepScroll($('workBody'), app.cards.panelHtml(card));
     const av = $('workBody').querySelector('.flow__av'); if (av && card.bot) { const a = avatarOf(card.bot, 36, ['running', 'queued', 'pending'].includes(card.state) ? 'working' : card.state === 'waiting_user' ? 'confused' : card.state === 'failed' ? 'error' : 'idle'); if (a) av.append(a); }
     if (isDesktop() && user) work.open(true);
   },

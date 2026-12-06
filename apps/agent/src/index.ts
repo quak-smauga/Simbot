@@ -2,7 +2,7 @@
 //   GET  /health                     docker healthcheck, bez zależności
 //   GET  /api/identity /api/status   kto / stan
 //   GET  /api/capabilities[/:name]   descriptory + tools (chat buduje z tego prompt)
-//   POST /api/tasks                  { sessionId?, block: NativeBlock } → 202 { taskId }
+//   POST /api/tasks                  { sessionId?, block: NativeBlock, understanding?: TaskUnderstanding } → 202 { taskId }
 //   GET  /api/tasks[/:id]            inspekcja
 //   POST /api/tasks/:id/cancel|pause|resume
 //   GET  /api/events?since&sessionId&taskId      log, cursor
@@ -16,7 +16,7 @@
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
-import { Router, builtinPluginDir, commonConfig, createLlm, json, listAgents, loadAgentSpec, loadCapabilities, readCapabilityYaml, readJson, serveStatic, sse, type LlmSelection, type NativeBlock } from "@qwe/core";
+import { Router, builtinPluginDir, commonConfig, createLlm, json, listAgents, loadAgentSpec, loadCapabilities, readCapabilityYaml, readJson, serveStatic, sse, type LlmSelection, type NativeBlock, type TaskUnderstanding } from "@qwe/core";
 import { McpManager } from "@qwe/mcp";
 import { AgentRuntime } from "./runtime.js";
 
@@ -85,10 +85,10 @@ r.get("/api/capabilities/:name", (q, res) => {
 });
 
 r.post("/api/tasks", async (q, res) => {
-  const body = await readJson<{ sessionId?: string; requestedBy?: string; agent?: string; block?: NativeBlock }>(q);
+  const body = await readJson<{ sessionId?: string; requestedBy?: string; agent?: string; block?: NativeBlock; understanding?: TaskUnderstanding }>(q);
   const b = body.block;
   if (!b || (b.kind === "direct" && !b.calls?.length) || (b.kind === "plan" && !b.steps?.length) || (b.kind === "milestones" && !b.units?.length)) return json(res, { error: "wymagane block: {kind:'direct',calls:[…]} | {kind:'plan',steps:[…]} | {kind:'milestones',milestones:[…],units:[…]}" }, 400);
-  const task = rt.submit(b, { sessionId: body.sessionId, requestedBy: body.requestedBy, agent: body.agent });
+  const task = rt.submit(b, { sessionId: body.sessionId, requestedBy: body.requestedBy, agent: body.agent, understanding: body.understanding && typeof body.understanding === "object" ? body.understanding : undefined });
   json(res, { taskId: task.id, state: task.state }, 202);
 });
 r.get("/api/tasks", (q, res) => json(res, { tasks: rt.list().filter((t) => !q.query.get("sessionId") || t.sessionId === q.query.get("sessionId")).slice(0, 100) }));

@@ -9,7 +9,7 @@
 //   tool (cudze)       → pomijam
 // Na początku: streszczenie starszej części rozmowy (jeśli jest). Sąsiednie tury tej samej roli sklejam, ale każdy kawałek
 // zostaje osobnym blokiem (Turn.parts) — dzięki temu początek historii jest bajt w bajt taki sam co turę i łapie się w cache.
-import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type PlanStep, type Turn, MENTION_ACTIONS, tagMentions, type MentionMark } from "@qwe/core";
+import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type PlanStep, type TaskUnderstanding, type Turn, MENTION_ACTIONS, tagMentions, type MentionMark } from "@qwe/core";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileParts, filesBudget } from "./files.js";
@@ -18,7 +18,7 @@ import type { ChatBus } from "./events.js";
 import { CONTEXT, compactToolResult } from "./context.js";
 import type { FoundConversation } from "./recall.js";
 
-type LocalResult = { text: string; found?: FoundConversation[]; files?: string[]; /** obrazy z narzędzia (camera.look) — id w <data>/screenshots */ shots?: string[] };
+type LocalResult = { text: string; ok?: boolean; found?: FoundConversation[]; files?: string[]; /** obrazy z narzędzia (camera.look) — id w <data>/screenshots */ shots?: string[]; /** understand: znaczenie zadania — do karty w UI */ understanding?: TaskUnderstanding };
 import type { MessageRow, Store } from "./store.js";
 
 import { TOOLS_DEFAULT, TOOLS_TASK } from "./store.js";
@@ -48,7 +48,7 @@ export interface BotRunnerOptions {
   room?: () => string[] | null;
   /** Wzmianki w tekście (meta.mentions) — przy zapisie odpowiedzi i dla starych wiadomości bez meta. `from` = sim. */
   mark?: (text: string, from?: string) => MentionMark[];
-  /** Narzędzia wykonywane w chat serverze (memory.search, files.*). Zwraca <nativeresult> albo null, gdy to nie lokalne narzędzie. */
+  /** Narzędzia wykonywane w chat serverze (memory.search, files.*, understand). Zwraca <nativeresult> albo null, gdy to nie lokalne narzędzie. */
   local?: (call: NativeCall) => Promise<LocalResult | null> | LocalResult | null;
   /** Budżet narzędzi na jedną wypowiedź (workflow rozmowy); bez niego TOOLS_DEFAULT, a dla zlecenia TOOLS_TASK. */
   tools?: (action: MentionAction) => number;
@@ -61,6 +61,8 @@ export class BotRunner {
   private turn = 0;
   /** Aktualnie wykonywany task w agent serverze (do komend głosowych / przycisków). */
   activeTaskId: string | null = null;
+  /** Wynik <understand /> w tej turze — idzie z każdym taskiem do agenta, subagenci dokładają go do kontekstu. Nowa tura = od zera. */
+  private understanding: TaskUnderstanding | undefined;
 
   constructor(private o: BotRunnerOptions) {}
 
@@ -170,6 +172,7 @@ export class BotRunner {
     this.abort = new AbortController();
     const signal = this.abort.signal;
     this.turn++;
+    this.understanding = undefined;
     bus.emit("agent.thinking", { turn: this.turn, bot });
     bus.emit("agent.state", { state: "thinking", bot });
     const mode = source === "stt" ? "[tryb: GŁOS — odpowiadaj krótko, tylko mówione słowa, bez markdownu]" : "[tryb: TEKST — czat; markdown renderuje się (listy, **pogrubienia**, tabele, kod) — używaj, gdy porządkuje odpowiedź]";
@@ -287,7 +290,9 @@ export class BotRunner {
         const found = rs.flatMap((r) => r.found ?? []);
         const files = rs.flatMap((r) => r.files ?? []);
         const shots = rs.flatMap((r) => r.shots ?? []);
-        bus.emit("tool.result", { callId, ok: true, ms: Date.now() - t0, text, bot, found, shots });
+        const understanding = rs.find((r) => r.understanding)?.understanding;
+        if (understanding) this.understanding = understanding;
+        bus.emit("tool.result", { callId, ok: rs.every((r) => r.ok !== false), ms: Date.now() - t0, text, bot, found, shots, ...(understanding ? { understanding } : {}) });
         return { text, files, shots };
       }
     }
@@ -295,7 +300,7 @@ export class BotRunner {
       const r = await link.submit(block, this.o.sessionId, bot, (taskId) => {
         this.activeTaskId = taskId;
         bus.emit("agent.state", { state: "working", taskId, bot });
-      });
+      }, { understanding: this.understanding });
       // pełny wynik narzędzi zawsze (także po anulowaniu: raport z tego, co zdążyło się zrobić), pod nazwą narzędzia
       ok = r.ok;
       // obrazy oddane przez narzędzie (MCP: bloki image → data.images = id zrzutów) — model zobaczy je w następnym kroku
@@ -348,7 +353,7 @@ export class BotRunner {
           const r = await link.submit({ kind: "direct", calls: [call] }, this.o.sessionId, bot, (id) => {
             this.activeTaskId = taskId = id;
             bus.emit("agent.state", { state: "working", taskId: id, bot });
-          });
+          }, { understanding: this.understanding });
           const p = r.parts[0];
           ok = r.ok;
           text = p ? nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status }) : nativeResult(st.name, `Błąd: ${r.error ?? r.state}`, { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });

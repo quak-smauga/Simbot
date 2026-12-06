@@ -38,11 +38,12 @@
 
 ## Capabilities
 - [Przegląd](/capabilities/overview/)
-- [web.query](/capabilities/web/)
+- [web.query i subagent <web>](/capabilities/web/)
 - [computer.run](/capabilities/computer/)
 - [skill.save](/capabilities/skills/)
 - [Serwery MCP](/capabilities/mcp/): wiele serwerów Model Context Protocol, tagi mcp.<serwer>.<narzędzie>
 - [Kamera z telefonu](/capabilities/camera/): telefon jako oko simów, serwer HTTPS z tokenem, narzędzie camera.look
+- [understand — co właściwie zlecono](/capabilities/understand/)
 - [Pamięć i memory.search](/capabilities/memory/)
 - [Napisz własną capability](/capabilities/writing-plugins/)
 

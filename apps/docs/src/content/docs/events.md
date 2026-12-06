@@ -55,6 +55,7 @@ Zasada obserwatora: **nie streamujemy każdego odczytu DOM**. Event, gdy zmieni�
 | step | `step.started` · `step.completed` · `step.failed` · `step.skipped` | `stepId`, `name`, `ms`, `data`, `error`, `reason` |
 | tool | `tool.call` · `tool.result` | `name`, `args` / `ok`, `status`, `ms`, `data`, `error` |
 | web | `web.started` · `web.progress` · `web.completed` | zapytanie, provider, źródła |
+| web (subagent `<web>`, wszystkie z `name: "web"`) | `web.started` · `web.step` · `web.search` · `web.read` · `web.progress` · `web.completed` | `started`: `query` (cel), `mode: "agent"`, `reqs`, `dataOut`; `step`: `step`, `action` (`search` · `read` · `done` · `fail`), `query`, `url`, `think`; `search`: `step`, `query`, `provider`, `ms`, `results[]`, `skipped`, `error`; `read`: `step`, `url`, `title`, `ok`, `chars`, `text` (podgląd); `completed`: `status` (`ok` · `partial` · `failed`), `result`, `reqs[]` (`id`, `text`, `status`, `evidence`, `why`), `data`, `results[]` |
 | computer | `computer.started` · `plan` · `stage` · `verify` · `observation` · `action` · `note` · `loop` · `resumed` · `completed` · `failed` · `cancelled` | `started`: `goal`, `maxSteps`, `mode` (`browser` \| `desktop`); `observation`: `url`, `title`, `screenshotId`, `hints`, `elements`; `action`: `step`, `action`, `label`, `status` (`started`, potem jeden event `completed` \| `failed` po nowej obserwacji), `error`, `outcome` (co akcja dała: „PRZEKIEROWANO na …”, „bez zmian”, „trafiono w: …”), `url` (adres po akcji); `plan`: `stages[]` (`id`, `title`, `doneWhen`, `kind`, `check`, `req`, `by`, `status`), `budget`; `stage`: `id`, `title`, `kind` (`state` \| `action` \| `info`), `status` (`done` \| `unconfirmed` \| `unmet`; `skipped` tylko w starych zapisach), `by` (dowód), `auto` (zaliczony przez executor z warunku planu), `why` (czemu nie zaliczono), `blocked`, `next`; `verify`: `ok`, `repair` (czy executor daje podejście naprawcze), `steps`, `unmet[]` (`id`, `title`, `kind`, `why`); `completed`: `result`, `steps`, `status` (`ok` \| `partial` — wynik jest, ale nie wszystkie wymagania), `unmet[]` |
 | skills | `skill.saved` | `agent`, `name`, `description`, `path`, `chars` → chat przeładowuje prompt sima |
 | mcp | `mcp.catalog` | `name`, `transport`, `state`, `error`, `tools`, `resources`, `prompts` — bez `taskId`; chat czyści cache promptów i wysyła `mcp.status` do lobby |
@@ -67,7 +68,7 @@ Typowana mapa `ChatEvents` w `apps/chat/src/events.ts`. Eventy agenta są re-emi
 |---|---|
 | user | `user.utterance` · `user.heard` · `user.text` · `user.level` · `user.interrupt` · `user.command` |
 | sim | `agent.state` · `bot.turn` · `agent.thinking` · `agent.error` · `assistant.message` · `mention.user` · `mention.absent` · `chain.limit` · `tools.limit` |
-| narzędzia | `tool.call` · `tool.result` (po stronie chatu: `callId`, `taskId`, `bot`, `found`, `shots`) |
+| narzędzia | `tool.call` · `tool.result` (po stronie chatu: `callId`, `taskId`, `bot`, `found`, `shots`, `understanding`) |
 | mowa | `say.start` · `say.text` · `say.end` · `voice.chunk` · `voice.end` · `voice.played` · `voice.abort` |
 | rozmowa | `session.voice` · `session.title` · `session.reset` · `session.members` · `session.workflow` · `memory.saved` |
 
@@ -78,7 +79,7 @@ Typowana mapa `ChatEvents` w `apps/chat/src/events.ts`. Eventy agenta są re-emi
 | Gdzie | Co |
 |---|---|
 | `data/agent-events.jsonl` | wszystkie eventy agenta (append-only) |
-| SQLite `events` | z agenta: `task.*`, `plan.*`, `step.*`, `milestone.*`, `unit.*`, `req.*`, `data.produced`, `tool.*`, `web.started/completed`, `computer.{started, needs_user, completed, failed, cancelled, action, observation, note, loop}`; bez szumu z chatu (`say.*`, `voice.*`, `user.level`, `agent.state`…) |
+| SQLite `events` | z agenta: `task.*`, `plan.*`, `step.*`, `milestone.*`, `unit.*`, `req.*`, `data.produced`, `tool.*`, `web.{started, completed, step, search, read}`, `computer.{started, needs_user, completed, failed, cancelled, action, observation, note, loop}`; bez szumu z chatu (`say.*`, `voice.*`, `user.level`, `agent.state`…) |
 
 Po reloadzie UI odtwarza karty z `GET /api/sessions/:id` → `events`.
 

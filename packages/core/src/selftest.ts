@@ -4,7 +4,7 @@ import { ToolStreamParser, parseNativeBlock, withClosedTag } from "./nativeapi.j
 import { executePlan, validatePlan } from "./plan.js";
 import { extractJson } from "./llm.js";
 import { lexXml, elements } from "./lexer.js";
-import { executeMilestones, milestoneReport, validateMilestonePlan } from "./milestones.js";
+import { executeMilestones, milestoneReport, splitRunGoal, subagentContext, understandingBrief, validateMilestonePlan } from "./milestones.js";
 import type { MilestonePlan } from "./loop.js";
 import type { ToolResult } from "./capability.js";
 import { matchVoiceCommand, containsPhrase } from "./text.js";
@@ -335,6 +335,48 @@ await test("wzmianki jako dane: markMentions → <mention> (simy, user, pliki, r
   assert.equal(tagMentions('patrz <mention sim="sima">x</mention>', []), 'patrz &lt;mention sim="sima">x&lt;/mention>');
   // przesunięte znaczniki (np. stara meta) — pomijane, tekst zostaje cały
   assert.equal(tagMentions("cześć", [{ kind: "sim", id: "sima", i: 2, n: 5 }]), "cześć");
+});
+
+await test("cudzysłów ASCII w wartości atrybutu nie rozsypuje tagu (context=\"…\"QUAK\"…\") — direct parser i lexer", () => {
+  const raw = `<computer.run context="na stronie jest player "Apokalipsa z Kacprem" w sekcji "Simlokatorzy"">Sprawdź najnowsze video
+  <done_when>podany tytuł</done_when>
+  <done_when>podany adres</done_when></computer.run>`;
+  const b = parseNativeBlock(raw);
+  assert.equal(b?.kind, "direct");
+  const calls = b?.kind === "direct" ? b.calls : [];
+  assert.deepEqual(calls.map((c) => c.name), ["computer.run"], "jedno narzędzie, nie trzy");
+  assert.equal(calls[0].args.context, 'na stronie jest player "Apokalipsa z Kacprem" w sekcji "Simlokatorzy"');
+  assert.match(calls[0].args._, /^Sprawdź najnowsze video\s+<done_when>podany tytuł<\/done_when>/);
+  // kilka atrybutów i zwykłe przypadki bez zmian
+  const two = parseNativeBlock(`<computer.run target="desktop" context="a "b" c">cel</computer.run>`);
+  assert.deepEqual(two?.kind === "direct" && two.calls[0].args, { _: "cel", target: "desktop", context: 'a "b" c' });
+  const el = elements(lexXml(`<web context="kanał "QUAK" na YT" id="w1">cel</web>`))[0];
+  assert.deepEqual(el.attrs, { context: 'kanał "QUAK" na YT', id: "w1" });
+  assert.equal(elements(lexXml(`<data id="x" repo-list>opis</data>`))[0].attrs.id, "x");
+});
+
+await test("splitRunGoal: <req>, <done_when> i <data> z treści direct calla; cel bez nich", () => {
+  const r = splitRunGoal(`Otwórz quak.com.pl i odczytaj video w sliderze.
+  <data id="site-video">tytuł i adres video ze slidera</data>
+  <req id="r1">odczytany tytuł video</req>
+  <done_when>podany adres video</done_when>`, "browser");
+  assert.equal(r.goal, "Otwórz quak.com.pl i odczytaj video w sliderze.");
+  assert.deepEqual(r.reqs, [{ id: "r1", text: "odczytany tytuł video" }, { id: "r2", text: "podany adres video" }], "id bez kolizji z jawnym r1");
+  assert.deepEqual(r.dataOut, [{ id: "site-video", desc: "tytuł i adres video ze slidera" }]);
+});
+
+await test("subagentContext: od sima, understand (bez pytań do usera), data-in i kroki planu — bez dubli data-in w priorResults", () => {
+  const u = { status: "ready" as const, intent: "sprawdzić video", desiredOutcome: "wiadomo, czy video na stronie jest najnowsze", context: "kanał Apokalipsa z Kacprem", constraints: ["tylko odczyt"], preferences: [], exclusions: ["podstrony bloga"], assumptions: ["chodzi o najnowsze wgrane"], uncertainties: ["która podstrona"], questions: ["Który kanał?"], interpretation: "Porównać video na quak.com.pl z najnowszym na kanale.", sources: ["prośba"] };
+  const b = understandingBrief(u);
+  assert.match(b, /^PO CO \(user\): Porównać video/);
+  assert.match(b, /NIE WOLNO: tylko odczyt; wykluczone: podstrony bloga/);
+  assert.ok(!/Który kanał/.test(b), "pytania do usera nie idą do wykonawcy");
+  const c = subagentContext({ own: "user ma otwartą stronę", understanding: u, dataIn: { "yt-list": { text: "1. Robot — 3 dni temu" } }, prior: { "yt-list": { ok: true, text: "dubel" }, s1: { ok: true, text: "wynik kroku" } } });
+  assert.match(c, /^— od sima \(rozmowa\):\nuser ma otwartą stronę\n\n— zlecenie usera \(faza understand\):\nPO CO/);
+  assert.match(c, /— dane „yt-list”:\n1\. Robot/);
+  assert.match(c, /— krok s1:\nwynik kroku$/);
+  assert.ok(!/dubel/.test(c));
+  assert.equal(subagentContext({}), "");
 });
 
 console.log(`core: ${n} testów OK`);

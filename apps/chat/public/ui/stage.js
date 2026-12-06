@@ -6,7 +6,7 @@
 // bot.turn · say.* · tool.call / tool.result · agent.state.
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const AV = { idle: 'idle', thinking: 'thinking', speaking: 'speaking', working: 'working' };
-const TOOL_PL = { 'camera.look': 'patrzy', 'memory.search': 'przypomina sobie', 'web.query': 'szuka', 'computer.run': 'klika' };
+const TOOL_PL = { 'camera.look': 'patrzy', 'memory.search': 'przypomina sobie', understand: 'myśli nad zadaniem', 'web.query': 'szuka', 'computer.run': 'klika', browser: 'klika' };
 const CAP_MAX = 220;
 
 /** Wartość argumentu jako krótki tekst: liczby i słowa wprost, `*_ms` z jednostką, listy ruchów po przecinku. */

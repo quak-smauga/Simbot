@@ -9,6 +9,7 @@ sources:
   - apps/chat/public/widget.html
   - apps/chat/public/ui/app.js
   - apps/chat/public/ui/cards.js
+  - apps/chat/public/ui/steps.js
 ---
 
 UI to statyczne pliki serwowane przez chat — **vanilla JS, ES modules, bez bundlera**. Ten sam kod działa w przeglądarce i w oknach Electrona (`window.qwe` istnieje tylko w desktopie).
@@ -20,6 +21,7 @@ UI to statyczne pliki serwowane przez chat — **vanilla JS, ES modules, bez bun
 | `app.js` | Główny widok: sidebar (simy + rozmowy), wątek, composer z `@`, panel work (desktop), głos, lobby WS. |
 | `widget.js` / `widget.css` | Widget Electrona: kropka ↔ karta, stany, sterowanie zadaniem. Entry: `widget.html`. |
 | `cards.js` | Karty zadań w wątku: skończone kroki (✓ + czas, ostatnie 3) i pod nimi bieżący jako shimmer z licznikiem; po końcu jedna linia podsumowania. Klik → szczegóły (desktop: panel obok, mobile: inline). Panel otwiera się sam tylko przy `task.waiting`. W panelu pod każdą akcją `computer.run` jest jej efekt (`outcome` z eventu: „PRZEKIEROWANO na …”, „bez zmian”, „trafiono w: …”), a etapy planu mają `✓` z dowodem (`zaliczony: URL …`), `?` niepotwierdzony albo `✗` niezrobiony z powodem. Zadanie ze statusem `partial` to w wątku `⚠ … · częściowo · 2/3 wymagań` (nie „błąd”); `computer.verify` jest w przebiegu jako „🔎 weryfikacja: …”. Kryteria `<done_when>` są wycinane z wyświetlanego celu. Eksportuje też `shimmer()` — `app.js` używa go do zaślepki „myśli…” pod simem przy `agent.state: thinking`, którą pierwsza delta `say.text` zamienia w odpowiedź. Model karty z eventów `task.*`, `plan.*`, `step.*`, `tool.*`, `web.*`, `computer.*`. Obraz z wyniku narzędzia (`tool.result.shots`: `camera.look`, MCP) pokazuje się jako miniatura w wierszu karty i w pełnym rozmiarze w szczegółach. |
+| `steps.js` | Lista kroków subagenta — wzór dla pętli (`<web>`, docelowo przeglądarka). Jeden wiersz na krok: bieżący jako shimmer z licznikiem, skończony z ✓ i krótką metą; wiersz z treścią rozwija się kliknięciem (Enter / spacja), treść siedzi w polu z własnym przewijaniem (`scrollBox`, maks. 220 px). Stan poza DOM-em, bo panel przerysowuje się w całości: co rozwinięte (`opened`), co już weszło (`seen` — animacja wejścia raz), przewinięcie pól (`keepScroll()` + `data-keep`). Eksport: `stepList()`, `scrollBox()`, `keepScroll()`. |
 | `sims.js` | Dodawanie sima i strona sima: kim jest, co umie, jak pracuje (skille), co pamięta. |
 | `pages.js` | Onboarding usera, workflowy (lista z plakietką limitu + edytor z przełącznikiem „simy wołają się bez Ciebie”: 3 · 10 · 30 · Do Stopu), puste stany. |
 | `builder.js` / `avatar.js` | Konstruktor awatara i render awatara (kształt, oczy, usta, akcesoria, wzór, animacja). |

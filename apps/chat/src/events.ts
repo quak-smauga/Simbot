@@ -3,7 +3,7 @@
 // W rozmowie może być wielu simów — eventy sima niosą `bot` (kto mówi / pracuje).
 // Eventy z agent servera przychodzą SSE i są re-emitowane 1:1 pod swoją nazwą (payload = AgentEvent).
 import type { FoundConversation } from "./recall.js";
-import type { AgentEvent, EventBus, MentionAction, MentionMark } from "@qwe/core";
+import type { AgentEvent, EventBus, MentionAction, MentionMark, TaskUnderstanding } from "@qwe/core";
 import type { VoiceEvents } from "@qwe/voice";
 
 export type AgentState = "idle" | "listening" | "thinking" | "speaking" | "working" | "waiting_user";
@@ -37,7 +37,7 @@ export interface ChatEvents extends VoiceEvents {
 
   // ── narzędzia (po stronie chatu: wywołanie → task w agent serverze → wynik) ──
   "tool.call": { callId: string; taskId?: string; block: unknown; bot: string };
-  "tool.result": { callId: string; taskId?: string; ok: boolean; ms: number; text: string; bot: string; /** obrazy z wyniku (camera.look, MCP) — id w /api/screenshots/:id, do miniatury na karcie */ shots?: string[]; /** lokalne narzędzia (memory.search): co znaleziono — do rozwijanej karty w UI */ found?: FoundConversation[] };
+  "tool.result": { callId: string; taskId?: string; ok: boolean; ms: number; text: string; bot: string; /** obrazy z wyniku (camera.look, MCP) — id w /api/screenshots/:id, do miniatury na karcie */ shots?: string[]; /** lokalne narzędzia (memory.search): co znaleziono — do rozwijanej karty w UI */ found?: FoundConversation[]; /** understand: znaczenie zadania (status, intencja, stan docelowy, założenia, pytania) — do karty w UI */ understanding?: TaskUnderstanding };
 
   // ── z agent servera (mirror) — nazwa = e.type, payload = cała koperta ──
   "agent.event": AgentEvent;

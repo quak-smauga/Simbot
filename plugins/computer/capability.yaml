@@ -26,8 +26,8 @@ tools:
       <done_when>jesteś na stronie jednej odmiany</done_when>
       <done_when>kliknięty co najmniej jeden filtr w katalogu i lista się zmieniła</done_when>
       <done_when>podane: typ, THC, główne efekty</done_when></computer.run>
-      Wykonawca nie może żadnego kryterium pominąć i musi każde udowodnić (krok albo cytat ze strony). Proste zadanie („otwórz xkcd”) nie potrzebuje kryteriów.
-      Raport ma sekcję WYMAGANIA: ✓ potwierdzone dowodem · ? zadeklarowane, ale niepotwierdzone (np. opis odczytany z obrazka) — nie podawaj tego userowi jako pewnik ·
+      Wykonawca nie może żadnego kryterium pominąć i musi każde rozliczyć (akcję — krokiem, który ją wykonał; informację — odczytaną wartością). Nie proś o dosłowne cytaty ze strony: wystarczy „podane: cena brutto”. Proste zadanie („otwórz xkcd”) nie potrzebuje kryteriów.
+      Raport ma sekcję WYMAGANIA: ✓ potwierdzone dowodem · ? zadeklarowane, ale niepotwierdzone — nie podawaj tego userowi jako pewnik ·
       ✗ niezrobione (z powodem). STATUS partial = wynik jest, ale nie wszystko się udało: powiedz userowi wprost, czego brakuje.
       Jeśli strona wymaga logowania, wykonawca sam zatrzyma się i poprosi usera — nie podawaj haseł.
       Operacje wrażliwe (wysłanie formularza, zakup, usunięcie) wykonawca potwierdza z userem.

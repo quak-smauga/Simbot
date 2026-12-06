@@ -4,7 +4,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Frame, Page } from "playwright";
-import { FRAME_SRC, HIT_SRC, OBSERVE_BASIC_SRC, OBSERVE_SRC } from "./observe-script.js";
+import { FRAME_SRC, HIT_SRC, LOADING_SRC, OBSERVE_BASIC_SRC, OBSERVE_SRC } from "./observe-script.js";
+
+/** Miejsce w widoku, które wygląda na ładujące się: szkielet · spinner · pasek · aria-busy · animacja. box = [x, y, w, h] w ułamkach widoku. */
+export interface LoadingSpot {
+  kind: string;
+  name: string;
+  box: number[];
+}
 
 export interface Observation {
   url: string;
@@ -17,6 +24,8 @@ export interface Observation {
   fullText?: string;
   /** Heurystyki stanu — podpowiedzi dla decydenta. */
   hints: string[];
+  /** Co w widoku jeszcze się ładuje (szkielet, spinner, pasek) — z tego powstaje hint LOADING / LOADING_STUCK. */
+  loading?: LoadingSpot[];
   screenshot: Buffer;
   /** Ustawiane przez executor po zapisaniu screenshotu (UI pobiera po id). */
   screenshotId?: string;
@@ -55,6 +64,9 @@ const ATTR = "data-qwe-id";
 const LINK_NAV_MS = 3000;
 /** Najkrótszy oddech po akcji, zanim uznamy stronę za ustaloną. */
 const SETTLE_MIN_MS = 250;
+/** Tyle obserwacja czeka, aż z widoku znikną szkielety / spinnery / paski (cena pod szkieletem dochodzi sekundę po reszcie strony). */
+const LOADING_WAIT_MS = 4000;
+const LOADING_POLL_MS = 250;
 /** Pełny tekst strony dla executora (warunki etapów). */
 const FULL_TEXT_CHARS = 120_000;
 /** Ramki (iframe): ile największych widocznych ramek przeglądamy, ile elementów z każdej, od jakiego numeru idą ich [N]. */
@@ -311,6 +323,7 @@ export class BrowserRuntime {
     const { maxElements = 70, textChars = 2400 } = opts;
     // Skrypt DOM jako STRING: tsx/esbuild w dev owija funkcje helperem __name, którego nie ma w przeglądarce.
     const run = <T,>(src: string, arg: unknown) => page.evaluate<T>(`(${src})(${JSON.stringify(arg)})`);
+    const waited = await this.waitLoaded(page);
     const snap = await run<Omit<Observation, "screenshot" | "observationId" | "at">>(OBSERVE_SRC, { ATTR, maxElements, textChars, fullChars: FULL_TEXT_CHARS }).catch(async (e: Error) => {
       this.opts.log("warn", `[computer] observe: ${e.message.split("\n")[0]}`);
       // awaryjnie: najprostsza lista linków/przycisków, żeby decydent miał na czym działać
@@ -323,7 +336,41 @@ export class BrowserRuntime {
     const rest = framed.filter((e) => !CLOSE_NAME.test(e.name));
     const elements = [...closers, ...snap.elements.slice(0, Math.max(0, maxElements - framed.length)), ...rest];
     const screenshot = await page.screenshot({ type: "jpeg", quality: 55 }).catch(() => Buffer.alloc(0));
-    return { ...snap, elements, screenshot, observationId: `obs_${++this.obsSeq}`, at: Date.now() };
+    const hints = [...snap.hints, ...this.loadingHints(snap.url, ("loading" in snap ? snap.loading : undefined) ?? [], waited)];
+    return { ...snap, hints, elements, screenshot, observationId: `obs_${++this.obsSeq}`, at: Date.now() };
+  }
+
+  /**
+   * Zanim przeczytamy stronę: jeśli w widoku coś się ładuje (szkielet, spinner, pasek), czekamy, aż zniknie — maks. LOADING_WAIT_MS.
+   * Bez tego obserwacja łapała tekst sprzed doładowania (Botland: cała strona jest, a cena jeszcze pod szkieletem) i decydent szukał ceny przewijaniem.
+   * To samo ładowanie, które już raz przeczekaliśmy do końca limitu (`stuck`), nie jest czekane drugi raz — to stały element strony.
+   */
+  private async waitLoaded(page: Page): Promise<number> {
+    const spots = () => page.evaluate<LoadingSpot[]>(`(${LOADING_SRC})()`).catch(() => [] as LoadingSpot[]);
+    const t0 = Date.now();
+    let now = await spots();
+    if (!now.length || this.isStuck(page.url(), now)) return 0;
+    while (now.length && Date.now() - t0 < LOADING_WAIT_MS) {
+      await page.waitForTimeout(LOADING_POLL_MS);
+      now = await spots();
+    }
+    // doładowana treść potrafi przesunąć układ — chwila na ułożenie, zanim czytamy
+    if (!now.length) await page.waitForTimeout(120);
+    return Date.now() - t0;
+  }
+  private stuck: { url: string; sig: string } | null = null;
+  private sigOf = (spots: LoadingSpot[]) => [...new Set(spots.map((s) => `${s.kind}:${s.name}`))].sort().join("|");
+  private isStuck = (url: string, spots: LoadingSpot[]) => !!this.stuck && this.stuck.url === url && this.stuck.sig === this.sigOf(spots);
+  /** LOADING = świeże ładowanie (czekaj, nie przewijaj) · LOADING_STUCK = to samo „ładowanie” mimo czekania (stały element — działaj normalnie). */
+  private loadingHints(url: string, spots: LoadingSpot[], waitedMs: number): string[] {
+    if (!spots.length) {
+      this.stuck = null;
+      return [];
+    }
+    const list = spots.slice(0, 3).map((s) => `${s.kind} ${s.name} box=[${s.box.join(",")}]`).join("; ");
+    if (this.isStuck(url, spots)) return [`LOADING_STUCK: ${list} — wygląda na ładowanie, ale nie zmienia się mimo czekania; traktuj to jako stały element strony i działaj normalnie`];
+    this.stuck = { url, sig: this.sigOf(spots) };
+    return [`LOADING: w widoku ładuje się jeszcze ${spots.length} ${spots.length === 1 ? "miejsce" : "miejsca"} (${list})${waitedMs ? ` — czekałem już ${(waitedMs / 1000).toFixed(1)} s` : ""}. To, czego szukasz, może być właśnie tam: NIE przewijaj i nie klikaj w poszukiwaniu — daj "wait" (2000–3000 ms)`];
   }
 
   /**

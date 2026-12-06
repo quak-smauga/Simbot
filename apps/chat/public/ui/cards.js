@@ -2,6 +2,7 @@
 // Na desktopie szczegóły idą do panelu obok (work) — `onFocus(card)` dostaje tę samą pełną treść (.full).
 // Model karty budowany z eventów agent servera: task.* · plan.* · step.* · tool.* · web.* · computer.*
 import { icon } from './icons.js';
+import { keepScroll, scrollBox, stepList } from './steps.js';
 const esc = s => String(s ?? '').replace(/\x1b\[[0-9;]*m/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** czas: 820ms · 2,4 s · 1:09 · 1:02:05 (powyżej minuty zegar, nie „69431,2 s”) */
 const ms = n => { if (n == null) return ''; if (n < 1000) return `${n}ms`; if (n < 60000) return `${(n / 1000).toFixed(1).replace('.', ',')} s`; const s = Math.floor(n / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
@@ -15,20 +16,25 @@ export const shimmer = (text, from) => `<span class="shim" style="animation-dela
 setInterval(() => { const now = Date.now(); document.querySelectorAll('[data-since]').forEach(el => { el.textContent = since(now - Number(el.dataset.since)); }); }, 500);
 const plural = n => (n === 1 ? 'krok' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'kroki' : 'kroków');
 /** cel bez kryteriów <done_when> (te są w planie jako etapy) */
-const goalText = v => String(v ?? '').replace(/<done_when>[\s\S]*?<\/done_when>/gi, ' ').replace(/\s+/g, ' ').trim();
+const goalText = v => String(v ?? '').replace(/<(done_when|req|data)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/\s+/g, ' ').trim();
 const argOf = a => goalText(a && (a._ || a.query || a.task || a.goal));
 const STATE_PL = { queued: 'w kolejce', running: 'pracuje', waiting_user: 'czeka na Ciebie', paused: 'pauza', succeeded: 'gotowe', partial: 'częściowo', failed: 'błąd', cancelled: 'anulowane', pending: 'budzę agenta' };
 const STEP_PL = { pending: '·', running: '…', completed: '✓', failed: '✗', skipped: '–', waiting_user: '⏸' };
 const REASON_PL = { LOGIN_REQUIRED: '🔐 Zaloguj się', CONFIRM_ACTION: '⚠️ Potwierdź', CAPTCHA: '🧩 Captcha', USER_CONTROL: '🖱 Masz kontrolę', OTHER: '✋ Potrzebna pomoc' };
-const KIND_PL = { 'web.query': 'szukam', 'computer.run': 'przeglądarka', 'memory.search': 'przypominam sobie', plan: 'plan' };
+const KIND_PL = { 'web.query': 'szukam', web: 'szukam w sieci', 'computer.run': 'przeglądarka', 'memory.search': 'przypominam sobie', understand: 'rozumiem zadanie', plan: 'plan' };
 // computer.run to dwa różne środowiska: wbudowana przeglądarka (domyślnie) i cały komputer usera (target="desktop") — w UI nazywamy je osobno
 const isDesktop = (args, t) => (t && t.mode ? t.mode === 'desktop' : String((args && args.target) || '').trim().toLowerCase() === 'desktop');
 // narzędzia MCP: mcp.<serwer>.<narzędzie> → „serwer · narzędzie”; ogólne (mcp.call/read/prompt/tools) biorą serwer z atrybutu
 const MCP_PL = { 'mcp.read': 'zasób', 'mcp.prompt': 'prompt', 'mcp.tools': 'lista narzędzi' };
 const mcpKind = (name, args) => { const a = args || {}; if (name === 'mcp.call') return `${a.server || 'mcp'} · ${a.tool || '?'}`; if (MCP_PL[name]) return `${a.server || 'mcp'} · ${MCP_PL[name]}`; const m = /^mcp\.([^.]+)\.(.+)$/.exec(name); return m ? `${m[1]} · ${m[2]}` : name; };
+// <browser> (run) to computer.run w przeglądarce na kontrakcie runu — te same eventy computer.*, więc w karcie to jedno narzędzie
+const toolName = n => (n === 'browser' ? 'computer.run' : n);
 const kindName = (name, args, t) => (name === 'computer.run' ? (isDesktop(args, t) ? 'komputer' : 'przeglądarka') : name.startsWith('mcp.') ? mcpKind(name, args || (t && t.args)) : KIND_PL[name] || name);
 /** Narzędzia chat servera (bez agenta): karta minimalna — bez panelu obok, wynik w rozwinięciu pod wierszem. */
-const LOCAL = new Set(['memory.search']);
+const LOCAL = new Set(['memory.search', 'understand']);
+// understand: znaczenie zadania przed planem — status po polsku i kolor kropki na karcie
+const UND_PL = { ready: 'jasne', needs_clarification: 'trzeba dopytać', ambiguous: 'niejednoznaczne' };
+const isUnd = card => !!(card.calls[0] && card.calls[0].name === 'understand');
 
 export const skeleton = ({ lines = 3, block = false } = {}) =>
   `<div class="sk-stack">${block ? '<span class="sk sk--block"></span>' : ''}${Array.from({ length: lines }, (_, i) => `<span class="sk sk--line ${['sk--w80', 'sk--w60', 'sk--w40'][i % 3]}"></span>`).join('')}</div>`;
@@ -63,10 +69,11 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
   }
   function toolFor(card, key, name) {
     let t = card.tools.get(key);
-    if (!t) { t = { key, name, at: Date.now(), status: 'running', log: [], shots: [], results: null, progress: null, result: null, ok: null, goal: null, query: null, url: null, title: null }; card.tools.set(key, t); card.order.push(key); }
+    if (!t) { t = { key, name, at: Date.now(), status: 'running', log: [], shots: [], wsteps: [], final: null, results: null, progress: null, result: null, ok: null, goal: null, query: null, url: null, title: null }; card.tools.set(key, t); card.order.push(key); }
     return t;
   }
   const key = e => e.stepId || e.name;
+  const webTool = (card, e) => { const nm = e.name === 'web' ? 'web' : 'web.query'; return toolFor(card, key({ ...e, name: nm }), nm); };
   function focus(card, user = false) {
     focused = card;
     onFocus && onFocus(card, user);
@@ -77,8 +84,8 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     if (type === 'tool.call' && e.block) {
       pending = newCard();
       pending.callId = e.callId; pending.kind = e.block.kind; pending.bot = e.bot || null;
-      if (e.block.kind === 'direct') pending.calls = e.block.calls;
-      else pending.steps = (e.block.steps || e.block.units || []).map(s => ({ ...s, status: 'pending' }));
+      if (e.block.kind === 'direct') pending.calls = e.block.calls.map(c => ({ ...c, name: toolName(c.name) }));
+      else pending.steps = (e.block.steps || e.block.units || []).map(s => ({ ...s, name: toolName(s.name), status: 'pending' }));
       pending.local = pending.calls.length > 0 && pending.calls.every(c => LOCAL.has(c.name));
       if (pending.local) { pending.state = 'running'; pending.el.classList.add('local'); locals.push(pending); render(pending); return true; }
       locals.push(pending);
@@ -88,7 +95,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     if (type === 'tool.result' && e.callId && !e.name) {
       const c = [...cards.values(), ...locals].find(c => c.callId === e.callId) || (pending && pending.callId === e.callId ? pending : null);
       if (c && !['succeeded', 'failed', 'cancelled'].includes(c.state)) {
-        const done = () => { c.state = e.ok ? 'succeeded' : 'failed'; c.ms = e.ms; if (e.found) c.found = e.found; if (e.shots && e.shots.length) c.shotIds = e.shots; render(c); };
+        const done = () => { c.state = e.ok ? 'succeeded' : 'failed'; c.ms = e.ms; if (e.found) c.found = e.found; if (e.understanding) c.understanding = e.understanding; if (e.shots && e.shots.length) c.shotIds = e.shots; render(c); };
         // lokalne szukanie trwa milisekundy — postać „myśli” chwilę, żeby było widać, że coś się działo
         const left = c.local ? 800 - (Date.now() - c.startedAt) : 0;
         left > 0 ? setTimeout(done, left) : done();
@@ -123,11 +130,34 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       case 'unit.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
       case 'unit.completed': case 'unit.failed': case 'unit.skipped': { const s = card.steps.find(x => x.id === e.stepId); if (s) { s.status = type === 'unit.completed' ? 'completed' : type.split('.')[1]; s.ms = e.ms; s.error = e.error || e.why; } break; }
       case 'step.completed': case 'step.failed': case 'step.skipped': { const s = card.steps.find(x => x.id === e.stepId); if (s) { s.status = type.split('.')[1]; s.ms = e.ms; s.error = e.error; } break; }
-      case 'tool.call': { const t = toolFor(card, key(e), e.name); t.args = e.args; t.status = 'running'; t.at = ts(e); break; }
-      case 'tool.result': { const t = toolFor(card, key(e), e.name); t.status = e.ok ? 'completed' : 'failed'; t.ok = e.ok; t.ms = e.ms; if (e.error) t.log.push({ err: e.error }); break; }
-      case 'web.started': { const t = toolFor(card, key({ ...e, name: 'web.query' }), 'web.query'); t.query = e.query; t.progress = 'szukam…'; break; }
-      case 'web.progress': { const t = toolFor(card, key({ ...e, name: 'web.query' }), 'web.query'); t.progress = e.message; break; }
-      case 'web.completed': { const t = toolFor(card, key({ ...e, name: 'web.query' }), 'web.query'); t.results = e.results || []; t.progress = `${e.provider} · ${ms(e.ms)}`; break; }
+      case 'tool.call': { const t = toolFor(card, key({ ...e, name: toolName(e.name) }), toolName(e.name)); t.args = e.args; t.status = 'running'; t.at = ts(e); break; }
+      case 'tool.result': { const t = toolFor(card, key({ ...e, name: toolName(e.name) }), toolName(e.name)); t.status = e.ok ? 'completed' : 'failed'; t.ok = e.ok; t.ms = e.ms; if (e.error) t.log.push({ err: e.error }); break; }
+      // web.* z name "web" = subagent <web> (lista kroków w t.wsteps); bez name = pojedyncze web.query
+      case 'web.started': { const t = webTool(card, e); t.query = e.query; if (t.name === 'web') { t.goal = e.query; t.at = ts(e); } else t.progress = 'szukam…'; break; }
+      case 'web.progress': { const t = webTool(card, e); if (t.name === 'web') { const cur = t.wsteps.at(-1); if (cur && cur.status === 'running') cur.progress = e.message; } else t.progress = e.message; break; }
+      case 'web.completed': {
+        const t = webTool(card, e); t.results = e.results || [];
+        if (t.name === 'web') {
+          t.final = { status: e.status, result: e.result, reqs: e.reqs || [], data: e.data || {} };
+          const cur = t.wsteps.at(-1);
+          if (cur && cur.status === 'running') { cur.status = e.status === 'failed' ? 'failed' : e.status === 'partial' ? 'partial' : 'done'; cur.end = ts(e); }
+          t.partial = e.status === 'partial'; t.result = e.result;
+        } else t.progress = `${e.provider} · ${ms(e.ms)}`;
+        break;
+      }
+      case 'web.step': {
+        const t = webTool(card, e); const prev = t.wsteps.at(-1);
+        if (prev && prev.status === 'running') { prev.status = 'done'; prev.end = ts(e); }
+        t.wsteps.push({ n: e.step, action: e.action, query: e.query, url: e.url, think: e.think, status: 'running', at: ts(e) });
+        break;
+      }
+      case 'web.search': case 'web.read': {
+        const t = webTool(card, e); const st = t.wsteps.findLast(x => x.n === e.step) || t.wsteps.at(-1); if (!st) break;
+        st.end = ts(e);
+        if (type === 'web.search') { st.results = e.results || []; st.provider = e.provider; st.error = e.error; st.status = e.error ? 'failed' : e.skipped ? 'skipped' : 'done'; }
+        else { st.ok = e.ok; st.chars = e.chars; st.text = e.text; st.title = e.title; st.status = e.ok ? 'done' : 'failed'; }
+        break;
+      }
       case 'computer.started': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.goal = e.goal; t.mode = e.mode; break; }
       case 'computer.observation': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.url = e.url; t.title = e.title; if (e.screenshotId) { t.shots.push({ id: e.screenshotId, url: e.url, title: e.title }); if (t.shots.length > 12) t.shots.shift(); } break; }
       case 'computer.action': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); const last = t.log.at(-1); if (last && last.step === e.step && last.label === e.label) { last.status = e.status; last.error = e.error; if (e.outcome) last.outcome = e.outcome; } else t.log.push({ step: e.step, label: e.label, status: e.status, error: e.error, think: e.think, at: ts(e) }); if (t.log.length > 40) t.log.shift(); break; }
@@ -165,6 +195,10 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     return names.join(' + ') || 'zadanie';
   }
   function labelOf(card) {
+    if (card.local && isUnd(card)) {
+      const u = card.understanding;
+      return u ? `${UND_PL[u.status] || u.status} · ${u.intent}` : (card.calls[0].args && card.calls[0].args._) || 'co ma zaistnieć';
+    }
     if (card.local) {
       const q = (card.calls[0] && card.calls[0].args && card.calls[0].args._) || 'ostatnie rozmowy';
       if (!card.found) return q;
@@ -178,6 +212,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       if (t.result) return t.result;
       if (t.title) return t.title;
     }
+    if (t && t.name === 'web') { const cur = webItems(t, card).at(-1); return (t.final && t.final.result) || (cur && cur.label) || t.goal || ''; }
     if (t && t.name === 'web.query') return t.results ? `${t.results.length} wyn. · ${t.query}` : t.progress || t.query || '';
     const arg = goalText(card.calls[0] && card.calls[0].args && card.calls[0].args._);
     return arg || STATE_PL[card.state] || '';
@@ -187,6 +222,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
   function linesOf(card) {
     const toolLines = (t, label) => {
       if (t && t.name === 'computer.run' && t.log.length) return t.log.map((a, i) => ({ label: a.err || a.label, bad: !!a.err || a.status === 'failed', at: a.at, end: t.log[i + 1] && t.log[i + 1].at, act: !!a.step }));
+      if (t && t.name === 'web') return webItems(t, card).map(i => ({ label: i.label, at: i.at, end: i.end, bad: i.status === 'failed', act: !i.virtual }));
       if (t && t.name === 'web.query') return [{ label: t.results ? `${t.query} · ${t.results.length} wyn.` : `szukam: ${t.query || argOf(t.args)}`, ms: t.ms, at: t.at }];
       return [{ label, ms: t && t.ms, at: t && t.at, bad: !!t && t.ok === false }];
     };
@@ -218,22 +254,26 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     const thumb = lastShot ? `<img class="tst__thumb" src="${shotUrl(lastShot)}" alt="" />` : '';
     const ended = ['succeeded', 'partial', 'failed', 'cancelled'].includes(card.state);
     if (card.local) {
-      if (!ended) return nowRow(card, `przypominam sobie: ${labelOf(card)}`, card.startedAt, chev);
-      return row(`tst--end tst--${card.state}`, card.state === 'succeeded' ? '✓' : '✗', `przypominam sobie · ${labelOf(card)}`, '', chev);
+      const what = isUnd(card) ? 'rozumiem zadanie' : 'przypominam sobie';
+      if (!ended) return nowRow(card, `${what}: ${labelOf(card)}`, card.startedAt, chev);
+      const st = card.understanding && card.understanding.status !== 'ready' ? ' tst--clarify' : '';
+      return row(`tst--end tst--${card.state}${st}`, card.state !== 'succeeded' ? '✗' : st ? '?' : '✓', `${what} · ${labelOf(card)}`, '', chev);
     }
     const L = linesOf(card);
     if (ended) {
       // „N kroków” = akcje wykonawcy; notatki, etapy i plan to wpisy w przebiegu, nie kroki
       const n = L.filter(l => l.act !== false).length;
       // częściowo: ile wymagań (etapów planu) potwierdzonych — klik pokazuje, czego brakuje
-      const reqs = (t && t.plan && t.plan.stages) || [];
-      const part = reqs.length ? ` · ${reqs.filter(q => q.status === 'done').length}/${reqs.length} wymagań` : '';
+      const reqs = (t && t.plan && t.plan.stages) || (t && t.final && t.final.reqs) || [];
+      const part = reqs.length ? ` · ${reqs.filter(q => q.status === 'done' || q.status === 'met').length}/${reqs.length} wymagań` : '';
       const txt = card.state === 'succeeded' ? `${kindOf(card)}${n > 1 ? ` · ${n} ${plural(n)}` : ''}` : card.state === 'partial' ? `${kindOf(card)} · częściowo${part}` : card.state === 'failed' ? `${kindOf(card)} · ${card.error || (t && t.result) || 'błąd'}` : `${kindOf(card)} · anulowane`;
       return row(`tst--end tst--${card.state}`, card.state === 'succeeded' ? '✓' : card.state === 'partial' ? '⚠' : card.state === 'failed' ? '✗' : '–', txt, card.ms != null ? ms(card.ms) : '', thumb + chev);
     }
     const stopped = card.state === 'waiting_user' || card.state === 'paused';
     const cur = !stopped && L.length ? L.pop() : null;
     const seen = card.shown || 0; card.shown = L.length;
+    // subagent z listą kroków w panelu: w wątku tylko bieżący krok (shimmer) — klik otwiera panel
+    if (t && t.name === 'web' && card.kind !== 'plan') L.length = 0;
     let done = L.map((l, i) => row(`tst--done${l.bad ? ' tst--bad' : ''}${i >= seen ? ' tst--in' : ''}`, l.bad ? '✗' : l.skipped ? '–' : '✓', l.label, l.ms != null ? ms(l.ms) : l.at && l.end > l.at ? ms(l.end - l.at) : ''));
     if (done.length > MAX_DONE) done = [row('tst--more', '⋯', `${done.length - MAX_DONE} wcześniej`), ...done.slice(-MAX_DONE)];
     let tail;
@@ -245,7 +285,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
 
   function render(card) {
     card.el.dataset.s = card.state;
-    card.el.innerHTML = `<div class="tsteps" role="button" tabindex="0" title="szczegóły">${stepsHtml(card)}</div><div class="tdet"><div><div class="full">${fullHtml(card)}</div></div></div>`;
+    keepScroll(card.el, `<div class="tsteps" role="button" tabindex="0" title="szczegóły">${stepsHtml(card)}</div><div class="tdet"><div><div class="full">${fullHtml(card)}</div></div></div>`);
     if (focused === card) onFocus && onFocus(card, false);
   }
 
@@ -256,11 +296,25 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     return `<ul class="recall">${card.found.map(f => `<li><a href="#${esc(f.id)}" data-open-session="${esc(f.id)}"><span class="recall__t">${esc(f.title)}</span><span class="recall__d">${esc(f.day)}${f.members && f.members.length ? ' · ' + f.members.map(m => '@' + esc(m)).join(' ') : ''}</span></a>${f.about ? `<p>${esc(f.about)}</p>` : ''}</li>`).join('')}</ul>`;
   }
 
+  /** Rozwinięcie karty understand: interpretacja, stan docelowy, kontekst i listy (tylko niepuste). */
+  function undHtml(card) {
+    const u = card.understanding;
+    if (!u) return card.state === 'failed' ? '<div class="recall__none">Nie udało się ustalić znaczenia zadania — sim planuje z tego, co wie.</div>' : skeleton({ lines: 3 });
+    const field = (k, v) => (v ? `<div class="und__f"><span class="und__k">${k}</span><p>${esc(v)}</p></div>` : '');
+    const list = (k, xs, cls = '') => (xs && xs.length ? `<div class="und__f ${cls}"><span class="und__k">${k}</span><ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '');
+    return `<div class="und" data-st="${esc(u.status)}">` +
+      `<p class="und__i">${esc(u.interpretation)}</p>` +
+      field('stan docelowy', u.desiredOutcome) + field('kontekst', u.context) +
+      list('pytania do Ciebie', u.questions, 'und__q') + list('ograniczenia', u.constraints) + list('wykluczone', u.exclusions) +
+      list('preferencje', u.preferences) + list('założenia', u.assumptions) + list('niepewne', u.uncertainties) +
+      (u.sources && u.sources.length ? `<div class="und__src">źródła: ${u.sources.map(esc).join(' · ')}</div>` : '') + '</div>';
+  }
+
   /** Obrazy z wyniku narzędzia (camera.look, MCP) — w rozwinięciu karty i w panelu obok. */
   const shotsHtml = card => (card.shotIds && card.shotIds.length ? `<div class="cshots">${card.shotIds.map(id => `<a href="${shotUrl(id)}" target="_blank" rel="noopener"><img src="${shotUrl(id)}" alt="obraz z narzędzia" loading="lazy" /></a>`).join('')}</div>` : '');
 
   function fullHtml(card) {
-    if (card.local) return recallHtml(card);
+    if (card.local) return isUnd(card) ? undHtml(card) : recallHtml(card);
     let body = '';
     if (card.state === 'pending') body += skeleton({ lines: 2 });
     else if (card.kind === 'plan') body += card.steps.map(s => renderStep(card, s)).join('');
@@ -293,14 +347,15 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     const part = card.parts && card.parts.find(p => (s.id ? p.stepId === s.id : p.name === s.name));
     let inner = `<div class="step__name"><b>${esc(s.name)}</b>${s.id ? `<span>#${esc(s.id)}</span>` : ''}${s.after && s.after.length ? `<span>← ${s.after.map(esc).join(', ')}</span>` : ''}${s.ms ? `<span>${ms(s.ms)}</span>` : ''}</div>`;
     if (arg) inner += `<div class="step__arg">${esc(arg)}</div>`;
-    if (t) inner += renderTool(t, status);
+    if (t) inner += renderTool(t, status, card);
     else if (status === 'running' || status === 'pending') inner += skeleton({ lines: 2 });
     if (status === 'skipped' && s.error) inner += `<div class="step__line">${esc(s.error)}</div>`;
-    if (part && part.text && (!t || (t.name !== 'computer.run' && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 500))}${part.text.length > 500 ? '…' : ''}</div>`;
+    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 500))}${part.text.length > 500 ? '…' : ''}</div>`;
     return `<div class="step" data-s="${status}"><div class="step__icon">${STEP_PL[status] || '·'}</div><div>${inner}</div></div>`;
   }
-  function renderTool(t, status) {
+  function renderTool(t, status, card) {
     let h = '';
+    if (t.name === 'web') return webList(t, card, 't');
     if (t.name === 'web.query') {
       if (!t.results) h += status === 'running' ? `<div class="step__line"><span class="spinner"></span>${esc(t.progress || 'szukam…')}</div>${skeleton({ lines: 3 })}` : '';
       else h += `<ul class="results">${t.results.map(r => `<li><span class="ok">${r.read ? '✓' : ''}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><small>${esc(hostOf(r.url))}</small></li>`).join('') || '<li><small>brak wyników</small></li>'}</ul>`;
@@ -313,6 +368,51 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     return h;
   }
   const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+  // ── subagent <web>: lista kroków (steps.js) ──
+  const chars = n => (n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')} tys. zn.` : `${n} zn.`);
+  const pathOf = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + (x.pathname === '/' ? '' : x.pathname)).slice(0, 60); } catch { return u || ''; } };
+  const REQ_IC = { met: '✓', unconfirmed: '?', unmet: '✗', blocked: '⛔' };
+  const think = s => (s.think ? `<div class="sl__think">${esc(s.think)}</div>` : '');
+  /** Kroki subagenta jako pozycje listy. Między krokami (model decyduje) — pozycja „myślę” z shimmerem. */
+  function webItems(t, card) {
+    const live = !['succeeded', 'partial', 'failed', 'cancelled'].includes(card.state);
+    const scope = `${card.taskId || card.callId}:${t.key}`;
+    const items = t.wsteps.map((s, i) => {
+      const it = { id: `${s.n}-${i}`, status: s.status === 'running' && !live ? 'skipped' : s.status, at: s.at, end: s.end };
+      const took = s.end > s.at && s.status !== 'running' ? ms(s.end - s.at) : '';
+      if (s.action === 'search') {
+        it.label = `szukam: ${s.query || ''}`;
+        it.meta = s.status === 'running' ? '' : s.status === 'skipped' ? 'powtórzone' : s.error ? 'błąd' : `${(s.results || []).length} wyn.${took ? ` · ${took}` : ''}`;
+        const list = s.results && s.results.length ? `<ul class="sl__src">${s.results.map(r => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><small>${esc(hostOf(r.url))}${r.read ? ' · z treścią' : ''}</small>${r.snippet ? `<p>${esc(r.snippet)}</p>` : ''}</li>`).join('')}</ul>` : s.error ? `<div class="sl__note bad">${esc(s.error)}</div>` : s.status === 'skipped' ? '<div class="sl__note">To zapytanie już było — pominięte.</div>' : s.status !== 'running' ? '<div class="sl__note">Brak wyników.</div>' : '';
+        it.detail = think(s) + list;
+      } else if (s.action === 'read') {
+        it.label = `czytam: ${pathOf(s.url)}`;
+        it.meta = s.status === 'running' ? '' : s.ok === false ? 'nie udało się' : `${chars(s.chars || 0)}${took ? ` · ${took}` : ''}`;
+        it.detail = think(s) + (s.url ? `<a class="sl__link" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title && s.title !== s.url ? s.title : pathOf(s.url))}</a>` : '') + (s.text ? scrollBox(s.text, `${scope}:${it.id}`) + (s.chars > s.text.length ? `<div class="sl__note">podgląd: pierwsze ${chars(s.text.length)} z ${chars(s.chars)}</div>` : '') : s.ok === false ? '<div class="sl__note bad">Strony nie udało się pobrać.</div>' : '');
+      } else {
+        const f = t.final;
+        const failed = s.action === 'fail' || (f && f.status === 'failed');
+        it.label = !f ? 'składam wynik' : failed ? 'nie udało się' : f.status === 'partial' ? 'wynik · częściowy' : 'wynik';
+        if (f) {
+          const met = f.reqs.filter(r => r.status === 'met').length;
+          it.meta = f.reqs.length ? `${met}/${f.reqs.length} wymagań` : '';
+          it.open = true;
+          it.detail = (f.result ? scrollBox(f.result, `${scope}:${it.id}:r`, failed ? 'bad' : '') : '') +
+            (f.reqs.length ? `<ul class="sl__reqs">${f.reqs.map(r => `<li data-s="${esc(r.status)}"><span>${REQ_IC[r.status] || '·'}</span><div>${esc(r.text || r.id)}${r.evidence ? `<small>${esc(r.evidence)}</small>` : ''}${r.why && r.status !== 'met' ? `<small>${esc(r.why)}</small>` : ''}</div></li>`).join('')}</ul>` : '') +
+            Object.entries(f.data).map(([k, v]) => `<div class="sl__slot"><span>${esc(k)}</span>${v ? scrollBox(v, `${scope}:${it.id}:d:${k}`) : '<div class="sl__note">pusto — nie ma</div>'}</div>`).join('');
+        } else it.detail = think(s);
+      }
+      return it;
+    });
+    // model myśli nad następnym krokiem: nic nie „biegnie”, a zadanie trwa
+    if (live && card.state !== 'waiting_user' && card.state !== 'paused' && !t.final && !items.some(i => i.status === 'running')) {
+      const last = t.wsteps.at(-1);
+      items.push({ id: `think-${items.length}`, virtual: true, status: 'running', label: items.length ? 'decyduję, co dalej' : 'analizuję zadanie', at: (last && last.end) || t.at });
+    }
+    return items;
+  }
+  const webList = (t, card, target) => stepList(webItems(t, card), { scope: `${card.taskId || card.callId}:${t.key}`, target, shimmer });
 
   // ── panel work (desktop): cały przebieg zadania, nie tylko ostatnie 5 akcji ──
   function panelHtml(card) {
@@ -336,14 +436,15 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     const part = card.parts && card.parts.find(p => (s.id ? p.stepId === s.id : p.name === s.name));
     let inner = `<div class="fstep__name"><b>${esc(kindName(s.name, s.args, t))}</b><small>${esc(s.name)}${s.id ? ` #${esc(s.id)}` : ''}${s.after && s.after.length ? ` ← ${s.after.map(esc).join(', ')}` : ''}${s.ms ? ` · ${ms(s.ms)}` : ''}</small></div>`;
     if (arg) inner += `<div class="fstep__arg">${esc(arg)}</div>`;
-    if (t) inner += renderToolFull(t, status);
+    if (t) inner += renderToolFull(t, status, card);
     else if (status === 'running' || status === 'pending') inner += skeleton({ lines: 2 });
     if (status === 'skipped' && s.error) inner += `<div class="step__line">${esc(s.error)}</div>`;
-    if (part && part.text && (!t || (t.name !== 'computer.run' && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 1200))}${part.text.length > 1200 ? '…' : ''}</div>`;
+    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 1200))}${part.text.length > 1200 ? '…' : ''}</div>`;
     return `<div class="fstep" data-s="${status}"><div class="fstep__dot">${STEP_PL[status] || '·'}</div><div>${inner}</div></div>`;
   }
-  function renderToolFull(t, status) {
+  function renderToolFull(t, status, card) {
     let h = '';
+    if (t.name === 'web') return webList(t, card, 'p');
     if (t.name === 'web.query') {
       if (!t.results) h += status === 'running' ? `<div class="step__line"><span class="spinner"></span>${esc(t.progress || 'szukam…')}</div>${skeleton({ lines: 3 })}` : '';
       else h += `<ul class="results">${t.results.map(r => `<li><span class="ok">${r.read ? '✓' : ''}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><small>${esc(hostOf(r.url))}</small></li>`).join('') || '<li><small>brak wyników</small></li>'}</ul>`;
