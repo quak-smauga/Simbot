@@ -42,7 +42,7 @@ sidebar:
 | `plugins/web/*` | [web.query i subagent <web>](/capabilities/web/) |
 | `plugins/computer/*` | [computer.run](/capabilities/computer/) |
 | `plugins/skills/*` | [skill.save](/capabilities/skills/) |
-| `plugins/process/*` | [process.exec (terminal)](/capabilities/process/) |
+| `plugins/process/*`, `apps/sandbox/src/place.ts`, `apps/chat/src/preview.ts`, `apps/chat/public/ui/terminal.js` | [process.exec (terminal)](/capabilities/process/), [Piaskownica](/components/sandbox/), [REST chatu](/api/chat-rest/), [Eventy](/events/) |
 | `agents/*` | [Pojęcia](/overview/concepts/), [AgentManifest.yaml](/contracts/agent-manifest/) |
 | `docker/runtime.Dockerfile` | [Docker](/development/docker/) |
 | `.env.example` | [Konfiguracja](/development/configuration/) |

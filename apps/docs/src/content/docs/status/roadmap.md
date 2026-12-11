@@ -23,7 +23,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Subagent `<web>`: pętla search / read, wymagania z cytatem sprawdzanym w kodzie, sloty danych | `plugins/web/src/agent.ts` |
 | `computer.run` w przeglądarce: planner, pętla, pętle/replan, notatki, raport, human-in-the-loop, potwierdzenia z `details` | `plugins/computer` |
 | `skill.save` | `plugins/skills` |
-| Terminal: `process.exec` / `observe` / `terminate` ze zgodą usera na każde polecenie (Zezwól / Odrzuć), procesy w tle | `plugins/process` |
+| Terminal: `process.exec` / `observe` / `terminate` w piaskownicy rozmowy; miejsce pracy do wyboru (folder rozmowy albo własny folder), zgoda zależna od miejsca, wyjście na żywo w karcie terminala, polecenia w tle | `plugins/process`, `apps/sandbox`, `apps/chat/public/ui/terminal.js` |
 | Pamięć: fakty user/sim, kroczące streszczenie, recapy, `memory.search` | `apps/chat/src/bots.ts`, `context.ts`, `recall.ts` |
 | Głos: VAD → STT → TTS, kropka, command router | `packages/voice`, `apps/chat/public/ui/kropka.js`, `packages/core/src/text.ts` |
 | Desktop etap 1: okno główne, widget (stany, przeciąganie, chowanie), tray, skróty, attach do działającego chatu, sprzątanie procesów | `apps/desktop` |
@@ -37,7 +37,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Dashboard agenta | Działa, ale w starym wyglądzie (pokazuje tylko nazwę sima przy tasku i w evencie) | `apps/agent/public` |
 | Widget a wszystkie rozmowy | Widget widzi rozmowy z pracującymi simami, ale nie ma jeszcze kolejki „czeka na Ciebie” z kilku simów naraz | `apps/chat/public/ui/widget.js`, `ws.ts` |
 | Nowy plugin sima bez restartu | Unia capability ładuje się tylko na starcie agenta | `apps/agent/src/index.ts` |
-| Piaskownica: demon `qwe-sandboxd`, kontener na rozmowę z folderem plików jako `/workspace`, przebiegi na dysku | Infrastruktura działa i ma selftest na żywym Dockerze; dostępna przez `qwe sandbox …` i klienta. Sim nie ma jeszcze narzędzia (terminala); sieć w kontenerze wyłączona, więc bez instalacji paczek. | `apps/sandbox`, `packages/cli/src/sandbox.ts`, `docker/sandbox.Dockerfile` |
+| Piaskownica: demon `qwe-sandboxd`, kontener na rozmowę, przebiegi na dysku | Działa i ma selftest na żywym Dockerze; używa jej terminal sima (`process.*`). Sieć w kontenerze wyłączona, więc bez instalacji paczek; serwer z kontenera nie jest widoczny z hosta (jest podgląd plików statycznych, nie ma przekazywania portów); obraz buduje się ręcznie (`qwe sandbox build`), UI tego nie robi; własny folder podaje się ścieżką (bez systemowego okna wyboru). | `apps/sandbox`, `packages/cli/src/sandbox.ts`, `docker/sandbox.Dockerfile` |
 
 ## Planowane
 

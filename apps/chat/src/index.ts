@@ -35,6 +35,8 @@ import { CHAIN_DEFAULT, CHAIN_MAX, TOOLS_DEFAULT, TOOLS_MAX, TOOLS_TASK, Store }
 import { attachWs } from "./ws.js";
 import { registerMcpRoutes } from "./mcp.js";
 import { LLM_SETTING, registerModelRoutes } from "./models.js";
+import { SandboxClientError, previewUrl, sandboxClient, viewPlace, writePlace, writePreview, type PlaceView } from "@qwe/sandbox";
+import { startPreview } from "./preview.js";
 import { absPath, filesDir, listAll, listDir, makeDir, mimeOf, movePath, readFile, removeDir, removePaths, saveFile } from "./files.js";
 import { fromOwnUi } from "./mcp.js";
 import { camera } from "./camera.js";
@@ -364,6 +366,51 @@ r.post("/api/sessions/:id/files/open", async (q, res) => {
   spawn(mac ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", args, { detached: true, stdio: "ignore" }).unref();
   json(res, { ok: true, dir: target });
 });
+// ── terminal rozmowy: miejsce pracy (folder rozmowy albo własny folder usera) i przebiegi z piaskownicy (apps/sandbox) ──
+const sandbox = sandboxClient(cfg.dataDir);
+/** Widok dla UI: bez ścieżki hosta folderu rozmowy. `enabled` = któryś sim ma capability `process`. */
+const terminalView = (id: string) => {
+  const { dir: _dir, ...place }: PlaceView = viewPlace(cfg.dataDir, id);
+  return { enabled: bots.list().some((b) => (b.manifest.capabilities.builtin ?? []).includes("process")), place, preview: previewUrl(cfg.dataDir, id) };
+};
+r.get("/api/sessions/:id/terminal", (q, res) => {
+  if (!store.getSession(q.params.id)) return json(res, { error: "nieznana rozmowa" }, 404);
+  json(res, terminalView(q.params.id));
+});
+/** Wybór miejsca pracy — tylko user z naszego UI; sim nie ma do tego narzędzia. */
+r.put("/api/sessions/:id/terminal", async (q, res) => {
+  if (!fromOwnUi(q)) return json(res, { error: "tylko z UI Simbota" }, 403);
+  if (!store.getSession(q.params.id)) return json(res, { error: "nieznana rozmowa" }, 404);
+  const b = await readJson<{ root?: string | null; ask?: boolean | null }>(q);
+  try {
+    writePlace(cfg.dataDir, q.params.id, { ...(b.root !== undefined ? { root: b.root } : {}), ...(b.ask !== undefined ? { ask: b.ask } : {}) });
+    json(res, terminalView(q.params.id));
+  } catch (e) {
+    json(res, { error: (e as Error).message }, 400);
+  }
+});
+const sandboxFail = (res: ServerResponse, e: unknown) => json(res, { error: (e as Error).message, code: e instanceof SandboxClientError ? e.code : "error" }, e instanceof SandboxClientError && e.code === "not_found" ? 404 : 502);
+/** Log przebiegu od bajtu `from` — karta terminala doczytuje nim wyjście (po przeładowaniu, proces w tle, „cały log”). */
+r.get("/api/sessions/:id/runs/:run/log", async (q, res) => {
+  if (!store.getSession(q.params.id)) return json(res, { error: "nieznana rozmowa" }, 404);
+  try {
+    const c = await sandbox.log(q.params.id, q.params.run, Number(q.query.get("from")) || 0);
+    res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "x-next-offset": String(c.next), "x-log-size": String(c.size), "x-run-status": c.status, "cache-control": "no-store" });
+    res.end(c.text);
+  } catch (e) {
+    sandboxFail(res, e);
+  }
+});
+r.post("/api/sessions/:id/runs/:run/stop", async (q, res) => {
+  if (!fromOwnUi(q)) return json(res, { error: "tylko z UI Simbota" }, 403);
+  if (!store.getSession(q.params.id)) return json(res, { error: "nieznana rozmowa" }, 404);
+  try {
+    const run = await sandbox.stop(q.params.id, q.params.run);
+    json(res, { id: run.id, status: run.status, exitCode: run.exitCode });
+  } catch (e) {
+    sandboxFail(res, e);
+  }
+});
 r.get("/api/sessions/:id/files/:name", (q, res) => {
   const data = readFile(filesDir(cfg.dataDir, q.params.id), decodeURIComponent(q.params.name));
   if (!data) return json(res, { error: "nie ma takiego pliku" }, 404);
@@ -408,5 +455,9 @@ srv.on("listening", () => {
   console.log(`  llm: ${llm.mock ? "mock" : `${llm.caps("chat").provider}/${llm.caps("chat").model}`} · voice: ${voiceCfg.mock ? "mock" : "elevenlabs"} · agent: ${cfg.agentMode === "spawn" ? "wstanie po pierwszej akcji" : cfg.agentUrl} · dane: ${cfg.dataDir}`);
   console.log(`  simy: ${bots.names().join(", ")} · ${cfg.agentsDir} · user: ${me().name || "(bez imienia)"}`);
 });
+// podgląd miejsca pracy terminala po HTTP — osobny port (osobny origin); adres trafia do sima przez plik w <data>/sandbox
+if (cfg.previewPort > 0) startPreview({ dataDir: cfg.dataDir, port: cfg.previewPort, known: (sid) => !!store.getSession(sid), log: (l) => console.log(l) });
+else writePreview(cfg.dataDir, null);
+process.on("exit", () => writePreview(cfg.dataDir, null));
 process.on("SIGINT", () => process.exit(0));
 process.on("SIGTERM", () => process.exit(0));

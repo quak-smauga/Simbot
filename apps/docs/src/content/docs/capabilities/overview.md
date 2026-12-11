@@ -17,7 +17,7 @@ sources:
 | [`web.query`](/capabilities/web/) | `web` (`plugins/web`) | agent | Działa |
 | [`computer.run`](/capabilities/computer/) | `computer` (`plugins/computer`) | agent (+ helper dla `target="desktop"`) | Przeglądarka: działa · desktop: częściowo |
 | [`skill.save`](/capabilities/skills/) | `skills` (`plugins/skills`) | agent | Działa |
-| [`process.exec` · `observe` · `terminate`](/capabilities/process/) | `process` (`plugins/process`) | agent (powłoka na komputerze usera, zgoda w UI) | Działa — świeże |
+| [`process.exec` · `observe` · `terminate`](/capabilities/process/) | `process` (`plugins/process`) | agent → [piaskownica](/components/sandbox/) (kontener rozmowy; zgoda zależy od miejsca pracy) | Działa — świeże |
 | [`memory.search`](/capabilities/memory/) | — (narzędzie lokalne) | chat server | Działa |
 | [`understand`](/capabilities/understand/) | — (narzędzie lokalne) | chat server | Działa — świeże |
 | [`mcp.<serwer>.<narzędzie>`](/capabilities/mcp/) | — (serwery MCP, `@qwe/mcp`) | agent | Działa — świeże |

@@ -5,7 +5,7 @@ import { avatarBuilder, cfgOf, renderBuilder } from './builder.js';
 import { icon } from './icons.js';
 import { renderSimMcp } from './mcp.js';
 
-const CAP_DESC = { web: 'szukanie w internecie', computer: 'przeglądarka: klika, czyta, wraca z raportem', skills: 'zapisuje własne workflowy w trakcie rozmowy', process: 'terminal: polecenia na Twoim komputerze, każde za Twoją zgodą' };
+const CAP_DESC = { web: 'szukanie w internecie', computer: 'przeglądarka: klika, czyta, wraca z raportem', skills: 'zapisuje własne workflowy w trakcie rozmowy', process: 'terminal w piaskownicy: pisze i uruchamia kod w plikach rozmowy albo w folderze, który wskażesz' };
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 /** Przykładowe simy — gotowa rola, persona i pasujący preset wyglądu. Klik w „Dodaj sima” tworzy je od ręki. */

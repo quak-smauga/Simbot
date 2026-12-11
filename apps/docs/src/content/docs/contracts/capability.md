@@ -80,7 +80,7 @@ export async function create(ctx: CapabilityContext): Promise<ToolMap> {
 | `understanding` | wynik [fazy understand](/capabilities/understand/) z tej tury (`TaskUnderstanding`), jeśli sim go wołał — w direct, starym planie i milestone'ach |
 | `emit(type, data)` | event do streamu; koperta dostaje `taskId/sessionId/stepId` automatycznie |
 | `checkpoint()` | między krokami: czeka przy pauzie, rzuca przy anulowaniu |
-| `waitForUser(reason, message, meta?)` | human-in-the-loop: task → `waiting_user` do „Wznów” (albo anulowanie → throw). `meta.deny: true` → UI pokazuje „Odrzuć”, a promise odrzuca się błędem `UserDenied` (eksport `@qwe/core`) — task biegnie dalej, narzędzie decyduje, co z odmową. `meta.code` → tekst pokazany w całości czcionką stałej szerokości; `meta.details` → wiersze etykieta / wartość |
+| `waitForUser(reason, message, meta?)` | human-in-the-loop: task → `waiting_user` do „Wznów” (albo anulowanie → throw). `meta.code` → UI pokazuje polecenie w bloku terminala (`process.exec` dokłada `danger`, `place`, `cwd`). `meta.deny: true` → UI pokazuje „Odrzuć”, a promise odrzuca się błędem `UserDenied` (eksport `@qwe/core`) — task biegnie dalej, narzędzie decyduje, co z odmową. `meta.code` → tekst pokazany w całości czcionką stałej szerokości; `meta.details` → wiersze etykieta / wartość |
 | `screenshots.put(buf, mime?)` | zapis obrazu → id dla UI (`/api/screenshots/:id`) |
 
 Pomocnicy dla subagentów (`@qwe/core`, `milestones.ts`):

@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simbot · terminal w rozmowie (podgląd UI)</title>
+<style>
+/* zmienne skopiowane z apps/chat/public/ui/app.css, żeby wyglądało jak w apce */
+:root {
+  --q-red: #E8453C; --q-green: #3BB273; --q-blue: #3A7BD5; --q-yellow: #F2C94C; --q-violet: #8B5CF6;
+  --bg: #f7f7f5; --panel: #ffffff; --soft: #f0f0ec; --soft-2: #e9e9e4; --line: #e8e8e4;
+  --ink: #1b1b1a; --ink-2: #5b5b57; --ink-3: #a1a19b;
+  --ok: var(--q-green); --warn: #d9a531; --bad: var(--q-red); --info: var(--q-blue);
+  --shadow: 0 1px 2px rgba(20, 20, 16, 0.05), 0 10px 32px rgba(20, 20, 16, 0.08);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --c: var(--q-violet);
+  /* terminal: ciemny w obu motywach */
+  --t-bg: #151615; --t-bar: #1d1e1d; --t-line: #2a2b29; --t-ink: #e8e8e1; --t-dim: #85857d; --t-ok: #6fd391; --t-err: #f2938c; --t-warn: #f2c94c;
+}
+body.dark {
+  --bg: #111211; --panel: #191a19; --soft: #222321; --soft-2: #2a2b29; --line: #2a2b29;
+  --ink: #f1f1ec; --ink-2: #b7b7b0; --ink-3: #6c6c66; --warn: #F2C94C;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 36px rgba(0, 0, 0, 0.45);
+  --t-bg: #0c0d0c; --t-bar: #161716;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; transition: background .2s, color .2s; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.bar { max-width: 860px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.bar h1 { font-size: 15px; margin: 0 auto 0 0; font-weight: 650; letter-spacing: -.01em; }
+.seg { display: inline-flex; background: var(--soft); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { font-size: 12.5px; color: var(--ink-2); padding: 4px 11px; border-radius: 999px; }
+.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+main { max-width: 860px; margin: 0 auto; padding: 8px 20px 80px; }
+section { margin-top: 36px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 0 0 4px; font-weight: 650; }
+.cap { color: var(--ink-2); font-size: 14px; margin: 0 0 14px; max-width: 68ch; }
+.cap b { color: var(--ink); font-weight: 600; }
+.note { font-size: 12.5px; color: var(--ink-3); margin: 6px 2px 0; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; height: 36px; border-radius: 10px; background: var(--soft); font-weight: 500; font-size: 14px; white-space: nowrap; transition: background .2s, transform .15s var(--ease); }
+.btn:hover { background: var(--soft-2); } .btn:active { transform: scale(.97); }
+.btn--primary { background: var(--ink); color: var(--bg); } .btn--primary:hover { background: var(--ink); opacity: .88; }
+.btn--sm { height: 30px; padding: 0 11px; font-size: 13px; border-radius: 8px; }
+.btn--ghost { background: transparent; color: var(--ink-2); }
+
+/* ── wątek ── */
+.stage { background: var(--bg); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.thread { padding: 18px 18px 6px; display: flex; flex-direction: column; gap: 12px; min-height: 120px; }
+.msg { max-width: 86%; font-size: 15px; animation: up .35s var(--ease); }
+.msg--user { align-self: flex-end; background: var(--soft); border-radius: 18px 18px 4px 18px; padding: 9px 14px; }
+.msg--sim { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; max-width: 100%; }
+.av { width: 26px; height: 26px; border-radius: 50%; background: var(--c); display: grid; place-items: center; }
+.av::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: inset -2px 0 0 #1b1b1a; }
+.msg--sim p { margin: 2px 0 8px; }
+.msg--sim code, .cap code { font: 12.5px var(--mono); background: var(--soft); padding: 1px 5px; border-radius: 5px; }
+.stack { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+@keyframes up { from { opacity: 0; transform: translateY(6px); } }
+@keyframes blink { 50% { opacity: .35; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── karta polecenia: wiersz jak .trow w apce + terminal po rozwinięciu ── */
+.task { min-width: 0; animation: up .35s var(--ease); }
+.trow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; text-align: left; transition: background .2s; }
+.trow:hover { background: var(--soft); }
+.trow i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.task[data-s="running"] .trow i, .task[data-s="background"] .trow i { background: var(--warn); animation: blink 1.1s infinite; }
+.task[data-s="waiting"] .trow i { background: var(--bad); animation: blink .6s infinite; }
+.task[data-s="completed"] .trow i { background: var(--ok); }
+.task[data-s="failed"] .trow i, .task[data-s="timed_out"] .trow i, .task[data-s="error"] .trow i { background: var(--bad); }
+.trow__kind { font: 12px var(--mono); color: var(--ink-3); flex: none; }
+.trow__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12.5px var(--mono); color: var(--ink); }
+.trow__ms { font: 11px var(--mono); color: var(--ink-3); flex: none; }
+.trow__tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--soft); color: var(--ink-2); flex: none; }
+.trow__tag.bad { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+.trow__chev { color: var(--ink-3); transition: transform .3s var(--ease); flex: none; font-size: 11px; }
+.task.open .trow__chev { transform: rotate(90deg); }
+.task.open .trow { border-radius: 12px 12px 0 0; border-bottom-color: transparent; }
+.tdet { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s var(--ease); }
+.task.open .tdet { grid-template-rows: 1fr; }
+.tdet > div { overflow: hidden; min-width: 0; }
+.task.open .term { border-radius: 0 0 12px 12px; }
+
+.term { background: var(--t-bg); color: var(--t-ink); border-radius: 12px; font: 12.5px/1.6 var(--mono); overflow: hidden; min-width: 0; }
+.term__bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; background: var(--t-bar); color: var(--t-dim); font-size: 11.5px; min-height: 34px; }
+.term__where { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term__where svg { flex: none; }
+.term__sp { flex: 1; }
+.term__st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.term__st.ok { color: var(--t-ok); } .term__st.bad { color: var(--t-err); } .term__st.run { color: var(--t-warn); }
+.spinner { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--t-line); border-top-color: var(--t-warn); animation: spin .8s linear infinite; display: inline-block; }
+.term__btn { color: var(--t-ink); background: #ffffff14; border-radius: 6px; padding: 2px 9px; font: 11.5px var(--sans); }
+.term__btn:hover { background: #ffffff26; }
+.term__body { padding: 10px 12px 12px; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term__body::-webkit-scrollbar { width: 8px; } .term__body::-webkit-scrollbar-thumb { background: #ffffff22; border-radius: 8px; }
+.ps { color: var(--t-ok); user-select: none; } .cmd { color: #fff; font-weight: 600; }
+.e { color: var(--t-err); } .d { color: var(--t-dim); } .g { color: var(--t-ok); } .y { color: var(--t-warn); }
+.cut { display: block; margin: 6px 0; color: var(--t-dim); }
+.cut button { color: var(--t-ink); text-decoration: underline; text-underline-offset: 3px; font: inherit; }
+.cur { display: inline-block; width: 7px; height: 14px; background: var(--t-ink); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+.term__foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 12px; border-top: 1px solid var(--t-line); color: var(--t-dim); font: 11.5px var(--sans); }
+.chip { font: 11.5px var(--mono); color: var(--t-ink); background: #ffffff12; border-radius: 6px; padding: 1px 7px; }
+.chip:hover { background: #ffffff24; }
+
+/* zgoda */
+.needs { background: color-mix(in srgb, var(--bad) 8%, var(--panel)); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; padding: 12px 14px; }
+.needs__title { font-weight: 650; margin-bottom: 2px; }
+.needs__msg { font-size: 14px; margin-bottom: 10px; color: var(--ink-2); }
+.needs .term { margin-bottom: 10px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btns label { font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; margin-left: 4px; }
+.banner { display: flex; gap: 12px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+.banner i { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
+.banner span { flex: 1; } .banner small { display: block; color: var(--ink-3); }
+
+/* ── composer + selektor miejsca ── */
+.composer { padding: 6px 14px 12px; position: relative; }
+.cbox { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px 6px 6px 16px; }
+.cbox .ed { flex: 1; color: var(--ink-3); font-size: 16px; padding: 6px 0; }
+.send { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; }
+.cmeta { display: flex; gap: 8px; align-items: center; margin-top: 6px; padding: 0 4px; font-size: 12px; color: var(--ink-3); position: relative; }
+.where { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 8px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-size: 12.5px; max-width: 100%; transition: background .2s, color .2s; }
+.where:hover { background: var(--soft-2); color: var(--ink); }
+.where b { font-weight: 550; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where[data-mode="folder"] { background: color-mix(in srgb, var(--warn) 18%, var(--soft)); }
+.where svg { flex: none; }
+.pop { position: absolute; left: 0; bottom: calc(100% + 8px); width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; z-index: 10; animation: up .2s var(--ease); }
+.pop.static { position: static; animation: none; }
+.pop__i { display: grid; grid-template-columns: 20px 1fr 16px; gap: 10px; align-items: start; width: 100%; padding: 9px 10px; border-radius: 9px; text-align: left; }
+.pop__i:hover, .pop__i.on { background: var(--soft); }
+.pop__i b { font-weight: 600; font-size: 14px; display: block; }
+.pop__i small { color: var(--ink-3); font-size: 12.5px; display: block; line-height: 1.4; }
+.pop__i .path { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+.pop__i .tick { color: var(--ink); opacity: 0; } .pop__i.on .tick { opacity: 1; }
+.pop__sep { height: 1px; background: var(--line); margin: 6px 4px; }
+.pop__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; font-size: 13px; color: var(--ink-2); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.gal { display: flex; flex-direction: column; gap: 18px; }
+.gal > div > .lbl { font-size: 12.5px; color: var(--ink-3); margin: 0 2px 6px; }
+.gal > div > .lbl b { color: var(--ink); font-weight: 600; }
+@media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <h1>Terminal w rozmowie — podgląd UI</h1>
+  <div class="seg" id="variant" title="Jak pokazać kilka poleceń z jednej tury"><button data-v="cards" class="on">Karta na polecenie</button><button data-v="one">Jeden terminal na turę</button></div>
+  <div class="seg" id="theme"><button data-t="light" class="on">Jasny</button><button data-t="dark">Ciemny</button></div>
+</div></header>
+
+<main>
+<section>
+  <h2>1 · Na żywo</h2>
+  <p class="cap">Sim pisze plik, uruchamia testy, poprawia błąd i uruchamia je ponownie. Wyjście płynie do karty w trakcie. Przełącznik u góry zmienia, czy każde polecenie ma własną kartę, czy cała tura trafia do jednego terminala.</p>
+  <div class="stage">
+    <div class="thread" id="thread"></div>
+    <div class="composer">
+      <div class="cbox"><div class="ed">Napisz do Simy…</div><button class="send" aria-label="Wyślij">↑</button></div>
+      <div class="cmeta">
+        <button class="where" id="where" data-mode="ws" aria-haspopup="true"></button>
+        <span id="whereHint"></span>
+        <div class="pop" id="pop" hidden></div>
+      </div>
+    </div>
+  </div>
+  <div class="btns" style="margin-top:12px"><button class="btn btn--primary" id="play">▶ Odtwórz</button><span class="note" style="margin:0">Kliknij wiersz karty, żeby ją zwinąć albo rozwinąć. Plakietka pod polem wiadomości otwiera wybór miejsca.</span></div>
+</section>
+
+<section>
+  <h2>2 · Gdzie pracuje terminal</h2>
+  <p class="cap">Wybiera <b>user, nie sim</b>. Plakietka pod polem wiadomości zawsze pokazuje, gdzie teraz jesteśmy. Folder rozmowy jest bezpiecznym brudnopisem; własny folder jest żółty, bo sim może w nim zmieniać i kasować Twoje pliki. Reszta dysku i sieć są odcięte w obu trybach.</p>
+  <div class="grid2">
+    <div><div class="pop static" id="popStatic"></div></div>
+    <div class="gal">
+      <div><div class="lbl"><b>Folder rozmowy</b> — polecenia idą bez pytania</div><button class="where" data-mode="ws" id="w1"></button></div>
+      <div><div class="lbl"><b>Własny folder</b> — domyślnie pyta o każde polecenie</div><button class="where" data-mode="folder" id="w2"></button></div>
+      <div><div class="lbl"><b>W nagłówku karty</b> — to samo miejsce widać przy każdym poleceniu</div><div id="barDemo"></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>3 · Zgoda na polecenie</h2>
+  <p class="cap">Tylko gdy terminal pracuje we własnym folderze (albo gdy user włączy pytanie w folderze rozmowy). Odmowa wraca do sima jako wynik — zadanie biegnie dalej, sim proponuje coś innego.</p>
+  <div class="gal" id="approval"></div>
+</section>
+
+<section>
+  <h2>4 · Stany karty</h2>
+  <p class="cap">Wszystko, co demon piaskownicy już zwraca: stan, kod wyjścia, czas, wycinek wyjścia, zmienione pliki, pełny log do doczytania.</p>
+  <div class="gal" id="gallery"></div>
+</section>
+</main>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const IC = {
+  ws: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  folder: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+};
+const PLACES = { ws: { mode: 'ws', name: 'Folder rozmowy', path: '/workspace' }, folder: { mode: 'folder', name: 'quak-site', path: '~/code/quak-site' } };
+let place = PLACES.ws;
+let variant = 'cards';
+
+// ── jedna karta polecenia ─────────────────────────────────────────────────────────────────────
+const ST = {
+  running: ['run', '<span class="spinner"></span> działa'], background: ['run', '<span class="spinner"></span> w tle'],
+  completed: ['ok', '✓ kod 0'], failed: ['bad', '✗ kod {exit}'], timed_out: ['bad', '✗ limit czasu'], cancelled: ['', 'przerwane'], lost: ['bad', 'przepadło'], denied: ['', 'odrzucone'],
+};
+function barHtml(o) {
+  const p = o.place ?? place;
+  const [cls, txt] = ST[o.s] ?? ['', ''];
+  const stop = o.s === 'running' || o.s === 'background' ? '<button class="term__btn">Stop</button>' : '';
+  return `<div class="term__bar"><span class="term__where" title="${p.path}">${IC[p.mode]} ${esc(p.name)}${o.cwd ? ` <span class="d">/ ${esc(o.cwd)}</span>` : ''}</span><span class="term__sp"></span>` +
+    `<span class="d" data-ms>${o.ms ?? ''}</span><span class="term__st ${cls}" data-st>${txt.replace('{exit}', o.exit ?? 1)}</span>${stop}</div>`;
+}
+const promptHtml = (cmd) => `<span class="ps">$ </span><span class="cmd">${esc(cmd)}</span>\n`;
+function footHtml(o) {
+  const parts = [];
+  if (o.changed?.length) parts.push(`zmienione: ${o.changed.map((f) => `<button class="chip" title="Pokaż w plikach rozmowy">${esc(f)}</button>`).join(' ')}`);
+  if (o.foot) parts.push(o.foot);
+  return parts.length ? `<div class="term__foot">${parts.join('<span class="term__sp"></span>')}</div>` : '';
+}
+function termHtml(o) {
+  return `<div class="term">${barHtml(o)}<div class="term__body" data-body>${promptHtml(o.cmd)}${o.out ?? ''}</div>${footHtml(o)}</div>`;
+}
+function taskHtml(o) {
+  const tag = o.tag ? `<span class="trow__tag ${o.tagBad ? 'bad' : ''}">${o.tag}</span>` : '';
+  return `<div class="task ${o.open === false ? '' : 'open'}" data-s="${o.s}"><button class="trow"><i></i><span class="trow__kind">terminal</span><span class="trow__label">${esc(o.cmd)}</span>${tag}<span class="trow__ms" data-rowms>${o.ms ?? ''}</span><span class="trow__chev">▶</span></button>` +
+    `<div class="tdet"><div>${o.body ?? termHtml(o)}</div></div></div>`;
+}
+document.addEventListener('click', (e) => {
+  const row = e.target.closest('.trow');
+  if (row) row.parentElement.classList.toggle('open');
+});
+
+// ── selektor miejsca ──────────────────────────────────────────────────────────────────────────
+function whereHtml(p) { return `${IC[p.mode]} <b>${esc(p.name)}</b>${p.mode === 'folder' ? ` <span class="path" style="font:11.5px var(--mono)">${p.path}</span>` : ''} ▾`; }
+function popHtml(cur) {
+  const item = (p, title, sub) => `<button class="pop__i ${cur.mode === p.mode ? 'on' : ''}" data-place="${p.mode}"><span style="margin-top:2px">${IC[p.mode]}</span><span><b>${title}</b>${sub}</span><span class="tick">✓</span></button>`;
+  return item(PLACES.ws, 'Folder rozmowy', '<small>Brudnopis tej rozmowy. Pliki widać w panelu plików. Polecenia idą bez pytania.</small>') +
+    item(PLACES.folder, 'quak-site', '<small class="path">~/code/quak-site</small><small>Sim może zmieniać i kasować pliki w tym folderze. Pyta o każde polecenie.</small>') +
+    `<div class="pop__sep"></div><button class="pop__i"><span>＋</span><span><b>Wybierz folder…</b><small>Otwiera okno wyboru folderu. Ostatnie: <span class="path">~/code/simbot</span>, <span class="path">~/Desktop/dane</span></small></span><span></span></button>` +
+    `<div class="pop__sep"></div><div class="pop__row"><span>Pytaj przed każdym poleceniem</span><span class="seg"><button class="${cur.mode === 'folder' ? 'on' : ''}">Tak</button><button class="${cur.mode === 'folder' ? '' : 'on'}">Nie</button></span></div>` +
+    `<div class="pop__row" style="padding-top:0"><span style="color:var(--ink-3);font-size:12px">Reszta dysku i sieć są odcięte w obu trybach.</span></div>`;
+}
+function setPlace(p) {
+  place = p;
+  const w = $('#where');
+  w.dataset.mode = p.mode;
+  w.innerHTML = whereHtml(p);
+  $('#whereHint').textContent = p.mode === 'ws' ? 'terminal pracuje w plikach tej rozmowy' : 'terminal pracuje w Twoim folderze — pyta o zgodę';
+  $('#pop').innerHTML = popHtml(p);
+}
+$('#where').onclick = () => ($('#pop').hidden = !$('#pop').hidden);
+$('#pop').onclick = (e) => {
+  const b = e.target.closest('[data-place]');
+  if (!b) return;
+  setPlace(PLACES[b.dataset.place]);
+  $('#pop').hidden = true;
+  play();
+};
+
+// ── sekcja 1: scenariusz na żywo ──────────────────────────────────────────────────────────────
+const SCRIPT = [
+  { cmd: `cat > slug.js <<'EOF' … EOF && cat > slug.test.js <<'EOF' … EOF`, short: true, lines: [], ms: '0,1 s', s: 'completed', changed: ['slug.js', 'slug.test.js'] },
+  { cmd: 'node --test', lines: [['▶ slug', 300], ['  <span class="g">✔</span> małe litery i myślniki <span class="d">(1.2ms)</span>', 350], ['  <span class="e">✖ polskie znaki</span> <span class="d">(2.9ms)</span>', 500], ['<span class="e">    AssertionError: \'za-g-l-g-l-ja-\' !== \'zazolc-gesla-jazn\'</span>', 200], ['<span class="d">ℹ tests 2 · pass 1 · fail 1</span>', 350]], ms: '1,4 s', s: 'failed', exit: 1 },
+  { cmd: `sed -i 's/replace(\\/\\[^a-z0-9\\]+\\/g/normalize("NFD").replace(\\/[\\\\u0300-\\\\u036f]\\/g, "").replace(\\/ł\\/g, "l").replace(\\/[^a-z0-9]+\\/g/' slug.js && node --test`, lines: [['▶ slug', 300], ['  <span class="g">✔</span> małe litery i myślniki <span class="d">(1.1ms)</span>', 350], ['  <span class="g">✔</span> polskie znaki <span class="d">(0.6ms)</span>', 450], ['<span class="d">ℹ tests 2 · pass 2 · fail 0</span>', 350]], ms: '1,3 s', s: 'completed', changed: ['slug.js'] },
+];
+let runId = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function play() {
+  const my = ++runId;
+  const alive = () => my === runId;
+  const thread = $('#thread');
+  thread.innerHTML = `<div class="msg msg--user">Napisz funkcję slug() w JS z testami i sprawdź, że działa na polskich znakach.</div>`;
+  await sleep(500); if (!alive()) return;
+  thread.insertAdjacentHTML('beforeend', `<div class="msg msg--sim"><div class="av"></div><div><p>Piszę <code>slug.js</code> z testami i od razu je uruchamiam.</p><div class="stack" id="stack"></div><div id="final"></div></div></div>`);
+  const stack = $('#stack');
+  let one = null;
+  if (variant === 'one') {
+    stack.innerHTML = `<div class="task open" data-s="running"><button class="trow"><i></i><span class="trow__kind">terminal</span><span class="trow__label" data-onelabel>3 polecenia</span><span class="trow__ms" data-rowms></span><span class="trow__chev">▶</span></button><div class="tdet"><div><div class="term">${barHtml({ s: 'running' })}<div class="term__body" data-body></div><div data-footslot></div></div></div></div></div>`;
+    one = stack.firstElementChild;
+  }
+  for (const [i, step] of SCRIPT.entries()) {
+    if (place.mode === 'folder' && i > 0) {
+      // własny folder: przed poleceniem pojawia się zgoda
+      const ask = document.createElement('div');
+      ask.innerHTML = taskHtml({ s: 'waiting', cmd: step.cmd, tag: 'czeka na Ciebie', tagBad: true, body: approvalHtml(step.cmd) });
+      const el = ask.firstElementChild;
+      stack.appendChild(el);
+      await new Promise((r) => (el.querySelector('[data-allow]').onclick = r));
+      if (!alive()) return;
+      el.remove();
+    }
+    let host, body;
+    if (one) { host = one; body = $('[data-body]', one); body.insertAdjacentHTML('beforeend', (i ? '\n' : '') + promptHtml(step.cmd)); }
+    else { stack.insertAdjacentHTML('beforeend', taskHtml({ s: 'running', cmd: step.cmd, out: '' })); host = stack.lastElementChild; body = $('[data-body]', host); }
+    body.insertAdjacentHTML('beforeend', '<span class="cur"></span>');
+    const cur = $('.cur', body);
+    const t0 = performance.now();
+    const tick = setInterval(() => { const t = ((performance.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' s'; if (!one) $('[data-ms]', host).textContent = $('[data-rowms]', host).textContent = t; }, 100);
+    await sleep(step.lines.length ? 250 : 450);
+    for (const [line, wait] of step.lines) {
+      if (!alive()) return clearInterval(tick);
+      cur.insertAdjacentHTML('beforebegin', line + '\n');
+      body.scrollTop = body.scrollHeight;
+      await sleep(wait);
+    }
+    clearInterval(tick);
+    if (!alive()) return;
+    cur.remove();
+    if (one) {
+      body.insertAdjacentHTML('beforeend', `<span class="d">${step.s === 'failed' ? `<span class="e">✗ kod ${step.exit}</span>` : '<span class="g">✓ kod 0</span>'} · ${step.ms}${step.changed ? ` · zmienione: ${step.changed.join(', ')}` : ''}</span>\n`);
+      body.scrollTop = body.scrollHeight;
+    } else {
+      host.dataset.s = step.s;
+      host.querySelector('.term').outerHTML = termHtml({ ...step, out: step.lines.map((l) => l[0]).join('\n') + (step.lines.length ? '\n' : '') });
+      $('[data-rowms]', host).textContent = step.ms;
+      if (step.s === 'completed' && i < SCRIPT.length - 1) host.classList.remove('open'); // udane zwija się samo, błąd zostaje otwarty
+      if (step.s === 'failed') host.querySelector('.trow__ms').insertAdjacentHTML('beforebegin', '<span class="trow__tag bad">kod 1</span>');
+    }
+    await sleep(500);
+  }
+  if (!alive()) return;
+  if (one) {
+    one.dataset.s = 'completed';
+    one.querySelector('.term__bar').outerHTML = barHtml({ s: 'completed', ms: '2,8 s' });
+    $('[data-rowms]', one).textContent = '2,8 s';
+    $('[data-footslot]', one).innerHTML = footHtml({ changed: ['slug.js', 'slug.test.js'] });
+  }
+  $('#final').innerHTML = `<p style="margin-top:10px" class="msg">Gotowe. Pierwsza wersja gubiła polskie znaki (<code>ł</code> nie rozkłada się przez NFD), poprawiłem i oba testy przechodzą. Pliki są w folderze ${place.mode === 'ws' ? 'rozmowy' : '<code>~/code/quak-site</code>'}.</p>`;
+}
+$('#play').onclick = play;
+
+// ── sekcja 3: zgoda ───────────────────────────────────────────────────────────────────────────
+function approvalHtml(cmd, extra = '') {
+  return `<div class="needs"><div class="needs__title">Uruchomić to polecenie?</div><div class="needs__msg">Sima chce je wykonać w folderze <b>${esc(PLACES.folder.path)}</b>.${extra}</div>` +
+    `<div class="term"><div class="term__body">${promptHtml(cmd)}</div></div>` +
+    `<div class="btns"><button class="btn btn--primary" data-allow>Zezwól</button><button class="btn">Odrzuć</button><label><input type="checkbox"> nie pytaj więcej w tej rozmowie</label></div></div>`;
+}
+$('#approval').innerHTML = [
+  ['<b>Czeka na zgodę</b> — całe polecenie, miejsce, trzy wyjścia', taskHtml({ s: 'waiting', cmd: 'npm test -- --watch=false', tag: 'czeka na Ciebie', tagBad: true, body: approvalHtml('npm test -- --watch=false') })],
+  ['<b>Polecenie, które kasuje</b> — ta sama karta, dopisek o skutku (rozpoznane po rm / git clean / git reset --hard)', taskHtml({ s: 'waiting', cmd: 'rm -rf dist && git clean -fdx', tag: 'czeka na Ciebie', tagBad: true, body: approvalHtml('rm -rf dist && git clean -fdx', ' <b style="color:var(--bad)">Usuwa pliki — tego nie da się cofnąć.</b>') })],
+  ['<b>Odrzucone</b> — zwinięty wiersz, sim dostaje „denied” i idzie dalej', taskHtml({ s: 'denied', open: false, cmd: 'git push origin main', tag: 'odrzucone', body: termHtml({ s: 'denied', place: PLACES.folder, cmd: 'git push origin main', out: '<span class="d">Nie uruchomiono — odrzucone przez Ciebie.</span>\n' }) })],
+].map(([l, h]) => `<div><div class="lbl">${l}</div>${h}</div>`).join('');
+
+// ── sekcja 4: galeria stanów ──────────────────────────────────────────────────────────────────
+const longOut = Array.from({ length: 6 }, (_, i) => `<span class="d">added</span> lodash@4.17.${i + 15}`).join('\n');
+$('#gallery').innerHTML = [
+  ['<b>Zakończone</b> — zwinięte domyślnie; w stopce pliki, które polecenie zmieniło (klik otwiera panel plików)', taskHtml({ s: 'completed', cmd: 'python3 raport.py dane.csv > raport.md', ms: '0,8 s', out: '<span class="d">(brak wyjścia)</span>\n', changed: ['raport.md', 'wykres.png'] })],
+  ['<b>Błąd</b> — zostaje rozwinięte, kod wyjścia w wierszu', taskHtml({ s: 'failed', exit: 1, cmd: 'python3 raport.py dane.csv', ms: '0,3 s', tag: 'kod 1', tagBad: true, out: 'Traceback (most recent call last):\n  File "/workspace/raport.py", line 12, in &lt;module&gt;\n    df = wczytaj(sys.argv[1])\n<span class="e">KeyError: \'kwota\'</span>\n' })],
+  ['<b>Długie wyjście</b> — początek i koniec, środek do doczytania z pełnego logu', taskHtml({ s: 'completed', cmd: 'node build.mjs --verbose', ms: '12,4 s', out: `${longOut}\n<span class="cut">… pominięto 48 213 bajtów · <button>pokaż cały log</button> …</span><span class="d">[build]</span> 214 modułów\n<span class="d">[build]</span> dist/app.js  182 kB\n<span class="g">✓ zbudowano w 11.9s</span>\n`, changed: ['dist/app.js', 'dist/app.css', 'dist/index.html'] })],
+  ['<b>Proces w tle</b> — serwer działa dalej, sim idzie do następnego kroku; wyjście dopływa, Stop zawsze pod ręką', taskHtml({ s: 'background', cmd: 'python3 -m http.server 8000', ms: '2 min 14 s', tag: 'w tle', out: 'Serving HTTP on 0.0.0.0 port 8000 (http://0.0.0.0:8000/) ...\n127.0.0.1 - - "GET / HTTP/1.1" 200 -\n127.0.0.1 - - "GET /app.js HTTP/1.1" 200 -\n<span class="cur"></span>', foot: 'kończy się samo po 60 min' })],
+  ['<b>Limit czasu</b> — polecenie ubite razem z procesami potomnymi', taskHtml({ s: 'timed_out', cmd: 'node zawieszony.js', ms: '60,0 s', tag: 'limit czasu', tagBad: true, out: 'start…\n<span class="e">Przerwane po 60 s (limit czasu polecenia).</span>\n' })],
+  ['<b>Przerwane przez usera</b>', taskHtml({ s: 'cancelled', open: false, cmd: 'python3 trenuj.py --epochs 500', ms: '41,2 s', tag: 'przerwane' })],
+  ['<b>Piaskownica niedostępna</b> — jeden komunikat zamiast karty z błędem przy każdym poleceniu', `<div class="banner"><i></i><span>Docker nie działa — terminal jest wyłączony.<small>Uruchom Docker Desktop albo OrbStack. Rozmowa działa dalej bez terminala.</small></span><button class="btn btn--sm">Spróbuj ponownie</button></div>`],
+  ['<b>Pierwsze użycie</b> — brak obrazu piaskownicy', `<div class="banner"><i style="background:var(--warn)"></i><span>Terminal wymaga jednorazowego przygotowania (ok. 2 min, 450 MB).<small>Buduje obraz z Node, Pythonem i gitem.</small></span><button class="btn btn--sm btn--primary">Przygotuj</button></div>`],
+].map(([l, h]) => `<div><div class="lbl">${l}</div>${h}</div>`).join('');
+
+// ── sekcja 2 + przełączniki ───────────────────────────────────────────────────────────────────
+$('#popStatic').innerHTML = popHtml(PLACES.folder);
+$('#w1').innerHTML = whereHtml(PLACES.ws);
+$('#w2').innerHTML = whereHtml(PLACES.folder);
+$('#barDemo').innerHTML = `<div class="term" style="margin-bottom:8px">${barHtml({ s: 'completed', ms: '0,4 s', place: PLACES.ws })}</div><div class="term">${barHtml({ s: 'running', ms: '3,1 s', place: PLACES.folder, cwd: 'packages/api' })}</div>`;
+const seg = (id, key, fn) => ($(id).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach((x) => x.classList.toggle('on', x === b)); fn(b.dataset[key]); });
+seg('#theme', 't', (t) => document.body.classList.toggle('dark', t === 'dark'));
+seg('#variant', 'v', (v) => { variant = v; play(); });
+setPlace(PLACES.ws);
+play();
+</script>
+</body>
+</html>

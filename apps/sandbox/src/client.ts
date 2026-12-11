@@ -10,6 +10,7 @@ import type { Run } from "./runs.js";
 
 export type { Run, RunMeta, RunStatus } from "./runs.js";
 export { containerName, socketPath, workspaceDir } from "./paths.js";
+export { previewUrl, readPlace, validateRoot, viewPlace, writePlace, writePreview, type Place, type PlaceView } from "./place.js";
 
 export interface SandboxHealth {
   ok: boolean;

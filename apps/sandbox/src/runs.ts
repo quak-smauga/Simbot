@@ -16,6 +16,8 @@ export interface RunMeta {
   cmd: string;
   /** względem /workspace; "" = korzeń */
   cwd: string;
+  /** folder hosta zamontowany jako /workspace w chwili startu (folder rozmowy albo własny folder usera) */
+  root?: string;
   timeoutS: number;
   startedAt: string;
   /** id kontenera, w którym przebieg ruszył — inny albo brak = przebieg przepadł */
@@ -180,7 +182,7 @@ export function viewRun(dataDir: string, meta: RunMeta, liveContainer: string | 
     const ex = excerpt(logPath);
     run.output = ex.output;
     run.truncated = ex.truncated;
-    if (mark && status !== "running") run.changed = changedSince(workspaceDir(dataDir, meta.session), mark.mtimeMs);
+    if (mark && status !== "running") run.changed = changedSince(meta.root ?? workspaceDir(dataDir, meta.session), mark.mtimeMs);
   }
   return run;
 }

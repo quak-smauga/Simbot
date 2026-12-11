@@ -9,6 +9,11 @@
       "types": "./src/client.ts",
       "development": "./src/client.ts",
       "default": "./dist/client.js"
+    },
+    "./daemon": {
+      "types": "./src/daemon.ts",
+      "development": "./src/daemon.ts",
+      "default": "./dist/daemon.js"
     }
   },
   "scripts": {

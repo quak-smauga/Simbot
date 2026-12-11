@@ -12,8 +12,10 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, utimes
 import { join } from "node:path";
 import { SandboxError, docker, dockerMaybe } from "./docker.js";
 import { cleanCwd, containerName, dataKey, ioDir, metaDir, sandboxHome, sessionDir, sessionKey, socketPath, workspaceDir } from "./paths.js";
+import { viewPlace } from "./place.js";
 import { dropRun, hasExit, listRunIds, markStopped, newRunId, readLog, readMeta, readPid, sameContainer, viewRun, writeRun, type Run, type RunMeta } from "./runs.js";
 
+export { SandboxError, docker, dockerMaybe } from "./docker.js";
 export const VERSION = 1;
 export const DEFAULT_IMAGE = "qwe/sandbox:1";
 
@@ -94,20 +96,23 @@ export async function startDaemon(o: DaemonOptions): Promise<{ sock: string; clo
     const name = containerName(dataDir, sid);
     const want = await imageId();
     if (!want) throw new SandboxError("image_missing", `nie ma obrazu ${image} — zbuduj go: qwe sandbox build`);
-    const cur = await dockerMaybe(["inspect", "--format", '{{.Id}}\t{{.State.Running}}\t{{index .Config.Labels "qwe.sandbox.image"}}', name]);
+    // miejsce pracy wybiera user (place.ts); klient API nie podaje ścieżek
+    const root = viewPlace(dataDir, sid).dir;
+    const cur = await dockerMaybe(["inspect", "--format", '{{.Id}}\t{{.State.Running}}\t{{index .Config.Labels "qwe.sandbox.image"}}\t{{index .Config.Labels "qwe.sandbox.root"}}', name]);
     if (cur) {
-      const [id, isRunning, img] = cur.split("\t");
-      // działa na aktualnym obrazie → zostaje; na starym też, dopóki coś w nim leci (wymiana przy najbliższej okazji)
-      if (isRunning === "true" && (img === want || activeRuns(sid, id).length)) return touchActivity(sid), { id, created: false };
+      const [id, isRunning, img, curRoot] = cur.split("\t");
+      // działa na aktualnym obrazie → zostaje; na starym też, dopóki coś w nim leci (wymiana przy najbliższej okazji).
+      // Inne miejsce pracy → zawsze od nowa: user przełączył folder, stare procesy nie mają już po co żyć.
+      if (isRunning === "true" && curRoot === root && (img === want || activeRuns(sid, id).length)) return touchActivity(sid), { id, created: false };
       await docker(["rm", "-f", name]);
-      log(`[sandbox] ${name}: ${isRunning === "true" ? "nowy obraz" : "stał"} → od nowa`);
+      log(`[sandbox] ${name}: ${isRunning !== "true" ? "stał" : curRoot !== root ? "inne miejsce pracy" : "nowy obraz"} → od nowa`);
     }
     mkdirSync(workspaceDir(dataDir, sid), { recursive: true });
     mkdirSync(ioDir(dataDir, sid), { recursive: true });
     const id = await docker(
       [
         "run", "-d", "--name", name, "--init",
-        "--label", "qwe.sandbox=1", "--label", LABEL, "--label", `qwe.sandbox.session=${sid}`, "--label", `qwe.sandbox.image=${want}`,
+        "--label", "qwe.sandbox=1", "--label", LABEL, "--label", `qwe.sandbox.session=${sid}`, "--label", `qwe.sandbox.image=${want}`, "--label", `qwe.sandbox.root=${root}`,
         "--user", "1000:1000",
         "--read-only",
         "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=256m",
@@ -115,7 +120,7 @@ export async function startDaemon(o: DaemonOptions): Promise<{ sock: string; clo
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--memory", memory, "--cpus", cpus, "--pids-limit", "256",
         "--network", "none",
-        "--mount", `type=bind,source=${workspaceDir(dataDir, sid)},target=/workspace`,
+        "--mount", `type=bind,source=${root},target=/workspace`,
         "--mount", `type=bind,source=${ioDir(dataDir, sid)},target=/runs`,
         "--workdir", "/workspace",
         image, "sleep", "infinity",
@@ -123,7 +128,7 @@ export async function startDaemon(o: DaemonOptions): Promise<{ sock: string; clo
       60_000,
     );
     touchActivity(sid);
-    log(`[sandbox] ${name}: wstał (${id.slice(0, 12)})`);
+    log(`[sandbox] ${name}: wstał (${id.slice(0, 12)}) na ${root}`);
     return { id, created: true };
   }
 
@@ -133,11 +138,12 @@ export async function startDaemon(o: DaemonOptions): Promise<{ sock: string; clo
     if (!cmd.trim()) throw new SandboxError("bad_request", "puste polecenie (pole cmd)");
     if (cmd.length > 100_000) throw new SandboxError("bad_request", "polecenie za długie (maks. 100 000 znaków) — zapisz skrypt do pliku i uruchom plik");
     const cwd = cleanCwd(body.cwd);
-    const cwdHost = join(workspaceDir(dataDir, sid), cwd);
+    const root = viewPlace(dataDir, sid).dir;
+    const cwdHost = join(root, cwd);
     const timeoutS = Math.round(num(body.timeoutS, 60, 1, MAX_TIMEOUT_S));
     const c = await ensure(sid);
-    if (cwd && !(existsSync(cwdHost) && statSync(cwdHost).isDirectory())) throw new SandboxError("bad_request", `nie ma folderu „${cwd}” w folderze rozmowy`);
-    const meta: RunMeta = { id: newRunId(), session: sid, cmd, cwd, timeoutS, startedAt: new Date().toISOString(), container: c.id };
+    if (cwd && !(existsSync(cwdHost) && statSync(cwdHost).isDirectory())) throw new SandboxError("bad_request", `nie ma folderu „${cwd}” w miejscu pracy`);
+    const meta: RunMeta = { id: newRunId(), session: sid, cmd, cwd, root, timeoutS, startedAt: new Date().toISOString(), container: c.id };
     writeRun(dataDir, meta);
     try {
       await docker(["exec", "-d", "--workdir", cwd ? `/workspace/${cwd}` : "/workspace", containerName(dataDir, sid), "qwe-run", meta.id, String(timeoutS)]);

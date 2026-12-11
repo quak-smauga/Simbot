@@ -54,6 +54,9 @@ importers:
       '@qwe/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@qwe/sandbox':
+        specifier: workspace:*
+        version: link:../sandbox
       '@qwe/voice':
         specifier: workspace:*
         version: link:../../packages/voice
@@ -223,6 +226,9 @@ importers:
       '@qwe/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@qwe/sandbox':
+        specifier: workspace:*
+        version: link:../../apps/sandbox
     devDependencies:
       '@types/node':
         specifier: ^22.10.0

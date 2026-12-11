@@ -78,9 +78,9 @@ Model wybrany w UI (przycisk pod polem wiadomości, zapis w `settings` pod klucz
 
 | Zmienna | Domyślnie | Znaczenie |
 |---|---|---|
-| `QWE_PROCESS_CONFIRM` | `always` | `never` = `process.exec` nie pyta usera o zgodę |
-| `QWE_PROCESS_MAX_LIFE_S` | `1800` | najdłuższe życie procesu (s), potem `timed_out` |
-| `QWE_PROCESS_OUTPUT_CHARS` | `8000` | limit znaków stdout w wyniku dla modelu |
+| `QWE_PROCESS_CONFIRM` | `auto` | zgoda na `process.exec`: `auto` = własny folder pyta, folder rozmowy nie (chyba że rozmowa ustawi inaczej); `always` = zawsze; `never` = nigdy |
+| `QWE_PROCESS_MAX_LIFE_S` | `1800` | najdłuższe życie polecenia (s, najwyżej 3600), potem `timed_out` |
+| `QWE_PROCESS_OUTPUT_CHARS` | `8000` | limit znaków wyjścia w wyniku dla modelu |
 
 ## Computer
 
@@ -102,6 +102,7 @@ Model wybrany w UI (przycisk pod polem wiadomości, zapis w `settings` pod klucz
 | `QWE_CHAT_PORT` | `3100` | |
 | `QWE_CAM_PORT` | `3443` | port serwera [kamery z telefonu](/capabilities/camera/) (HTTPS, sieć lokalna); wstaje dopiero po włączeniu kamery |
 | `QWE_AGENT_PORT` | `7777` | |
+| `QWE_PREVIEW_PORT` | port chatu + 80 (`3180`) | podgląd plików miejsca pracy terminala po HTTP (`apps/chat/src/preview.ts`); `0` = wyłączony; zajęty → dowolny wolny |
 | `QWE_AGENT_MODE` | `spawn` | `spawn` = chat podnosi agenta; `url` = agent już działa |
 | `QWE_AGENT_URL` | `http://127.0.0.1:7777` | |
 | `QWE_HOME` † | korzeń repo | dom usera: `data/`, `agents/`, `.env` (patrz wyżej) |

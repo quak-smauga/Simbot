@@ -21,6 +21,7 @@ import { icon } from './icons.js';
 import { initModels, modelCaps } from './models.js';
 import { filesHtml, initAttach } from './attach.js';
 import { initFiles } from './files.js';
+import { initTerminal } from './terminal.js';
 import { cameraDialog } from './camera.js';
 
 // ikony z data-icon (Lucide) — raz na start, potem w szablonach przez icon()
@@ -33,6 +34,7 @@ const AV_STATE = { idle: 'idle', listening: 'listening', thinking: 'thinking', s
 const timeline = $('timeline'), tl = $('tl'), input = $('input');
 let attach = null; // załączniki (attach.js) — ustawiane przy composerze niżej
 let files = null; // panel plików rozmowy (files.js)
+let terminal = null; // miejsce pracy terminala (terminal.js)
 
 // ───────── motyw ─────────
 const theme = {
@@ -103,10 +105,13 @@ app.cards = createCards({
   container: tl,
   shotUrl: id => `/api/screenshots/${id}`,
   avatarFor: (name, size, state) => avatarOf(name, size, state),
+  sessionId: () => app.current || '',
+  previewUrl: () => (terminal && terminal.preview) || '',
   onControl: (op, taskId) => app.net && app.net.control(op, taskId),
   onFocus(card, user) {
     $('workTitle').textContent = app.cards.kindOf(card);
     keepScroll($('workBody'), app.cards.panelHtml(card));
+    app.cards.stickTerms($('workBody'));
     const av = $('workBody').querySelector('.flow__av'); if (av && card.bot) { const a = avatarOf(card.bot, 36, ['running', 'queued', 'pending'].includes(card.state) ? 'working' : card.state === 'waiting_user' ? 'confused' : card.state === 'failed' ? 'error' : 'idle'); if (a) av.append(a); }
     if (isDesktop() && user) work.open(true);
   },
@@ -220,6 +225,7 @@ async function openSession(id) {
   thinking.el = null; app.streaming = null; app.lastAuthor = null; app.authors = new Set(); app.cards.clear(); work.open(false);
   attach && attach.clear();
   files && files.setSession(id);
+  terminal.refresh();
   tl.innerHTML = '';
   const sk = document.createElement('div'); sk.className = 'tl-sk'; sk.innerHTML = skeleton({ lines: 3 }) + '<div style="height:18px"></div>' + skeleton({ lines: 2 }); tl.appendChild(sk);
   showPage('chat');
@@ -634,6 +640,10 @@ const mention = attachMentions(editor, {
   items: () => [...app.allBots().map(b => ({ name: b.name, label: `@${b.name}`, desc: app.members.includes(b.name) ? (b.description || 'w rozmowie') : `przejmie rozmowę${b.description ? ' · ' + b.description : ''}`, cfg: cfgOf(b.look), kind: 'sim' })), { name: app.config.me.slug, label: `@${app.config.me.slug}`, desc: 'Ty', cfg: meCfg(), kind: 'user' }],
   files: () => (files ? files.all() : []),
 });
+// miejsce pracy terminala: plakietka pod polem wiadomości (tylko gdy któryś sim ma terminal)
+terminal = initTerminal({ btn: $('whereBtn'), host: $('composer'), session: () => app.current });
+// plik zmieniony przez polecenie → panel plików rozmowy
+document.addEventListener('click', e => { const b = e.target.closest('[data-term-file]'); if (b && b.dataset.termFile && files) files.reveal(b.dataset.termFile); });
 files = initFiles({
   root: $('fpanelIn'),
   toggleBtn: $('filesBtn'),

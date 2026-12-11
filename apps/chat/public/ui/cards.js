@@ -21,7 +21,7 @@ const argOf = a => goalText(a && (a._ || a.query || a.task || a.goal));
 const STATE_PL = { queued: 'w kolejce', running: 'pracuje', waiting_user: 'czeka na Ciebie', paused: 'pauza', succeeded: 'gotowe', partial: 'częściowo', failed: 'błąd', cancelled: 'anulowane', pending: 'budzę agenta' };
 const STEP_PL = { pending: '·', running: '…', completed: '✓', partial: '⚠', failed: '✗', skipped: '–', waiting_user: '⏸' };
 const REASON_PL = { LOGIN_REQUIRED: '🔐 Zaloguj się', CONFIRM_ACTION: '⚠️ Potwierdź', CAPTCHA: '🧩 Captcha', USER_CONTROL: '🖱 Masz kontrolę', OTHER: '✋ Potrzebna pomoc' };
-const KIND_PL = { 'web.query': 'szukam', web: 'szukam w sieci', 'computer.run': 'przeglądarka', 'memory.search': 'przypominam sobie', understand: 'rozumiem zadanie', plan: 'plan' };
+const KIND_PL = { 'process.exec': 'terminal', 'process.observe': 'terminal · podgląd', 'process.terminate': 'terminal · stop', 'web.query': 'szukam', web: 'szukam w sieci', 'computer.run': 'przeglądarka', 'memory.search': 'przypominam sobie', understand: 'rozumiem zadanie', plan: 'plan' };
 // computer.run to dwa różne środowiska: wbudowana przeglądarka (domyślnie) i cały komputer usera (target="desktop") — w UI nazywamy je osobno
 const isDesktop = (args, t) => (t && t.mode ? t.mode === 'desktop' : String((args && args.target) || '').trim().toLowerCase() === 'desktop');
 // narzędzia MCP: mcp.<serwer>.<narzędzie> → „serwer · narzędzie”; ogólne (mcp.call/read/prompt/tools) biorą serwer z atrybutu
@@ -47,7 +47,10 @@ const toMilestones = (ms, units) => (ms || []).map(m => ({ id: m.id, title: m.ti
 export const skeleton = ({ lines = 3, block = false } = {}) =>
   `<div class="sk-stack">${block ? '<span class="sk sk--block"></span>' : ''}${Array.from({ length: lines }, (_, i) => `<span class="sk sk--line ${['sk--w80', 'sk--w60', 'sk--w40'][i % 3]}"></span>`).join('')}</div>`;
 
-export function createCards({ container, onControl, onFocus, shotUrl, avatarFor }) {
+/** Terminal z biegnącym poleceniem trzyma widok na końcu wyjścia (po każdym przerysowaniu). */
+export const stickTerms = root => root && root.querySelectorAll('.term__body[data-live]').forEach(b => { b.scrollTop = b.scrollHeight; });
+
+export function createCards({ container, onControl, onFocus, shotUrl, avatarFor, sessionId = () => '', previewUrl = () => '' }) {
   const cards = new Map();
   /** karty bez taskId (narzędzia chat servera: memory.search, files.*, camera.look) — nie siedzą w `cards`, a muszą dalej reagować na klik */
   const locals = [];
@@ -57,13 +60,22 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
   // jedna delegacja na wszystkie przyciski (timeline + panel work, także sklonowana treść)
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-op]');
-    if (b && b.dataset.task) { e.preventDefault(); onControl(b.dataset.op, b.dataset.task); return; }
+    if (b && b.dataset.task) {
+      e.preventDefault();
+      // zgoda na polecenie terminala z „nie pytaj więcej w tej rozmowie” → najpierw ustawienie rozmowy (terminal.js), potem wznowienie
+      const noAsk = b.dataset.op === 'resume' && b.closest('.needs')?.querySelector('[data-noask]:checked');
+      if (noAsk) document.dispatchEvent(new CustomEvent('qwe:terminal-noask'));
+      onControl(b.dataset.op, b.dataset.task); return;
+    }
+    const stop = e.target.closest('[data-run-stop]');
+    if (stop) { e.preventDefault(); stop.disabled = true; fetch(`/api/sessions/${encodeURIComponent(sessionId())}/runs/${stop.dataset.runStop}/stop`, { method: 'POST' }).then(() => pollRuns()); return; }
     const row = e.target.closest('.tsteps');
     if (row) {
       const card = [...cards.values(), ...locals].find(c => c.el === row.parentElement) || (pending && pending.el === row.parentElement ? pending : null);
       if (!card) return;
       card.el.classList.toggle('open');
-      if (!card.local) focus(card, true);
+      card.autoOpen = false; card.touched = true;
+      if (!card.local && !isTerm(card)) focus(card, true);
     }
   });
 
@@ -81,6 +93,20 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     return t;
   }
   const key = e => e.stepId || e.name;
+  // terminal: narzędzie process.* trzyma przebiegi (t.runs) — polecenie, miejsce, wyjście na żywo, wynik
+  const procTool = (card, e) => { const t = toolFor(card, key({ ...e, name: card.tools.has('process.observe') ? 'process.observe' : card.tools.has('process.terminate') ? 'process.terminate' : 'process.exec' }), 'process.exec'); t.runs = t.runs || []; return t; };
+  const procRun = (t, id) => t.runs.find(r => r.id === id) || (t.runs.push({ id, out: '', next: 0, status: 'running', at: Date.now() }), t.runs.at(-1));
+  const OUT_MAX = 200000;
+  /** Karta samego terminala żyje w wątku, pod wiadomościami — nie w panelu obok. */
+  const isTerm = card => !card.local && card.kind !== 'plan' && !card.mstones && (card.calls.length > 0 || card.tools.size > 0) && card.calls.every(c => c.name.startsWith('process.')) && [...card.tools.values()].every(t => t.runs || t.unavailable || t.name.startsWith('process.'));
+  const fresh = e => Date.now() - ts(e) < 8000;
+  /** Na żywo: polecenie rusza → karta się rozwija (strumień); kod 0 → zwija się sama; błąd zostaje otwarty. Ręczny klik wyłącza automat. */
+  const termOpen = (card, e) => { if (fresh(e) && !card.touched && !card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } };
+  const termSettle = card => {
+    if (!card.autoOpen || !isTerm(card)) return;
+    const runs = [...card.tools.values()].flatMap(t => t.runs || []);
+    if (runs.length && runs.every(r => r.status === 'completed')) { card.el.classList.remove('open'); card.autoOpen = false; }
+  };
   const webTool = (card, e) => { const nm = e.name === 'web' ? 'web' : 'web.query'; return toolFor(card, key({ ...e, name: nm }), nm); };
   function focus(card, user = false) {
     focused = card;
@@ -126,12 +152,12 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     if (!card) { card = newCard(); card.taskId = e.taskId; cards.set(e.taskId, card); }
     switch (type) {
       case 'task.started': card.state = 'running'; card.startedAt = e.at ? Date.parse(e.at) : Date.now(); break;
-      case 'task.waiting': card.state = 'waiting_user'; card.waiting = { reason: e.reason, message: e.message, screenshotId: e.screenshotId, url: e.url, action: e.action, details: e.details, deny: e.deny === true, code: e.code }; if (!card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } focus(card, 'ask'); break;
+      case 'task.waiting': card.state = 'waiting_user'; card.waiting = { reason: e.reason, message: e.message, screenshotId: e.screenshotId, url: e.url, action: e.action, details: e.details, deny: e.deny === true, code: e.code, danger: e.danger === true, place: e.place, cwd: e.cwd }; if (!card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } if (!isTerm(card)) focus(card, 'ask'); break;
       case 'task.resumed': card.state = 'running'; card.waiting = null; if (card.autoOpen) { card.el.classList.remove('open'); card.autoOpen = false; } break;
       case 'task.paused': card.state = 'paused'; break;
       // partial = narzędzie oddało wynik, ale nie wszystko się udało (computer.run: niespełnione wymagania) — to nie „błąd”
-      case 'task.succeeded': { const bad = (e.parts || []).filter(p => !p.ok); card.state = e.ok !== false ? 'succeeded' : bad.length && bad.every(p => p.status === 'partial') ? 'partial' : 'failed'; } card.parts = e.parts || []; card.waiting = null; card.ms = ts(e) - card.startedAt; if (card.mstones && card.eval && card.eval !== 'done' && card.eval !== 'cancelled') card.state = 'partial'; break;
-      case 'task.failed': card.state = 'failed'; card.error = e.error; card.waiting = null; break;
+      case 'task.succeeded': { const bad = (e.parts || []).filter(p => !p.ok); card.state = e.ok !== false ? 'succeeded' : bad.length && bad.every(p => p.status === 'partial') ? 'partial' : 'failed'; } card.parts = e.parts || []; card.waiting = null; card.ms = ts(e) - card.startedAt; termSettle(card); if (card.mstones && card.eval && card.eval !== 'done' && card.eval !== 'cancelled') card.state = 'partial'; break;
+      case 'task.failed': card.state = 'failed'; card.error = e.error; card.waiting = null; termSettle(card); break;
       case 'task.cancelled': card.state = 'cancelled'; card.waiting = null; break;
       case 'plan.started': card.kind = 'plan'; card.steps = (e.steps || []).map(s => { const u = (e.units || []).find(x => x.id === s.id) || {}; return { ...s, name: toolName(s.name), status: 'pending', args: (card.steps.find(x => x.id === s.id) || {}).args, dataIn: u.dataIn, dataOut: u.dataOut, ...(e.kind === 'milestones' ? { after: (u.dataIn || []).map(d => `dane ${d}`) } : {}) }; });
         if (e.kind === 'milestones') { card.mstones = toMilestones(e.milestones, e.units); card.data = card.data || {}; card.eval = null; }
@@ -198,6 +224,18 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
       }
       case 'computer.resumed': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.log.push({ label: '▶ wznowione — sprawdzam, co się zmieniło', status: 'completed', at: ts(e) }); break; }
       case 'computer.loop': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.log.push({ label: `🔁 ${e.description}${e.strategyChange ? ' — zmieniam strategię' : ''}`, status: 'failed', error: 'pętla', at: ts(e) }); break; }
+      case 'process.started': { const t = procTool(card, e); const r = procRun(t, e.id); Object.assign(r, { command: e.command, cwd: e.cwd, place: e.place, status: 'running', at: ts(e) }); termOpen(card, e); break; }
+      case 'process.output': { const t = procTool(card, e); const r = procRun(t, e.id); if (e.offset >= r.next) { r.out += e.text; r.next = e.next || r.next; if (r.out.length > OUT_MAX) { r.out = r.out.slice(-OUT_MAX / 2); r.cut = true; } } break; }
+      case 'process.exited': {
+        const t = procTool(card, e); const r = procRun(t, e.id);
+        Object.assign(r, { status: e.status, exitCode: e.exitCode, ms: e.ms, changed: e.changed || [], bytes: e.outputBytes });
+        // z historii nie ma strumienia — wyjście bierzemy z wycinka w evencie końca
+        if (!r.out || e.truncated || (e.output || '').length >= r.out.length) { r.out = e.output || ''; r.cut = e.truncated === true; }
+        t.ok = e.status === 'completed'; t.result = e.status === 'completed' ? null : e.status === 'failed' ? `kod ${e.exitCode}` : PROC_PL[e.status] || e.status;
+        break;
+      }
+      case 'process.denied': { termOpen(card, e); const t = procTool(card, e); t.runs.push({ id: `denied-${t.runs.length}`, command: e.command, cwd: e.cwd, place: e.place, status: 'denied', out: '', next: 0 }); t.ok = false; t.result = 'odrzucone'; break; }
+      case 'process.unavailable': { termOpen(card, e); const t = procTool(card, e); t.unavailable = { code: e.code, message: e.message }; t.ok = false; t.result = 'terminal niedostępny'; break; }
       default:
         if (type.startsWith('plan.')) break;
         { const t = toolFor(card, key({ ...e, name: e.name || type.split('.')[0] + '.*' }), e.name || type); t.log.push({ label: `${type}` }); }
@@ -213,7 +251,9 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     if (card.kind === 'plan') return `plan · ${card.steps.length}`;
     const tools = [...card.tools.values()];
     const names = card.calls.length ? card.calls.map(c => kindName(c.name, c.args, tools.find(t => t.name === c.name))) : tools.map(t => kindName(t.name, t.args, t));
-    return names.join(' + ') || 'zadanie';
+    // jedno polecenie terminala: w wierszu od razu widać, co poszło
+    const cmd = names.length === 1 && names[0] === 'terminal' ? argOf(card.calls[0] ? card.calls[0].args : tools[0] && tools[0].args) || (tools[0] && tools[0].runs && tools[0].runs[0] && tools[0].runs[0].command) : '';
+    return (cmd ? `terminal · ${cmd.length > 70 ? cmd.slice(0, 68) + '…' : cmd}` : names.join(' + ')) || 'zadanie';
   }
   function labelOf(card) {
     if (card.local && isUnd(card)) {
@@ -326,7 +366,9 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
 
   function render(card) {
     card.el.dataset.s = card.state;
+    card.el.classList.toggle('task--term', isTerm(card));
     keepScroll(card.el, `<div class="tsteps" role="button" tabindex="0" title="szczegóły">${stepsHtml(card)}</div><div class="tdet"><div><div class="full">${fullHtml(card)}</div></div></div>`);
+    stickTerms(card.el);
     if (focused === card) onFocus && onFocus(card, false);
   }
 
@@ -380,6 +422,13 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
 
   function fullHtml(card) {
     if (card.local) return isUnd(card) ? undHtml(card) : recallHtml(card);
+    if (isTerm(card)) {
+      // terminal w wątku: sam blok terminala (i zgoda), bez ramki kroku i bez Pauza/Anuluj — „Stop” jest na pasku
+      let h = card.waiting ? needsHtml(card) : '';
+      h += [...card.tools.values()].map(t => procHtml(t, card)).join('');
+      if (card.error && card.state === 'failed') h += `<div class="result bad">${esc(card.error)}</div>`;
+      return h;
+    }
     let body = '';
     if (card.state === 'pending') body += skeleton({ lines: 2 });
     else if (card.mstones) body += milestonesHtml(card, s => renderStep(card, s));
@@ -397,6 +446,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
   /** „Czeka na Ciebie”: powód, komunikat, dane z ekranu (przy potwierdzeniu), Tak / Anuluj. */
   function needsHtml(card) {
     const w = card.waiting;
+    if (w.action === 'process.exec') return needsTermHtml(card);
     const rows = Array.isArray(w.details) && w.details.length ? `<dl class="needs__rows">${w.details.map(d => `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join('')}</dl>` : '';
     // code = treść do zatwierdzenia w całości (polecenie terminala); deny = odmowa wraca do sima, zadanie biegnie dalej
     const code = w.code ? `<pre class="needs__code">${esc(w.code)}</pre>` : '';
@@ -404,6 +454,61 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     return `<div class="needs"><div class="needs__title">${REASON_PL[w.reason] || REASON_PL.OTHER}</div><div class="needs__msg">${esc(w.message)}</div>${code}${rows}` +
       `<div class="btns"><button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">${w.deny ? 'Zezwól' : w.reason === 'CONFIRM_ACTION' ? 'Tak, wykonaj' : 'Zrobione — wznów'}</button>${no}</div></div>`;
   }
+  /** Zgoda na polecenie terminala: całe polecenie w terminalu, miejsce, ostrzeżenie przy kasowaniu, Zezwól / Odrzuć. */
+  function needsTermHtml(card) {
+    const w = card.waiting;
+    const p = w.place || {};
+    const where = p.mode === 'folder' ? `folderze <b>${esc(p.path)}${w.cwd ? '/' + esc(w.cwd) : ''}</b>` : 'folderze rozmowy';
+    return `<div class="needs needs--term"><div class="needs__title">Uruchomić to polecenie?</div><div class="needs__msg">${card.bot ? `@${esc(card.bot)}` : 'Sim'} chce je wykonać w ${where}.${w.danger ? ' <b class="needs__danger">Usuwa albo nadpisuje pliki — tego nie da się cofnąć.</b>' : ''}</div>` +
+      `<div class="term"><div class="term__body"><span class="ps">$ </span><span class="cmd">${esc(w.code)}</span></div></div>` +
+      `<div class="btns"><button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">Zezwól</button><button class="btn" data-op="deny" data-task="${card.taskId}">Odrzuć</button><label class="needs__noask"><input type="checkbox" data-noask> nie pytaj więcej w tej rozmowie</label></div></div>`;
+  }
+  const PROC_PL = { running: 'działa', completed: 'kod 0', failed: 'kod', timed_out: 'limit czasu', cancelled: 'przerwane', lost: 'przepadło', denied: 'odrzucone' };
+  const PLACE_IC = { session: 'app-window', folder: 'folder' };
+  /** Jeden przebieg jako terminal: pasek (miejsce, czas, stan, Stop), wyjście, stopka ze zmienionymi plikami. */
+  function termHtml(r, card) {
+    const p = r.place || { mode: 'session', name: 'Folder rozmowy' };
+    const live = r.status === 'running';
+    const bg = live && ['succeeded', 'partial', 'failed', 'cancelled'].includes(card.state);
+    const cls = live ? 'run' : r.status === 'completed' ? 'ok' : r.status === 'denied' || r.status === 'cancelled' ? '' : 'bad';
+    const st = live ? `<span class="spinner"></span> ${bg ? 'w tle' : 'działa'}` : r.status === 'completed' ? '✓ kod 0' : r.status === 'failed' ? `✗ kod ${esc(r.exitCode)}` : r.status === 'denied' || r.status === 'cancelled' ? PROC_PL[r.status] : `✗ ${PROC_PL[r.status] || esc(r.status)}`;
+    const time = live ? `<span class="term__t" data-since="${r.at}"></span>` : r.ms != null ? `<span class="term__t">${ms(r.ms)}</span>` : '';
+    const log = sessionId() && !String(r.id).startsWith('denied') ? `/api/sessions/${encodeURIComponent(sessionId())}/runs/${esc(r.id)}/log` : '';
+    const body = r.status === 'denied' ? '<span class="d">Nie uruchomiono — odrzucone przez Ciebie.</span>' : (r.cut && log ? `<span class="cut">… wcześniejsze wyjście pominięte · <a href="${log}" target="_blank" rel="noopener">pokaż cały log</a> …</span>` : '') + esc(r.out) + (live ? '<span class="cur"></span>' : !r.out ? '<span class="d">(brak wyjścia)</span>' : '');
+    // strony zmienione przez polecenie: link do podglądu po HTTP (serwer chatu wystawia miejsce pracy)
+    const pv = previewUrl();
+    const pages = pv && r.changed ? r.changed.filter(f => /\.html?$/i.test(f)).slice(0, 3) : [];
+    const foot = [r.changed && r.changed.length ? `<span>zmienione:</span> ${r.changed.slice(0, 12).map(f => `<button class="tchip" data-term-file="${p.mode === 'session' ? esc(f) : ''}" title="${p.mode === 'session' ? 'Pokaż w plikach rozmowy' : esc(p.path || '')}">${esc(f)}</button>`).join(' ')}${r.changed.length > 12 ? ` <span>+${r.changed.length - 12}</span>` : ''}` : '', pages.map(f => `<a class="tlink" href="${esc(pv + f.split('/').map(encodeURIComponent).join('/'))}" target="_blank" rel="noopener" title="Otwórz ${esc(f)} w przeglądarce">podgląd ${esc(f.split('/').pop())} ↗</a>`).join(' '), log && !live && r.out ? `<span class="term__sp"></span><a href="${log}" target="_blank" rel="noopener">cały log</a>` : ''].filter(Boolean).join('');
+    return `<div class="term" data-run="${esc(r.id)}"><div class="term__bar"><span class="term__where" title="${esc(p.path || '')}">${icon(PLACE_IC[p.mode] || 'folder', 13)} ${esc(p.name || '')}${r.cwd ? ` <span class="d">/ ${esc(r.cwd)}</span>` : ''}</span><span class="term__sp"></span>${time}<span class="term__st ${cls}">${st}</span>${live ? `<button class="term__btn" data-run-stop="${esc(r.id)}">Stop</button>` : ''}</div>` +
+      `<div class="term__body" data-keep="term:${esc(r.id)}"${live ? ' data-live' : ''}>${r.command ? `<span class="ps">$ </span><span class="cmd">${esc(r.command)}</span>\n` : ''}${body}</div>${foot ? `<div class="term__foot">${foot}</div>` : ''}</div>`;
+  }
+  function procHtml(t, card) {
+    if (t.unavailable) return `<div class="tbanner"><i></i><span>${t.unavailable.code === 'docker_down' ? 'Docker nie działa — terminal jest wyłączony.' : t.unavailable.code === 'image_missing' ? 'Terminal wymaga jednorazowego przygotowania.' : 'Terminal jest niedostępny.'}<small>${t.unavailable.code === 'docker_down' ? 'Uruchom Docker Desktop albo OrbStack. Rozmowa działa dalej bez terminala.' : t.unavailable.code === 'image_missing' ? 'W terminalu systemu: qwe sandbox build (ok. 2 min).' : esc(t.unavailable.message || '')}</small></span></div>`;
+    return (t.runs || []).map(r => termHtml(r, card)).join('');
+  }
+  /** Procesy w tle i po przeładowaniu strony: karta sama doczytuje log i stan (strumień eventów skończył się razem z zadaniem). */
+  async function pollRuns() {
+    const sid = sessionId(); if (!sid) return;
+    for (const card of cards.values()) {
+      if (!['succeeded', 'partial', 'failed', 'cancelled'].includes(card.state)) continue;
+      for (const t of card.tools.values()) for (const r of t.runs || []) {
+        if (r.status !== 'running' || r.polling) continue;
+        r.polling = true;
+        try {
+          const res = await fetch(`/api/sessions/${encodeURIComponent(sid)}/runs/${r.id}/log?from=${r.next || 0}`);
+          if (res.ok) {
+            const text = await res.text();
+            const status = res.headers.get('x-run-status') || 'running';
+            if (text) { r.out = (r.out + text).slice(-OUT_MAX); r.next = Number(res.headers.get('x-next-offset')) || r.next; }
+            if (status !== 'running') r.status = status;
+            if (text || status !== 'running') render(card);
+          } else if (res.status === 404) { r.status = 'lost'; render(card); }
+        } catch { /* chat offline — następna próba */ }
+        r.polling = false;
+      }
+    }
+  }
+  setInterval(pollRuns, 2000);
   function toolStatus(card, name) {
     const t = [...card.tools.values()].find(t => t.name === name);
     if (t) return t.status;
@@ -415,15 +520,16 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     const arg = goalText(s.args && (s.args._ || s.args.query || s.args.task)) || (t && (t.goal || t.query)) || '';
     const part = card.parts && card.parts.find(p => (s.id ? p.stepId === s.id : p.name === s.name));
     let inner = `<div class="step__name"><b>${esc(s.name)}</b>${s.id ? `<span>#${esc(s.id)}</span>` : ''}${s.after && s.after.length ? `<span>← ${s.after.map(esc).join(', ')}</span>` : ''}${s.ms ? `<span>${ms(s.ms)}</span>` : ''}</div>`;
-    if (arg) inner += `<div class="step__arg">${esc(arg)}</div>`;
+    if (arg && !s.name.startsWith('process.')) inner += `<div class="step__arg">${esc(arg)}</div>`;
     if (t) inner += renderTool(t, status, card);
     else if (status === 'running' || status === 'pending') inner += skeleton({ lines: 2 });
     if (status === 'skipped' && s.error) inner += `<div class="step__line">${esc(s.error)}</div>`;
-    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 500))}${part.text.length > 500 ? '…' : ''}</div>`;
+    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 500))}${part.text.length > 500 ? '…' : ''}</div>`;
     return `<div class="step" data-s="${status}"><div class="step__icon">${STEP_PL[status] || '·'}</div><div>${inner}</div></div>`;
   }
   function renderTool(t, status, card) {
     let h = '';
+    if (t.runs || t.unavailable) return procHtml(t, card);
     if (t.name === 'web') return webList(t, card, 't');
     if (t.name === 'web.query') {
       if (!t.results) h += status === 'running' ? `<div class="step__line"><span class="spinner"></span>${esc(t.progress || 'szukam…')}</div>${skeleton({ lines: 3 })}` : '';
@@ -505,15 +611,16 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     const arg = goalText(s.args && (s.args._ || s.args.query || s.args.task)) || (t && (t.goal || t.query)) || '';
     const part = card.parts && card.parts.find(p => (s.id ? p.stepId === s.id : p.name === s.name));
     let inner = `<div class="fstep__name"><b>${esc(kindName(s.name, s.args, t))}</b><small>${esc(s.name)}${s.id ? ` #${esc(s.id)}` : ''}${s.after && s.after.length ? ` ← ${s.after.map(esc).join(', ')}` : ''}${s.ms ? ` · ${ms(s.ms)}` : ''}</small></div>`;
-    if (arg) inner += `<div class="fstep__arg">${esc(arg)}</div>`;
+    if (arg && !s.name.startsWith('process.')) inner += `<div class="fstep__arg">${esc(arg)}</div>`;
     if (t) inner += renderToolFull(t, status, card);
     else if (status === 'running' || status === 'pending') inner += skeleton({ lines: 2 });
     if (status === 'skipped' && s.error) inner += `<div class="step__line">${esc(s.error)}</div>`;
-    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 1200))}${part.text.length > 1200 ? '…' : ''}</div>`;
+    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 1200))}${part.text.length > 1200 ? '…' : ''}</div>`;
     return `<div class="fstep" data-s="${status}"><div class="fstep__dot">${STEP_PL[status] || '·'}</div><div>${inner}</div></div>`;
   }
   function renderToolFull(t, status, card) {
     let h = '';
+    if (t.runs || t.unavailable) return procHtml(t, card);
     if (t.name === 'web') return webList(t, card, 'p');
     if (t.name === 'web.query') {
       if (!t.results) h += status === 'running' ? `<div class="step__line"><span class="spinner"></span>${esc(t.progress || 'szukam…')}</div>${skeleton({ lines: 3 })}` : '';
@@ -541,6 +648,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     fullHtml,
     panelHtml,
     kindOf,
+    stickTerms,
     clear() { cards.clear(); locals.length = 0; pending = null; focused = null; },
     /** pokaż zadanie w panelu obok (handoff z widgetu) */
     focusTask(taskId) { const c = cards.get(taskId); if (!c) return false; focus(c, true); c.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; },

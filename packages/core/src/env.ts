@@ -50,6 +50,8 @@ export function commonConfig() {
     host: env("QWE_HOST", "127.0.0.1"),
     chatPort: envNum("QWE_CHAT_PORT", 3100),
     agentPort: envNum("QWE_AGENT_PORT", 7777),
+    /** Podgląd plików miejsca pracy terminala (apps/chat/src/preview.ts); 0 = wyłączony. Domyślnie port chatu + 80. */
+    previewPort: envNum("QWE_PREVIEW_PORT", envNum("QWE_CHAT_PORT", 3100) + 80),
     agentMode: env("QWE_AGENT_MODE", "spawn") as "spawn" | "url",
     agentUrl: env("QWE_AGENT_URL", `http://127.0.0.1:${envNum("QWE_AGENT_PORT", 7777)}`),
     agentDir,
