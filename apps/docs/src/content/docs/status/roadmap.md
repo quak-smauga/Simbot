@@ -23,6 +23,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Subagent `<web>`: pętla search / read, wymagania z cytatem sprawdzanym w kodzie, sloty danych | `plugins/web/src/agent.ts` |
 | `computer.run` w przeglądarce: planner, pętla, pętle/replan, notatki, raport, human-in-the-loop, potwierdzenia z `details` | `plugins/computer` |
 | `skill.save` | `plugins/skills` |
+| Terminal: `process.exec` / `observe` / `terminate` ze zgodą usera na każde polecenie (Zezwól / Odrzuć), procesy w tle | `plugins/process` |
 | Pamięć: fakty user/sim, kroczące streszczenie, recapy, `memory.search` | `apps/chat/src/bots.ts`, `context.ts`, `recall.ts` |
 | Głos: VAD → STT → TTS, kropka, command router | `packages/voice`, `apps/chat/public/ui/kropka.js`, `packages/core/src/text.ts` |
 | Desktop etap 1: okno główne, widget (stany, przeciąganie, chowanie), tray, skróty, attach do działającego chatu, sprzątanie procesów | `apps/desktop` |

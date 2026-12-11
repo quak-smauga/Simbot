@@ -21,7 +21,7 @@ import { CHAIN_DEFAULT, TOOLS_DEFAULT, TOOLS_TASK, type Store } from "./store.js
 /** Eventy, których nie zapisujemy do bazy (za częste albo bez wartości przy odtwarzaniu). */
 const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit"]);
 /** Z agent servera zapisujemy to, co UI odtwarza jako karty — także plan i etapy computer.run (bez nich panel po przeładowaniu gubił plan). */
-const PERSIST_AGENT = /^(task\.|plan\.|step\.|milestone\.|unit\.|req\.|data\.produced|computer\.(started|needs_user|completed|failed|cancelled|action|observation|note|loop|plan|stage|resumed|verify)|web\.(started|completed|step|search|read)|tool\.|hello\.)/;
+const PERSIST_AGENT = /^(task\.|process\.|plan\.|step\.|milestone\.|unit\.|req\.|data\.produced|computer\.(started|needs_user|completed|failed|cancelled|action|observation|note|loop|plan|stage|resumed|verify)|web\.(started|completed|step|search|read)|tool\.|hello\.)/;
 /** sim → sim → sim: tyle maks. ogniw po wiadomości usera. */
 type QueueItem = { name: string; action: MentionAction; by: string; joined: boolean };
 /** Migawka pamięci w prompcie odświeża się po takiej przerwie (cache promptu i tak już wygasł — odświeżenie nic nie kosztuje). */
@@ -374,7 +374,7 @@ export class ChatSession {
     this.bus.emit("log", { level: "info", message: `[router] ${cmd} → ${op}: ${r.state ?? r.error}` });
   }
 
-  async control(op: "pause" | "resume" | "cancel", taskId?: string) {
+  async control(op: "pause" | "resume" | "cancel" | "deny", taskId?: string) {
     const id = taskId ?? this.activeTaskId;
     if (!id) return { error: "brak aktywnego zadania" };
     return this.d.link.control(id, op);

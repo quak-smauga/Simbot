@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from "node:path";
 import {
   MemoryEventStore,
+  UserDenied,
   executeMilestones,
   executePlan,
   milestoneReport,
@@ -174,6 +175,18 @@ export class AgentRuntime {
     if (["succeeded", "failed", "cancelled"].includes(t.state)) return t;
     c.abort.abort();
     for (const w of c.waiters.splice(0)) w.reject(new Error("anulowano"));
+    return t;
+  }
+  /** „Odrzuć” przy prośbie o zgodę: czekające narzędzie dostaje UserDenied, zadanie biegnie dalej (to nie anulowanie). */
+  deny(id: string): Task | undefined {
+    const t = this.tasks.get(id);
+    const c = this.controls.get(id);
+    if (!t || !c || t.state !== "waiting_user") return t;
+    const after = t.waiting?.reason;
+    t.waiting = undefined;
+    this.setState(t, "running");
+    this.emit(t, "task.resumed", { after, denied: true });
+    for (const w of c.waiters.splice(0)) w.reject(new UserDenied());
     return t;
   }
   pause(id: string): Task | undefined {

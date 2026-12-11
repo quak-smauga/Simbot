@@ -96,7 +96,7 @@ r.get("/api/tasks/:id", (q, res) => {
   const t = rt.get(q.params.id);
   t ? json(res, t) : json(res, { error: "nieznany task" }, 404);
 });
-for (const op of ["cancel", "pause", "resume"] as const)
+for (const op of ["cancel", "pause", "resume", "deny"] as const)
   r.post(`/api/tasks/:id/${op}`, (q, res) => {
     const t = rt[op](q.params.id);
     t ? json(res, { taskId: t.id, state: t.state }) : json(res, { error: "nieznany task" }, 404);

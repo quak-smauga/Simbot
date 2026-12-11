@@ -423,11 +423,12 @@ body[data-nav="open"] .nav { transform: none; }
 .needs { background: color-mix(in srgb, var(--bad) 8%, transparent); border-radius: 12px; padding: 12px 14px; }
 .needs__title { font-weight: 650; margin-bottom: 4px; }
 .needs__msg { font-size: 14px; margin-bottom: 10px; }
+.needs__code { margin: 0 0 12px; padding: 10px 12px; background: var(--soft); border-radius: 10px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .needs__rows { margin: 0 0 12px; background: var(--soft); border-radius: 10px; font-size: 14px; }
 .needs__rows > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--line); }
 .needs__rows > div:first-child { border-top: 0; }
-.needs__rows dt { color: var(--ink-3); }
-.needs__rows dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.needs__rows dt { color: var(--ink-3); flex-shrink: 0; }
+.needs__rows dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--warn); animation: spin 0.8s linear infinite; display: inline-block; flex: none; }
 

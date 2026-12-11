@@ -22,6 +22,7 @@ COPY packages/mcp/package.json packages/mcp/
 COPY plugins/web/package.json plugins/web/
 COPY plugins/computer/package.json plugins/computer/
 COPY plugins/skills/package.json plugins/skills/
+COPY plugins/process/package.json plugins/process/
 COPY apps/agent/package.json apps/agent/
 COPY apps/chat/package.json apps/chat/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile

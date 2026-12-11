@@ -138,7 +138,7 @@ export class BotRegistry {
   private specs = new Map<string, AgentSpec>();
   private prompts = new Map<string, string>();
   /** Nazwy wbudowanych capability dostępnych do włączenia (plugins/* w monorepo). */
-  readonly builtinAvailable = ["web", "computer", "skills"];
+  readonly builtinAvailable = ["web", "computer", "skills", "process"];
 
   private user: UserProfile = DEFAULT_USER;
   /** Katalog danych (mcp.json, mcp-catalog.json) — ustawia chat server; bez niego prompt nie ma sekcji MCP. */

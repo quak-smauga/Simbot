@@ -42,6 +42,7 @@ sidebar:
 | `plugins/web/*` | [web.query i subagent <web>](/capabilities/web/) |
 | `plugins/computer/*` | [computer.run](/capabilities/computer/) |
 | `plugins/skills/*` | [skill.save](/capabilities/skills/) |
+| `plugins/process/*` | [process.exec (terminal)](/capabilities/process/) |
 | `agents/*` | [Pojęcia](/overview/concepts/), [AgentManifest.yaml](/contracts/agent-manifest/) |
 | `docker/runtime.Dockerfile` | [Docker](/development/docker/) |
 | `.env.example` | [Konfiguracja](/development/configuration/) |

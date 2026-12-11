@@ -1,6 +1,6 @@
 ---
 title: Przegląd
-description: Narzędzia, które simy mają dziś — web, computer, skills, memory — i skąd się biorą.
+description: Narzędzia, które simy mają dziś — web, computer, skills, terminal, memory — i skąd się biorą.
 sidebar:
   order: 1
 status: implemented
@@ -8,6 +8,7 @@ sources:
   - plugins/web/capability.yaml
   - plugins/computer/capability.yaml
   - plugins/skills/capability.yaml
+  - plugins/process/capability.yaml
   - apps/chat/src/recall.ts
 ---
 
@@ -16,6 +17,7 @@ sources:
 | [`web.query`](/capabilities/web/) | `web` (`plugins/web`) | agent | Działa |
 | [`computer.run`](/capabilities/computer/) | `computer` (`plugins/computer`) | agent (+ helper dla `target="desktop"`) | Przeglądarka: działa · desktop: częściowo |
 | [`skill.save`](/capabilities/skills/) | `skills` (`plugins/skills`) | agent | Działa |
+| [`process.exec` · `observe` · `terminate`](/capabilities/process/) | `process` (`plugins/process`) | agent (powłoka na komputerze usera, zgoda w UI) | Działa — świeże |
 | [`memory.search`](/capabilities/memory/) | — (narzędzie lokalne) | chat server | Działa |
 | [`understand`](/capabilities/understand/) | — (narzędzie lokalne) | chat server | Działa — świeże |
 | [`mcp.<serwer>.<narzędzie>`](/capabilities/mcp/) | — (serwery MCP, `@qwe/mcp`) | agent | Działa — świeże |

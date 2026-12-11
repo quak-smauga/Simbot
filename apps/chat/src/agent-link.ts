@@ -207,7 +207,7 @@ export class AgentLink {
     return (await Promise.race([done, poll.then((r) => r ?? done)])) as AgentTaskResult;
   }
 
-  async control(taskId: string, op: "pause" | "resume" | "cancel"): Promise<{ state?: string; error?: string }> {
+  async control(taskId: string, op: "pause" | "resume" | "cancel" | "deny"): Promise<{ state?: string; error?: string }> {
     try {
       const r = await fetch(`${this.o.url}/api/tasks/${taskId}/${op}`, { method: "POST" });
       return (await r.json()) as { state?: string; error?: string };

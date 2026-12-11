@@ -84,6 +84,7 @@ stateDiagram-v2
   queued --> running
   running --> waiting_user: call.waitForUser()
   waiting_user --> running: resume
+  waiting_user --> running: deny (UserDenied)
   running --> paused: pause
   paused --> running: resume
   running --> succeeded

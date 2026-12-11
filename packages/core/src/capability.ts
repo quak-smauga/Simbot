@@ -44,6 +44,14 @@ export interface ToolResult {
   reqs?: ReqVerdict[];
 }
 
+/** User kliknął „Odrzuć” przy prośbie o zgodę: zadanie trwa dalej, a narzędzie decyduje, co z odmową zrobić (np. status "denied"). */
+export class UserDenied extends Error {
+  constructor(message = "odrzucone przez usera") {
+    super(message);
+    this.name = "UserDenied";
+  }
+}
+
 export type WaitReason = "LOGIN_REQUIRED" | "CONFIRM_ACTION" | "CAPTCHA" | "USER_CONTROL" | "OTHER";
 
 export interface ToolCallContext {
@@ -65,6 +73,8 @@ export interface ToolCallContext {
   /**
    * Human-in-the-loop: zatrzymaj task i czekaj aż user kliknie "wznów" (albo anuluje → throw).
    * Przycisk oznacza ZGODĘ na wznowienie, nie potwierdzenie — po resume capability sama sprawdza stan.
+   * `meta.deny: true` → UI pokazuje „Odrzuć”: wtedy promise odrzuca się błędem `UserDenied`, a zadanie biegnie dalej.
+   * `meta.code` → tekst pokazany w całości czcionką stałej szerokości (np. polecenie terminala).
    */
   waitForUser(reason: WaitReason, message: string, meta?: Record<string, unknown>): Promise<void>;
   /** Punkt kontrolny między krokami: czeka, jeśli user dał "pauza"; rzuca, jeśli anulował. */

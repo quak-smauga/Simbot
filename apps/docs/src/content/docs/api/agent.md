@@ -46,6 +46,7 @@ Content-Type: application/json
 | `GET` | `/api/tasks/:id` | pełny [`Task`](/components/agent/#agentruntime) |
 | `POST` | `/api/tasks/:id/pause` | → `{ taskId, state }` |
 | `POST` | `/api/tasks/:id/resume` | wznawia pauzę albo `waiting_user` |
+| `POST` | `/api/tasks/:id/deny` | odmowa przy `waiting_user`: czekające narzędzie dostaje `UserDenied`, task biegnie dalej |
 | `POST` | `/api/tasks/:id/cancel` | anuluje (plan zachowuje wykonane kroki) |
 
 ## Eventy

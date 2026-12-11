@@ -74,6 +74,14 @@ Model wybrany w UI (przycisk pod polem wiadomości, zapis w `settings` pod klucz
 | `QWE_WEB_MODEL` | `QWE_EXECUTOR_MODEL` | model decydenta subagenta `<web>` |
 | `QWE_WEB_MAX_STEPS` | `6` | kroki pętli subagenta `<web>` |
 
+## Terminal (process)
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `QWE_PROCESS_CONFIRM` | `always` | `never` = `process.exec` nie pyta usera o zgodę |
+| `QWE_PROCESS_MAX_LIFE_S` | `1800` | najdłuższe życie procesu (s), potem `timed_out` |
+| `QWE_PROCESS_OUTPUT_CHARS` | `8000` | limit znaków stdout w wyniku dla modelu |
+
 ## Computer
 
 | Zmienna | Domyślnie | Opis |

@@ -43,6 +43,7 @@ interface Task {
 |---|---|
 | `submit(block, meta)` | Tworzy task, emituje `task.enqueued`, startuje asynchronicznie. |
 | `pause(id)` / `resume(id)` / `cancel(id)` | Sterowanie; `resume` zwalnia zarówno pauzę, jak i `waiting_user`. |
+| `deny(id)` | „Odrzuć” przy `waiting_user`: `waitForUser` rzuca `UserDenied`, task wraca do `running` (`task.resumed { denied: true }`). |
 | `list()` / `get(id)` / `stats()` | Inspekcja. |
 | `descriptors()` / `toolNames()` | Co umie. |
 

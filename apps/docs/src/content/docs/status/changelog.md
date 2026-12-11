@@ -14,6 +14,13 @@ Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: n
 - Nowe foldery rozmowy: `<data>/sessions/<id>/sandbox/` (opisy przebiegów) i `sandbox/io/` (polecenie, log, kod wyjścia).
 - Folder plików rozmowy stał się miejscem, w którym pisze kod z piaskownicy: `files.*` i panel plików pomijają dowiązania wskazujące poza folder.
 - Na razie sama infrastruktura — sim nie ma narzędzia, które jej używa.
+## 2026-12-11 — terminal (`process.exec`) ze zgodą usera i odmowa w `waitForUser`
+
+- Nowa capability `process` (`plugins/process`): `process.exec`, `process.observe`, `process.terminate` — polecenia powłoki na komputerze usera jako proste narzędzia sima (bez własnej pętli). Wynik: status, kod wyjścia, stdout, stderr; proces dłuższy niż `wait` działa dalej w tle. Katalog domyślny = folder plików rozmowy. Zob. [process.exec](/capabilities/process/).
+- Każde `process.exec` czeka na zgodę: karta pokazuje całe polecenie (`meta.code`) i przyciski „Zezwól” / „Odrzuć”.
+- **Odmowa to nie anulowanie.** Nowa operacja sterująca `deny` (`POST /api/tasks/:id/deny`, WS `control` z `op: "deny"`, `AgentRuntime.deny()`): `waitForUser` rzuca `UserDenied` (nowy eksport `@qwe/core`), task wraca do `running`, `task.resumed` niesie `denied: true`. Narzędzie, które nie łapie `UserDenied`, kończy się zwykłym błędem narzędzia. „Odrzuć” pokazuje się tylko przy `meta.deny: true` — `computer.run` i MCP bez zmian.
+- Nowe eventy `process.started`, `process.exited`, `process.denied` (zapisywane w SQLite). Nowe env `QWE_PROCESS_CONFIRM`, `QWE_PROCESS_MAX_LIFE_S`, `QWE_PROCESS_OUTPUT_CHARS`.
+- `process` jest na liście capability do włączenia na stronie sima; nowe simy nie mają go domyślnie. Agent ładuje capability przy starcie, więc po włączeniu potrzebny restart agenta.
 
 ## 2026-12-06 — dane jako JSON i „done” z niepotwierdzonymi
 

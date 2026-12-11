@@ -60,7 +60,7 @@ memory:
 | `name` | string | nazwa = `@` w rozmowie (bezpieczne znaki) |
 | `version`, `description` | string | opis widoczny w UI |
 | `runtime.base` | string | obraz bazowy dla `qwe build` |
-| `capabilities.builtin` | string[] | wbudowane paczki z `plugins/` (`web`, `computer`, `skills`) |
+| `capabilities.builtin` | string[] | wbudowane paczki z `plugins/` (`web`, `computer`, `skills`, `process`; nowy sim dostaje pierwsze trzy) |
 | `capabilities.plugins` | ścieżka | folder lokalnych pluginów (każdy podfolder = capability) |
 | `capabilities.packages` | string[] | capability jako paczki npm (`@acme/qwe-plugin-x@^1`) |
 | `capabilities.skills` | ścieżka | folder skilli |

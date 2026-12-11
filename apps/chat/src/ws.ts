@@ -102,7 +102,7 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
         session.pushAudio(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
         return;
       }
-      let msg: { t?: string; text?: string; files?: string[]; on?: boolean; sayId?: string; op?: "pause" | "resume" | "cancel"; taskId?: string; bot?: string; workflowId?: string | null };
+      let msg: { t?: string; text?: string; files?: string[]; on?: boolean; sayId?: string; op?: "pause" | "resume" | "cancel" | "deny"; taskId?: string; bot?: string; workflowId?: string | null };
       try {
         msg = JSON.parse(data.toString());
       } catch {

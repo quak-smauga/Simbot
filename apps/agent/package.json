@@ -16,7 +16,8 @@
     "@qwe/mcp": "workspace:*",
     "@qwe/plugin-computer": "workspace:*",
     "@qwe/plugin-web": "workspace:*",
-    "@qwe/plugin-skills": "workspace:*"
+    "@qwe/plugin-skills": "workspace:*",
+    "@qwe/plugin-process": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

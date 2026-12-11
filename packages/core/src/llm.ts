@@ -316,6 +316,8 @@ function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<
           text = `Rozpisuję to na etapy.\n<nativeapi>\n  <milestone id="m1" title="Znane źródło">\n    <web id="w1">${q}\n      <data id="src">adres strony z odpowiedzią</data>\n      <req id="r1">podane źródło</req>\n    </web>\n  </milestone>\n  <milestone id="m2" title="Sprawdzone na stronie">\n    <browser id="b1" data-in="src">Otwórz stronę z danych i odczytaj nagłówek.\n      <data id="title">nagłówek strony</data>\n      <req id="r2" kind="info">odczytany nagłówek</req>\n    </browser>\n  </milestone>\n  <milestone id="m3" title="Notatka" run-if="title">\n    <web.query id="q1" data-in="title">${q} opinie</web.query>\n  </milestone>\n</nativeapi>`;
         } else if (/zrozum|przygotuj|zaplanuj|ogarnij/i.test(last)) {
           text = `Dobra, najpierw ogarnę, o co dokładnie chodzi.\n<nativeapi>\n  <understand />\n</nativeapi>`;
+        } else if (/^\s*(terminal|uruchom)\b[:\s]/i.test(last)) {
+          text = `Odpalam to w terminalu.\n<nativeapi>\n  <process.exec>${last.replace(/^\s*(terminal|uruchom)\b[:\s]*/i, "").trim()}</process.exec>\n</nativeapi>`;
         } else if (/zbadaj|research|ustal/i.test(last)) {
           const q = last.replace(/[?.!]/g, "").trim().slice(0, 80) || "qwe";
           text = `Jasne, zbadam to porządnie.\n<nativeapi>\n  <web>${q}\n    <req>podana konkretna odpowiedź</req>\n    <req>podane źródło</req>\n    <data id="wynik">odpowiedź w jednym zdaniu</data>\n  </web>\n</nativeapi>`;

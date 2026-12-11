@@ -126,7 +126,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
     if (!card) { card = newCard(); card.taskId = e.taskId; cards.set(e.taskId, card); }
     switch (type) {
       case 'task.started': card.state = 'running'; card.startedAt = e.at ? Date.parse(e.at) : Date.now(); break;
-      case 'task.waiting': card.state = 'waiting_user'; card.waiting = { reason: e.reason, message: e.message, screenshotId: e.screenshotId, url: e.url, action: e.action, details: e.details }; if (!card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } focus(card, 'ask'); break;
+      case 'task.waiting': card.state = 'waiting_user'; card.waiting = { reason: e.reason, message: e.message, screenshotId: e.screenshotId, url: e.url, action: e.action, details: e.details, deny: e.deny === true, code: e.code }; if (!card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } focus(card, 'ask'); break;
       case 'task.resumed': card.state = 'running'; card.waiting = null; if (card.autoOpen) { card.el.classList.remove('open'); card.autoOpen = false; } break;
       case 'task.paused': card.state = 'paused'; break;
       // partial = narzędzie oddało wynik, ale nie wszystko się udało (computer.run: niespełnione wymagania) — to nie „błąd”
@@ -398,8 +398,11 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor 
   function needsHtml(card) {
     const w = card.waiting;
     const rows = Array.isArray(w.details) && w.details.length ? `<dl class="needs__rows">${w.details.map(d => `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join('')}</dl>` : '';
-    return `<div class="needs"><div class="needs__title">${REASON_PL[w.reason] || REASON_PL.OTHER}</div><div class="needs__msg">${esc(w.message)}</div>${rows}` +
-      `<div class="btns"><button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">${w.reason === 'CONFIRM_ACTION' ? 'Tak, wykonaj' : 'Zrobione — wznów'}</button><button class="btn btn--danger" data-op="cancel" data-task="${card.taskId}">Anuluj</button></div></div>`;
+    // code = treść do zatwierdzenia w całości (polecenie terminala); deny = odmowa wraca do sima, zadanie biegnie dalej
+    const code = w.code ? `<pre class="needs__code">${esc(w.code)}</pre>` : '';
+    const no = w.deny ? `<button class="btn" data-op="deny" data-task="${card.taskId}">Odrzuć</button>` : `<button class="btn btn--danger" data-op="cancel" data-task="${card.taskId}">Anuluj</button>`;
+    return `<div class="needs"><div class="needs__title">${REASON_PL[w.reason] || REASON_PL.OTHER}</div><div class="needs__msg">${esc(w.message)}</div>${code}${rows}` +
+      `<div class="btns"><button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">${w.deny ? 'Zezwól' : w.reason === 'CONFIRM_ACTION' ? 'Tak, wykonaj' : 'Zrobione — wznów'}</button>${no}</div></div>`;
   }
   function toolStatus(card, name) {
     const t = [...card.tools.values()].find(t => t.name === name);

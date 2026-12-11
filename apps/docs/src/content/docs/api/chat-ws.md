@@ -52,7 +52,7 @@ Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/eve
 | `{ t: "member.add", bot }` / `{ t: "member.remove", bot }` | skład rozmowy |
 | `{ t: "lead", bot }` | prowadzący rozmowy (odpowiada na wiadomości bez @) → `session.members` z `lead`, `prev` |
 | `{ t: "workflow", workflowId }` | workflow (`null` = brak) |
-| `{ t: "control", op, taskId? }` | `pause \| resume \| cancel` → odpowiedź `{ t: "control.result", op, … }` |
+| `{ t: "control", op, taskId? }` | `pause \| resume \| cancel \| deny` → odpowiedź `{ t: "control.result", op, … }` |
 | *binarnie* | PCM s16le 16 kHz z mikrofonu |
 
 Błąd obsługi → `{ t: "error", message }`. Nieznana rozmowa → `error` i zamknięcie połączenia. Podłączenie oznacza rozmowę jako przeczytaną. Zamknięcie ostatniego klienta tylko resetuje VAD — rozmowa żyje dalej.
