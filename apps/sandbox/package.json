@@ -1,0 +1,29 @@
+{
+  "name": "@qwe/sandbox",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "qwe sandboxd — demon piaskownicy: jeden kontener Dockera na rozmowę, folder plików rozmowy jako /workspace, przebiegi poleceń na dysku",
+  "exports": {
+    ".": {
+      "types": "./src/client.ts",
+      "development": "./src/client.ts",
+      "default": "./dist/client.js"
+    }
+  },
+  "scripts": {
+    "dev": "tsx --conditions=development src/index.ts",
+    "start": "node --no-warnings=ExperimentalWarning dist/index.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --conditions=development src/selftest.ts"
+  },
+  "dependencies": {
+    "@qwe/core": "workspace:*",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -10,6 +10,9 @@ sources:
   - plugins/computer/src/index.ts
   - apps/desktop/src/main.js
   - packages/cli/src/index.ts
+  - apps/sandbox/src/daemon.ts
+  - apps/sandbox/src/paths.ts
+  - apps/sandbox/src/docker.ts
 ---
 
 `.env` z **domu usera** (`QWE_HOME`, niżej) czyta `loadDotenv()` (`packages/core/src/env.ts`); zmienne już ustawione w środowisku wygrywają. Electron czyta z `.env` tylko to, czego potrzebuje skorupa (host, port, skróty).
@@ -103,6 +106,19 @@ Model wybrany w UI (przycisk pod polem wiadomości, zapis w `settings` pod klucz
 :::note[`agents/` jest poza gitem]
 Simy, ich pamięć i skille zapisywane w trakcie rozmów żyją w `agents/` i nie trafiają do repo. Sima tworzy się sama przy pierwszym starcie. Kompletny przykład sima z pluginem i skillem: `examples/kucharz` (`cp -r examples/kucharz agents/`).
 :::
+
+## Piaskownica
+
+Czyta je demon [`qwe-sandboxd`](/components/sandbox/) (i klient, dla ścieżki gniazda). Żadnej nie ma w `.env.example` — domyślne wystarczają.
+
+| Zmienna | Domyślnie | Opis |
+|---|---|---|
+| `QWE_SANDBOX_IMAGE` † | `qwe/sandbox:1` | obraz kontenerów rozmów (`qwe sandbox build` buduje pod tę nazwę) |
+| `QWE_SANDBOX_SOCK` † | `<QWE_DATA_DIR>/sandbox/sandboxd.sock` | gniazdo unixowe demona; ścieżka do 100 bajtów |
+| `QWE_SANDBOX_IDLE_MIN` † | `30` | po ilu minutach bez poleceń kontener rozmowy jest usuwany (pliki zostają) |
+| `QWE_SANDBOX_MEMORY` † | `2g` | limit pamięci kontenera |
+| `QWE_SANDBOX_CPUS` † | `2` | limit CPU kontenera |
+| `QWE_DOCKER_BIN` † | szukane w `PATH`, `/usr/local/bin`, `/opt/homebrew/bin`, `~/.orbstack/bin`, `~/.docker/bin` | ścieżka do polecenia `docker` |
 
 ## Kontekst i pamięć
 

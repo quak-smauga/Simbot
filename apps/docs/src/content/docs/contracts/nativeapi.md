@@ -71,7 +71,7 @@ Kontrakt planner ↔ execution engine jest wydzielony (`PlanStep[]` → `StepRes
 
 ## Plan z milestone'ami
 
-Plan pętli understand → plan → act → observe → evaluate (projekt: `design/agent-loop.md`). **Milestone to stan świata do osiągnięcia**, nie zadanie. W środku jest praca (unity), dane, które praca oddaje, i wymagania, po których poznać, że stan jest osiągnięty. Blok z `<milestone>` parsuje lexer (`lexer.ts`), reszta bloków idzie starym parserem.
+Plan pętli understand → plan → act → observe → evaluate. **Milestone to stan świata do osiągnięcia**, nie zadanie. W środku jest praca (unity), dane, które praca oddaje, i wymagania, po których poznać, że stan jest osiągnięty. Blok z `<milestone>` parsuje lexer (`lexer.ts`), reszta bloków idzie starym parserem.
 
 ```xml
 <nativeapi>

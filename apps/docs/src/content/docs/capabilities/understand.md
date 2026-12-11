@@ -16,7 +16,7 @@ sources:
   - apps/agent/src/runtime.ts
 ---
 
-Pierwsza faza pętli **understand → plan → act → observe → evaluate** (`design/agent-loop.md`). Understand ustala **znaczenie** zadania, plan ustala **drogę**. To nie planner: nie wybiera narzędzi ani kroków.
+Pierwsza faza pętli **understand → plan → act → observe → evaluate**. Understand ustala **znaczenie** zadania, plan ustala **drogę**. To nie planner: nie wybiera narzędzi ani kroków.
 
 ## Jak sim to woła
 

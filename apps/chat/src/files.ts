@@ -6,8 +6,8 @@
 //   • narzędzia simów (lokalne, w chat serverze): files.list, files.read (tekst, zakres linii), files.look (obraz / PDF),
 //   • @[ścieżka] w wiadomości usera: plik albo cały folder trafia do tej tury jak załącznik (resolveScope).
 // Folder może mieć podfoldery (panel plików w UI). Nazwy w API i w meta wiadomości to ścieżki względne: „szkice/plan.md”.
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { escapeXml, nativeResult, type Media, type ModelCaps, type NativeCall } from "@qwe/core";
 
 export type FileKind = "image" | "pdf" | "text" | "other";
@@ -93,12 +93,25 @@ export function fileKind(dir: string, rel: string): "file" | "folder" | null {
   if (!existsSync(p)) return null;
   return statSync(p).isDirectory() ? "folder" : "file";
 }
+/**
+ * Czy istniejąca ścieżka naprawdę leży w folderze rozmowy — po rozwinięciu dowiązań. Folder jest też /workspace
+ * piaskownicy (apps/sandbox), więc może się w nim pojawić dowiązanie do pliku hosta; takiego nie czytamy i nie pokazujemy.
+ */
+function inside(dir: string, p: string): boolean {
+  try {
+    const root = realpathSync(resolve(dir));
+    const real = realpathSync(p);
+    return real === root || real.startsWith(root + sep);
+  } catch {
+    return false;
+  }
+}
 /** Plik w folderze (bez wychodzenia poza folder). */
 function pathIn(dir: string, name: string): string | null {
   const rel = cleanRel(name);
   if (!rel) return null;
   const p = absIn(dir, rel);
-  return existsSync(p) && statSync(p).isFile() ? p : null;
+  return existsSync(p) && inside(dir, p) && statSync(p).isFile() ? p : null;
 }
 function head(p: string, n: number): Buffer {
   const fd = openSync(p, "r");
@@ -168,7 +181,7 @@ export interface Entry {
 const visible = (n: string) => !n.startsWith(".");
 function entryOf(dir: string, rel: string): Entry | null {
   const p = absIn(dir, rel);
-  if (!existsSync(p)) return null;
+  if (!existsSync(p) || !inside(dir, p)) return null;
   const st = statSync(p);
   const name = basename(p);
   if (st.isDirectory()) return { name, path: rel, type: "dir", size: 0, mtime: st.mtime.toISOString(), items: readdirSync(p).filter(visible).length };

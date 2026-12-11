@@ -7,6 +7,14 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-11 — demon piaskownicy (`qwe-sandboxd`)
+
+- Nowy proces: `apps/sandbox` — demon, który każdej rozmowie stawia kontener Dockera (bez sieci, bez roota, rootfs tylko do odczytu, limity) z jej folderem plików jako `/workspace` i uruchamia w nim polecenia. Odłączony od chatu i agenta; stan w Dockerze i na dysku, więc restart któregokolwiek procesu niczego nie gubi.
+- Nowy kanał: HTTP po gnieździe unixowym `<data>/sandbox/sandboxd.sock`; klient `@qwe/sandbox`, komendy `qwe sandbox …`, obraz `qwe/sandbox:1`.
+- Nowe foldery rozmowy: `<data>/sessions/<id>/sandbox/` (opisy przebiegów) i `sandbox/io/` (polecenie, log, kod wyjścia).
+- Folder plików rozmowy stał się miejscem, w którym pisze kod z piaskownicy: `files.*` i panel plików pomijają dowiązania wskazujące poza folder.
+- Na razie sama infrastruktura — sim nie ma narzędzia, które jej używa.
+
 ## 2026-12-06 — dane jako JSON i „done” z niepotwierdzonymi
 
 - Sloty danych `<web>` i `<browser>`: lista → tablica JSON (`DATA_RULE`, `dataValue()` w `@qwe/core`), nic nie ma → `[]`. `isEmptyData` przy slocie z `json` patrzy tylko na JSON — „Nie znaleziono nowych filmów” jako tekst przy `[]` nie odpala już `run-if`. `data.produced` dostał `items`.

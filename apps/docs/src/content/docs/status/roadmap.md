@@ -36,6 +36,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Dashboard agenta | Działa, ale w starym wyglądzie (pokazuje tylko nazwę sima przy tasku i w evencie) | `apps/agent/public` |
 | Widget a wszystkie rozmowy | Widget widzi rozmowy z pracującymi simami, ale nie ma jeszcze kolejki „czeka na Ciebie” z kilku simów naraz | `apps/chat/public/ui/widget.js`, `ws.ts` |
 | Nowy plugin sima bez restartu | Unia capability ładuje się tylko na starcie agenta | `apps/agent/src/index.ts` |
+| Piaskownica: demon `qwe-sandboxd`, kontener na rozmowę z folderem plików jako `/workspace`, przebiegi na dysku | Infrastruktura działa i ma selftest na żywym Dockerze; dostępna przez `qwe sandbox …` i klienta. Sim nie ma jeszcze narzędzia (terminala); sieć w kontenerze wyłączona, więc bez instalacji paczek. | `apps/sandbox`, `packages/cli/src/sandbox.ts`, `docker/sandbox.Dockerfile` |
 
 ## Planowane
 
@@ -49,7 +50,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Koordynaty 0..1 z vision jako fallback na desktopie | computer (desktop) |
 | **Pakowanie**: electron-builder, **Chromium Playwrighta w paczce** (nie zakładamy Chrome'a u usera), bundle id (np. `pl.quak.simbot`), podpis Developer ID i notaryzacja (konto Apple Developer) | desktop |
 | MCP: OAuth dla zdalnych serwerów, stary transport HTTP+SSE, sampling / elicitation (serwer → model / user), subskrypcje zasobów | [Serwery MCP](/capabilities/mcp/#klient-qwemcp) |
-| **Pętla understand → plan → act → observe → evaluate** (`design/agent-loop.md`), dalsze fazy po executorze milestone'ów i subagencie `<web>`: pętla zbierania kontekstu w understand, połączenie `<web>` i `<browser>` w jeden run z poziomem (tekst → render → klikanie), różnica list liczona w kodzie (dane JSON już są), `<web>` bez wymogu cytatów; potem `<repo>`, `<terminal>` (zgoda w UI) | core, chat, plugins |
+| **Sima sama prowadzi pętlę** (kierunek z 2026-12-11): evale na prawdziwym modelu z nagranymi narzędziami (`pnpm eval`); web i przeglądarka jako proste narzędzia zamiast subagentów `<web>` / `<browser>`; plan jako lista kontrolna sima zamiast wykonywanego grafu milestone'ów; subagent = kolejny sim; `<understand />` do przerobienia. Potem terminal jako narzędzie sima na gotowej piaskownicy (`apps/sandbox`), polityka zgód, instalacja paczek z siecią w osobnym kroku, i repo | core, chat, plugins |
 | Alternatywny backend planu jako DAG (kontrakt `PlanStep[]` → `StepResult[]` już jest) | core |
 | Streaming STT, barge-in (`user.interrupt` → `voice.abort` już jest w eventach) | głos |
 | Dashboard agenta w nowym wyglądzie (tokeny chatu, awatary simów) | agent |

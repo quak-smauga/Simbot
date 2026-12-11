@@ -19,6 +19,7 @@
 - [Desktop (Electron)](/components/desktop/): okna, widget, tray, skróty, helper
 - [@qwe/voice](/components/voice/): VAD, STT, TTS
 - [CLI qwe](/components/cli/)
+- [Piaskownica (sandboxd)](/components/sandbox/): demon, kontener Dockera na rozmowę, przebiegi poleceń, API po gnieździe unixowym
 - [UI](/components/ui/): vanilla JS w apps/chat/public
 
 ## Kontrakty

@@ -14,7 +14,9 @@ sources:
 
 Każda rozmowa ma folder na dysku: `<data>/sessions/<id>/files/`. Trafia tam wszystko, co user upuści na okno albo wklei w pole wiadomości. Folder może mieć podfoldery; porządkuje się go w panelu plików albo ręcznie w Finderze. Folder znika razem z rozmową.
 
-Nazwy plików w API, w `meta` wiadomości i w narzędziach to **ścieżki względne** (`przepisy/ciasta/szarlotka.md`). Każdy segment przechodzi przez `safeName` (bez `/ \ : * ? " < > |`, bez `[ ]` — zarezerwowane dla `@[…]`, bez kropki na początku); ścieżka nie wyjdzie poza folder rozmowy.
+Nazwy plików w API, w `meta` wiadomości i w narzędziach to **ścieżki względne** (`przepisy/ciasta/szarlotka.md`). Każdy segment przechodzi przez `safeName` (bez `/ \ : * ? " < > |`, bez `[ ]` — zarezerwowane dla `@[…]`, bez kropki na początku); ścieżka nie wyjdzie poza folder rozmowy. Dowiązanie, które po rozwinięciu wskazuje poza folder, jest pomijane w panelu i nieczytelne dla `files.*` (`inside()`).
+
+Ten sam folder jest `/workspace` w [piaskownicy](/components/sandbox/) rozmowy: co zapisze tam polecenie, pojawia się w panelu i jest dostępne dla `files.*`.
 
 ## Panel plików
 

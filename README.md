@@ -36,6 +36,7 @@ Na starcie czeka Sima. Kolejne simy dodajesz w UI. Przykład sima z własnym plu
 ```
 apps/chat         chat server (SQLite, rozmowy, simy, głos, WS) + UI
 apps/agent        agent server: taski, plan, pause/resume/cancel, SSE, dashboard
+apps/sandbox      demon piaskownicy: kontener Dockera na rozmowę, folder plików jako /workspace
 apps/desktop      Electron: okno, widget, tray, skróty, helper Swift (pulpit macOS)
 apps/docs         portal dokumentacji (Astro + Starlight)
 packages/core     kontrakty, eventy, <nativeapi>, plan, LLM, manifest
@@ -45,7 +46,7 @@ packages/cli      qwe: dev / desktop / inspect / build / run …
 plugins/          wbudowane capability: web, computer, skills
 agents/           Twoje simy (poza gitem)
 examples/         przykładowy sim
-docker/           obraz runtime agenta
+docker/           obraz runtime agenta, obraz piaskownicy
 ```
 
 ## Licencja

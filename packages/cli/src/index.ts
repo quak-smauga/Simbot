@@ -9,6 +9,7 @@
 //   qwe build --runtime [--tag T]     obraz bazowy qwe/agent-runtime (monorepo + Chromium)
 //   qwe run [agentDir|image] [--name N] [--port P] [--no-chat]   agent w kontenerze + chat na hoście (QWE_AGENT_MODE=url)
 //   qwe ps | qwe stop <name> | qwe logs <name>
+//   qwe sandbox [start|stop|build|exec|…]   demon piaskownicy: kontener Dockera na rozmowę (sandbox.ts)
 //   qwe inspect [agentDir]            co widzi manifest: capability, tools, skille, depsy
 //   qwe home                          gdzie leżą dane, simy i .env (QWE_HOME) — w repo i w Simbot.app
 //   qwe home import [--to DIR] [--force]   kopiuje data/, agents/ i .env z repo do domu Simbot.app
@@ -18,6 +19,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { QWE_HOME, REPO_ROOT, loadAgentSpec, loadDotenv, readMcpConfig, unionDependencies, writeMcpConfig } from "@qwe/core";
 import { dockerBuildAgent, dockerBuildRuntime, planBuild, RUNTIME_IMAGE_DEFAULT } from "./build.js";
+import { SANDBOX_HELP, sandboxCommand } from "./sandbox.js";
 import { sh, shOut } from "./sh.js";
 
 // `pnpm qwe home` → pnpm dokleja „--” przed argumentami; pomijamy je
@@ -56,6 +58,8 @@ const help = () => console.log(`qwe — chat + agent + komputer
   qwe ps | qwe stop <name> | qwe logs <name>
   qwe home                        gdzie leżą dane, simy i .env (repo vs Simbot.app)
   qwe home import [--to DIR] [--force]   przenieś data/, agents/, .env z repo do domu Simbot.app
+
+${SANDBOX_HELP}
 
   --mock = bez kluczy API (skryptowany LLM, ton zamiast głosu, udawany search, skryptowany computer)`);
 
@@ -190,6 +194,10 @@ try {
       }
       break;
     }
+    case "sandbox":
+      await sandboxCommand(argv.slice(1), resolve(QWE_HOME, process.env.QWE_DATA_DIR || "./data"));
+      break;
+
     case "ps":
       await sh("docker", ["ps", "-a", "--filter", "label=org.qwe.instance=1", "--format", "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"]);
       break;
