@@ -42,7 +42,7 @@ Sim ma to narzędzie tylko wtedy, gdy `process` jest w `capabilities.builtin` je
 | **Folder rozmowy** (domyślne) | `<data>/sessions/<id>/files/` — ten sam folder, który widzą [`files.*`](/capabilities/files/) i panel plików | bez pytania |
 | **Własny folder** | folder usera z dysku (np. repozytorium) | pytanie przed każdym poleceniem |
 
-Wybór leży w `<data>/sessions/<id>/sandbox/place.json` (`{ root, ask? }`; `apps/sandbox/src/place.ts`). Zapisuje go serwer chatu (`PUT /api/sessions/:id/terminal`), czyta demon (co zamontować) i plugin (czy pytać). Zmiana folderu stawia kontener rozmowy od nowa przy następnym poleceniu.
+Wybór leży w `<data>/sessions/<id>/sandbox/place.json` (`{ root, ask? }`; `apps/sandbox/src/place.ts`). Zapisuje go serwer chatu (`PUT /api/sessions/:id/terminal`), czyta daemon (co zamontować) i plugin (czy pytać). Zmiana folderu stawia kontener rozmowy od nowa przy następnym poleceniu.
 
 `validateRoot()` odrzuca: ścieżkę względną, nieistniejącą albo niebędącą folderem, folder domowy i wszystko nad nim, folder danych Simbota, foldery systemowe (poza `/private/tmp` i `/private/var/folders`) oraz `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config`, `~/.docker`, `~/.kube`, `~/Library`.
 
@@ -105,7 +105,7 @@ Sim dostaje adres w wyniku polecenia (linia `PODGLĄD:` przy `completed` i `runn
 
 ## Polecenia w tle
 
-Polecenie, które nie skończy się w czasie `wait` (serwer, długi build), działa dalej w kontenerze — niezależnie od agenta, chatu i demona. Kończy je `process.terminate`, „Stop” na karcie, limit `QWE_PROCESS_MAX_LIFE_S` albo usunięcie kontenera (bezczynność rozmowy). Anulowanie zadania przerywa tylko polecenie, na które zadanie właśnie czeka.
+Polecenie, które nie skończy się w czasie `wait` (serwer, długi build), działa dalej w kontenerze — niezależnie od agenta, chatu i daemona. Kończy je `process.terminate`, „Stop” na karcie, limit `QWE_PROCESS_MAX_LIFE_S` albo usunięcie kontenera (bezczynność rozmowy). Anulowanie zadania przerywa tylko polecenie, na które zadanie właśnie czeka.
 
 ## Karta w wątku
 

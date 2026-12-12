@@ -1,7 +1,7 @@
 #!/bin/bash
 # qwe-run <runId> <timeoutS> — opakowanie jednego polecenia w piaskownicy (wołane przez `docker exec -d`).
-# Wszystko, co trzeba wiedzieć o przebiegu, ląduje w plikach w /runs — demon może paść i wstać, wynik zostaje:
-#   <id>.cmd   polecenie (pisze demon)        <id>.log   stdout + stderr
+# Wszystko, co trzeba wiedzieć o przebiegu, ląduje w plikach w /runs — daemon może paść i wstać, wynik zostaje:
+#   <id>.cmd   polecenie (pisze daemon)        <id>.log   stdout + stderr
 #   <id>.mark  znacznik startu (mtime)        <id>.pid   pid `timeout` = lider grupy procesów polecenia
 #   <id>.exit  kod wyjścia (124 = limit czasu)
 id="$1"

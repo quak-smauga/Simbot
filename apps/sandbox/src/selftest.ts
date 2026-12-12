@@ -1,7 +1,7 @@
 // SELFTEST @qwe/sandbox — bez LLM. Część 1 (zawsze): ścieżki, nazwy, stan przebiegu z plików, odporność na dowiązania.
-// Część 2 (tylko gdy działa Docker i jest obraz qwe/sandbox): prawdziwy demon na tymczasowym katalogu danych —
+// Część 2 (tylko gdy działa Docker i jest obraz qwe/sandbox): prawdziwy daemon na tymczasowym katalogu danych —
 // polecenia, kody wyjścia, limit czasu, zmienione pliki, izolacja (sieć, system plików, root), procesy w tle,
-// restart demona w trakcie przebiegu, wymiana kontenera.
+// restart daemona w trakcie przebiegu, wymiana kontenera.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -128,7 +128,7 @@ if (!hasImage) {
   const c = sandboxClient(dataDir);
   const ws = workspaceDir(dataDir, sid);
   try {
-    await test("demon odpowiada, drugi na tym samym gnieździe nie wstanie", async () => {
+    await test("daemon odpowiada, drugi na tym samym gnieździe nie wstanie", async () => {
       const h = await c.health();
       assert.ok(h?.docker.ok && h.imageReady);
       await assert.rejects(startDaemon({ dataDir, sock, log: () => {} }), /już działa/);
@@ -198,7 +198,7 @@ if (!hasImage) {
       assert.equal(b.status, "cancelled");
     });
 
-    await test("demon pada w trakcie przebiegu — wynik czeka na dysku", async () => {
+    await test("daemon pada w trakcie przebiegu — wynik czeka na dysku", async () => {
       const r = await c.run(sid, { cmd: "sleep 3; echo przetrwalem", waitS: 0 });
       await daemon.close();
       assert.equal(await c.health(), null);

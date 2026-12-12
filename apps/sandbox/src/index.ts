@@ -1,4 +1,4 @@
-// qwe-sandboxd — wejście procesu demona. Uruchamia go `qwe sandbox start` (w tle), `qwe sandbox serve` (na pierwszym
+// qwe-sandboxd — wejście procesu daemona. Uruchamia go `qwe sandbox start` (w tle), `qwe sandbox serve` (na pierwszym
 // planie), klient przy pierwszym użyciu (ensureDaemon) albo launchd (`qwe sandbox install`).
 import { resolve } from "node:path";
 import { QWE_HOME, loadDotenv } from "@qwe/core";

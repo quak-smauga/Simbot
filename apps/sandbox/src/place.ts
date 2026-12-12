@@ -1,6 +1,6 @@
 // MIEJSCE PRACY rozmowy — gdzie polecenia widzą /workspace: w folderze plików rozmowy (domyślnie) albo we własnym
 // folderze usera. Zapis leży w <data>/sessions/<id>/sandbox/place.json: pisze go chat server po wyborze usera w UI,
-// czytają demon (co zamontować) i plugin process (czy pytać o zgodę). Kontener tego pliku nie widzi, a API demona nie
+// czytają daemon (co zamontować) i plugin process (czy pytać o zgodę). Kontener tego pliku nie widzi, a API daemona nie
 // przyjmuje ścieżek — sim nie ma jak zmienić miejsca.
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -71,7 +71,7 @@ export function writePlace(dataDir: string, sid: string, p: { root?: string | nu
   return viewPlace(dataDir, sid);
 }
 
-/** Miejsce pracy rozmowy w postaci dla UI, demona i pluginu. Zniknięty folder usera → wracamy do folderu rozmowy. */
+/** Miejsce pracy rozmowy w postaci dla UI, daemona i pluginu. Zniknięty folder usera → wracamy do folderu rozmowy. */
 export function viewPlace(dataDir: string, sid: string): PlaceView {
   const p = readPlace(dataDir, sid);
   const ok = !!p.root && existsSync(p.root) && statSync(p.root).isDirectory();

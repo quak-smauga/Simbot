@@ -1,4 +1,4 @@
-// qwe sandbox — obsługa demona piaskownicy (apps/sandbox) z terminala: stan, start / stop, obraz, polecenie na próbę,
+// qwe sandbox — obsługa daemona piaskownicy (apps/sandbox) z terminala: stan, start / stop, obraz, polecenie na próbę,
 // autostart przez launchd. Pełny opis: docs → components/sandbox.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -10,12 +10,12 @@ import { sh, shOut } from "./sh.js";
 const LABEL = "dev.qwe.sandboxd";
 const plistPath = () => resolve(homedir(), "Library", "LaunchAgents", `${LABEL}.plist`);
 
-export const SANDBOX_HELP = `  qwe sandbox                     stan demona piaskownicy, Dockera i kontenerów rozmów
-  qwe sandbox start | stop | serve   demon w tle / zatrzymaj / na pierwszym planie (kontenery zostają)
+export const SANDBOX_HELP = `  qwe sandbox                     stan daemona piaskownicy, Dockera i kontenerów rozmów
+  qwe sandbox start | stop | serve   daemon w tle / zatrzymaj / na pierwszym planie (kontenery zostają)
   qwe sandbox build               obraz qwe/sandbox (node, python, git, rg, jq)
   qwe sandbox exec <rozmowa> [--cwd D] [--timeout S] -- <polecenie>   polecenie w kontenerze rozmowy
   qwe sandbox runs <rozmowa> | log <rozmowa> <przebieg> | kill <rozmowa> <przebieg> | rm <rozmowa>
-  qwe sandbox install | uninstall   autostart demona przez launchd (login + po awarii)`;
+  qwe sandbox install | uninstall   autostart daemona przez launchd (login + po awarii)`;
 
 function printRun(r: Run) {
   if (r.output) process.stdout.write(r.output.endsWith("\n") ? r.output : r.output + "\n");
@@ -118,17 +118,17 @@ export async function sandboxCommand(argv: string[], dataDir: string) {
 </plist>
 `,
       );
-      await c.shutdown(); // demon postawiony ręcznie ustępuje temu z launchd
+      await c.shutdown(); // daemon postawiony ręcznie ustępuje temu z launchd
       const domain = `gui/${userInfo().uid}`;
       await shOut("launchctl", ["bootout", `${domain}/${LABEL}`]).catch(() => "");
       await sh("launchctl", ["bootstrap", domain, plistPath()]);
-      return console.log(`✓ ${plistPath()}\n  demon wstaje przy logowaniu i po awarii; log: ${logFile}\n  wyłączenie: qwe sandbox uninstall`);
+      return console.log(`✓ ${plistPath()}\n  daemon wstaje przy logowaniu i po awarii; log: ${logFile}\n  wyłączenie: qwe sandbox uninstall`);
     }
     case "uninstall": {
       await shOut("launchctl", ["bootout", `gui/${userInfo().uid}/${LABEL}`]).catch(() => "");
       const had = existsSync(plistPath());
       rmSync(plistPath(), { force: true });
-      return console.log(had ? "✓ autostart wyłączony (kontenery zostają do sprzątnięcia przez następny start demona)" : "autostart nie był włączony");
+      return console.log(had ? "✓ autostart wyłączony (kontenery zostają do sprzątnięcia przez następny start daemona)" : "autostart nie był włączony");
     }
     default:
       throw new Error(`nieznane: qwe sandbox ${sub}\n${SANDBOX_HELP}`);

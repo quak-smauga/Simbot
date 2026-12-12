@@ -9,7 +9,7 @@
 //   qwe build --runtime [--tag T]     obraz bazowy qwe/agent-runtime (monorepo + Chromium)
 //   qwe run [agentDir|image] [--name N] [--port P] [--no-chat]   agent w kontenerze + chat na hoście (QWE_AGENT_MODE=url)
 //   qwe ps | qwe stop <name> | qwe logs <name>
-//   qwe sandbox [start|stop|build|exec|…]   demon piaskownicy: kontener Dockera na rozmowę (sandbox.ts)
+//   qwe sandbox [start|stop|build|exec|…]   daemon piaskownicy: kontener Dockera na rozmowę (sandbox.ts)
 //   qwe inspect [agentDir]            co widzi manifest: capability, tools, skille, depsy
 //   qwe home                          gdzie leżą dane, simy i .env (QWE_HOME) — w repo i w Simbot.app
 //   qwe home import [--to DIR] [--force]   kopiuje data/, agents/ i .env z repo do domu Simbot.app

@@ -1,10 +1,10 @@
-// SANDBOXD — demon piaskownicy. Osobny proces: przeżywa restart chatu i agenta; sam może paść i wstać bez strat, bo
+// SANDBOXD — daemon piaskownicy. Osobny proces: przeżywa restart chatu i agenta; sam może paść i wstać bez strat, bo
 // nie trzyma stanu w pamięci. Prawda leży w Dockerze (kontenery z etykietami) i na dysku (przebiegi, paths.ts / runs.ts).
 //
 //   jedna rozmowa = jeden kontener `qwe-sbx-<dane>-<rozmowa>`, stawiany leniwie przy pierwszym poleceniu
 //   /workspace = folder plików rozmowy (ten sam, który widzi panel plików i files.*), /runs = logi przebiegów
 //   bez sieci, bez roota, rootfs tylko do odczytu, limity pamięci / CPU / procesów
-//   polecenie = `docker exec -d … qwe-run <id> <limit>`: leci w kontenerze niezależnie od demona, wynik w plikach
+//   polecenie = `docker exec -d … qwe-run <id> <limit>`: leci w kontenerze niezależnie od daemona, wynik w plikach
 //
 // API: HTTP po gnieździe unixowym (0600) — tylko procesy tego usera, przeglądarka tam nie sięgnie. Kontrakt: client.ts.
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -290,19 +290,19 @@ export async function startDaemon(o: DaemonOptions): Promise<{ sock: string; clo
     });
   });
 
-  // ── start: jeden demon na gniazdo ─────────────────────────────────────────────────────────────
+  // ── start: jeden daemon na gniazdo ─────────────────────────────────────────────────────────────
   if (Buffer.byteLength(sock) > 100) throw new Error(`ścieżka gniazda za długa (${Buffer.byteLength(sock)} > 100 bajtów): ${sock} — ustaw krótszą w QWE_SANDBOX_SOCK`);
   mkdirSync(sandboxHome(dataDir), { recursive: true });
   if (existsSync(sock)) {
     if (await ping(sock)) throw new AlreadyRunning(sock);
-    rmSync(sock, { force: true }); // gniazdo po zabitym demonie
+    rmSync(sock, { force: true }); // gniazdo po zabitym daemonie
   }
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(sock, resolve));
   chmodSync(sock, 0o600);
   const timer = setInterval(() => void reap(), 60_000);
   timer.unref();
   void reap();
-  log(`[sandbox] demon v${VERSION} na ${sock} (dane: ${dataDir}, obraz: ${image})`);
+  log(`[sandbox] daemon v${VERSION} na ${sock} (dane: ${dataDir}, obraz: ${image})`);
 
   let closed = false;
   async function close() {
@@ -318,11 +318,11 @@ export async function startDaemon(o: DaemonOptions): Promise<{ sock: string; clo
 
 export class AlreadyRunning extends Error {
   constructor(sock: string) {
-    super(`demon już działa na ${sock}`);
+    super(`daemon już działa na ${sock}`);
   }
 }
 
-/** Czy pod gniazdem odpowiada demon. */
+/** Czy pod gniazdem odpowiada daemon. */
 export function ping(sock: string, timeoutMs = 1500): Promise<boolean> {
   return new Promise((resolve) => {
     const req = request({ socketPath: sock, path: "/health", method: "GET", timeout: timeoutMs }, (res) => {

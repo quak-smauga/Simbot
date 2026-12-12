@@ -60,10 +60,10 @@ flowchart TB
 | Chromium | Capability `computer` | Playwright z trwałym profilem `data/browser-profile`. Jedna przeglądarka na proces agenta, jeden task naraz (lock). |
 | qwe-helper | Electron (`desktop.js`) | Dzięki temu zgody macOS (Nagrywanie ekranu, Dostępność) należą do aplikacji *simbot*, a nie do terminala. |
 | Kontener agenta | `qwe run` | Agent w Dockerze, chat na hoście z `QWE_AGENT_MODE=url`. |
-| Demon piaskownicy (`qwe-sandboxd`) | `qwe sandbox start` / `exec`, klient `@qwe/sandbox` (`ensureDaemon()`), opcjonalnie launchd | Odłączony proces — nie jest dzieckiem chatu ani agenta i nie kończy się razem z nimi. Chat i agent jeszcze z niego nie korzystają. Zob. [Piaskownica](/components/sandbox/). |
-| Kontener rozmowy | Demon piaskownicy | Leniwie, przy pierwszym poleceniu w rozmowie; folder plików rozmowy jako `/workspace`. |
+| Daemon piaskownicy (`qwe-sandboxd`) | `qwe sandbox start` / `exec`, klient `@qwe/sandbox` (`ensureDaemon()`), opcjonalnie launchd | Odłączony proces — nie jest dzieckiem chatu ani agenta i nie kończy się razem z nimi. Chat i agent jeszcze z niego nie korzystają. Zob. [Piaskownica](/components/sandbox/). |
+| Kontener rozmowy | Daemon piaskownicy | Leniwie, przy pierwszym poleceniu w rozmowie; folder plików rozmowy jako `/workspace`. |
 
-**Zamykanie:** quit Electrona → `SIGTERM` do chatu → chat kończy agenta (`AgentLink`) → agent zamyka Chromium. Bez osieroconych procesów. Demon piaskownicy i kontenery rozmów zostają celowo; kontenery bez ruchu demon usuwa sam.
+**Zamykanie:** quit Electrona → `SIGTERM` do chatu → chat kończy agenta (`AgentLink`) → agent zamyka Chromium. Bez osieroconych procesów. Daemon piaskownicy i kontenery rozmów zostają celowo; kontenery bez ruchu daemon usuwa sam.
 
 ## Kanały komunikacji
 
@@ -76,7 +76,7 @@ flowchart TB
 | IPC Electrona | UI ↔ main | `window.qwe` (preload) | [Desktop API](/api/desktop/) |
 | HTTP + token | agent → Electron | `POST /rpc {cmd, args}` | [Desktop API](/api/desktop/#desktop-bridge) |
 | stdin/stdout | Electron ↔ helper | jedna linia JSON na wiadomość | [Desktop API](/api/desktop/#protokół-qwe-helper) |
-| HTTP po gnieździe unixowym | CLI / klient `@qwe/sandbox` → demon piaskownicy | JSON; log jako tekst | [Piaskownica → API](/components/sandbox/#api) |
+| HTTP po gnieździe unixowym | CLI / klient `@qwe/sandbox` → daemon piaskownicy | JSON; log jako tekst | [Piaskownica → API](/components/sandbox/#api) |
 | HTTPS | chat/agent → Anthropic, ElevenLabs, wyszukiwarki | SDK / fetch | [Konfiguracja](/development/configuration/) |
 
 ## Tryby agenta
@@ -103,7 +103,7 @@ flowchart LR
 | Podgląd plików terminala (w procesie chatu) | `127.0.0.1:3180` | `QWE_PREVIEW_PORT` |
 | Kamera z telefonu (w procesie chatu, tylko gdy włączona) | `0.0.0.0:3443`, HTTPS + token | `QWE_CAM_PORT` |
 | Desktop bridge | `127.0.0.1:<losowy>` | `QWE_DESKTOP_URL` + `QWE_DESKTOP_TOKEN` albo `data/desktop-bridge.json` |
-| Demon piaskownicy | gniazdo `<data>/sandbox/sandboxd.sock` (bez portu) | `QWE_SANDBOX_SOCK` |
+| Daemon piaskownicy | gniazdo `<data>/sandbox/sandboxd.sock` (bez portu) | `QWE_SANDBOX_SOCK` |
 | Docs (ten portal) | `localhost:4321` | — |
 
 ## Jeden agent, wiele simów

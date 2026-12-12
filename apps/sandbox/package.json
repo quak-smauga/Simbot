@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "qwe sandboxd — demon piaskownicy: jeden kontener Dockera na rozmowę, folder plików rozmowy jako /workspace, przebiegi poleceń na dysku",
+  "description": "qwe sandboxd — daemon piaskownicy: jeden kontener Dockera na rozmowę, folder plików rozmowy jako /workspace, przebiegi poleceń na dysku",
   "exports": {
     ".": {
       "types": "./src/client.ts",

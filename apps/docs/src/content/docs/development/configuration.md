@@ -118,12 +118,12 @@ Simy, ich pamięć i skille zapisywane w trakcie rozmów żyją w `agents/` i ni
 
 ## Piaskownica
 
-Czyta je demon [`qwe-sandboxd`](/components/sandbox/) (i klient, dla ścieżki gniazda). Żadnej nie ma w `.env.example` — domyślne wystarczają.
+Czyta je daemon [`qwe-sandboxd`](/components/sandbox/) (i klient, dla ścieżki gniazda). Żadnej nie ma w `.env.example` — domyślne wystarczają.
 
 | Zmienna | Domyślnie | Opis |
 |---|---|---|
 | `QWE_SANDBOX_IMAGE` † | `qwe/sandbox:1` | obraz kontenerów rozmów (`qwe sandbox build` buduje pod tę nazwę) |
-| `QWE_SANDBOX_SOCK` † | `<QWE_DATA_DIR>/sandbox/sandboxd.sock` | gniazdo unixowe demona; ścieżka do 100 bajtów |
+| `QWE_SANDBOX_SOCK` † | `<QWE_DATA_DIR>/sandbox/sandboxd.sock` | gniazdo unixowe daemona; ścieżka do 100 bajtów |
 | `QWE_SANDBOX_IDLE_MIN` † | `30` | po ilu minutach bez poleceń kontener rozmowy jest usuwany (pliki zostają) |
 | `QWE_SANDBOX_MEMORY` † | `2g` | limit pamięci kontenera |
 | `QWE_SANDBOX_CPUS` † | `2` | limit CPU kontenera |

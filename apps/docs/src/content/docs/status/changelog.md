@@ -15,15 +15,15 @@ Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: n
 ## 2026-12-11 — terminal sima działa w piaskownicy, miejsce pracy wybiera user
 
 - `process.exec` / `observe` / `terminate` nie uruchamiają już powłoki na komputerze usera: plugin `process` jest cienką warstwą nad klientem `@qwe/sandbox`, a polecenie idzie do kontenera rozmowy. `ProcessManager` usunięty; polecenia w tle żyją w kontenerze, niezależnie od agenta.
-- **Miejsce pracy**: `/workspace` to folder plików rozmowy albo folder wskazany przez usera. Wybór w `<data>/sessions/<id>/sandbox/place.json` — zapisuje chat (`GET`/`PUT /api/sessions/:id/terminal`), czyta demon i plugin. API demona dalej nie przyjmuje ścieżek hosta. Kontener ma etykietę `qwe.sandbox.root`; zmiana miejsca stawia go od nowa.
+- **Miejsce pracy**: `/workspace` to folder plików rozmowy albo folder wskazany przez usera. Wybór w `<data>/sessions/<id>/sandbox/place.json` — zapisuje chat (`GET`/`PUT /api/sessions/:id/terminal`), czyta daemon i plugin. API daemona dalej nie przyjmuje ścieżek hosta. Kontener ma etykietę `qwe.sandbox.root`; zmiana miejsca stawia go od nowa.
 - **Zgoda zależy od miejsca**: folder rozmowy — bez pytania, własny folder — przed każdym poleceniem; rozmowa może to zmienić (`ask`). `QWE_PROCESS_CONFIRM` ma nową wartość domyślną `auto` (było `always`).
 - Nowe eventy `process.output` (wyjście na żywo, niezapisywane) i `process.unavailable`; `process.started` / `denied` niosą `place`, `process.exited` — `output`, `truncated`, `outputBytes`, `changed`. Nowe statusy narzędzia: `lost`, `unavailable`.
 - Nowe endpointy chatu: `GET /api/sessions/:id/runs/:run/log`, `POST /api/sessions/:id/runs/:run/stop`. `@qwe/chat` zależy od `@qwe/sandbox`.
 - UI: karta terminala na polecenie w wątku, bez panelu obok (blok terminala ze strumieniem, zmienione pliki, „Stop”) i plakietka miejsca pracy pod polem wiadomości (`terminal.js`).
 
-## 2026-12-11 — demon piaskownicy (`qwe-sandboxd`)
+## 2026-12-11 — daemon piaskownicy (`qwe-sandboxd`)
 
-- Nowy proces: `apps/sandbox` — demon, który każdej rozmowie stawia kontener Dockera (bez sieci, bez roota, rootfs tylko do odczytu, limity) z jej folderem plików jako `/workspace` i uruchamia w nim polecenia. Odłączony od chatu i agenta; stan w Dockerze i na dysku, więc restart któregokolwiek procesu niczego nie gubi.
+- Nowy proces: `apps/sandbox` — daemon, który każdej rozmowie stawia kontener Dockera (bez sieci, bez roota, rootfs tylko do odczytu, limity) z jej folderem plików jako `/workspace` i uruchamia w nim polecenia. Odłączony od chatu i agenta; stan w Dockerze i na dysku, więc restart któregokolwiek procesu niczego nie gubi.
 - Nowy kanał: HTTP po gnieździe unixowym `<data>/sandbox/sandboxd.sock`; klient `@qwe/sandbox`, komendy `qwe sandbox …`, obraz `qwe/sandbox:1`.
 - Nowe foldery rozmowy: `<data>/sessions/<id>/sandbox/` (opisy przebiegów) i `sandbox/io/` (polecenie, log, kod wyjścia).
 - Folder plików rozmowy stał się miejscem, w którym pisze kod z piaskownicy: `files.*` i panel plików pomijają dowiązania wskazujące poza folder.

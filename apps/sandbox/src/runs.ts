@@ -1,4 +1,4 @@
-// PRZEBIEGI — jedno polecenie = jeden przebieg, cały jego stan leży w plikach (paths.ts). Demon nic nie trzyma w pamięci:
+// PRZEBIEGI — jedno polecenie = jeden przebieg, cały jego stan leży w plikach (paths.ts). Daemon nic nie trzyma w pamięci:
 // status wynika z tego, co jest na dysku i czy kontener, w którym przebieg ruszył, jeszcze żyje.
 //
 // Folder io/ jest zapisywalny z kontenera, więc traktujemy go jak dane niezaufane: czytamy bez podążania za dowiązaniami

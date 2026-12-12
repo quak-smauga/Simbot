@@ -1,4 +1,4 @@
-// KLIENT sandboxd — dla chat servera, agenta i CLI. Rozmawia z demonem po gnieździe unixowym; jak demon nie odpowiada,
+// KLIENT sandboxd — dla chat servera, agenta i CLI. Rozmawia z daemonem po gnieździe unixowym; jak daemon nie odpowiada,
 // stawia go w tle jako osobny, odłączony proces (przeżywa zamknięcie tego, kto go postawił).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync } from "node:fs";
@@ -44,7 +44,7 @@ export class SandboxClientError extends Error {
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-/** Polecenie startu demona: dist, jeśli chodzimy ze zbudowanego kodu; inaczej tsx na źródłach. */
+/** Polecenie startu daemona: dist, jeśli chodzimy ze zbudowanego kodu; inaczej tsx na źródłach. */
 export function daemonCommand(): { cmd: string; args: string[] } {
   if (import.meta.url.endsWith(".ts")) return { cmd: process.execPath, args: [fileURLToPath(import.meta.resolve("tsx/cli")), "--conditions=development", resolve(HERE, "index.ts")] };
   return { cmd: process.execPath, args: ["--no-warnings=ExperimentalWarning", resolve(HERE, "index.js")] };
@@ -76,9 +76,9 @@ export function sandboxClient(dataDir: string) {
 
   const api = {
     sock,
-    /** Stan demona; null = nie działa. */
+    /** Stan daemona; null = nie działa. */
     health: () => call<SandboxHealth>("GET", "/health", undefined, 8000).then((r) => r.json, () => null),
-    /** Demon działa (wstaje w tle, jeśli trzeba). Zwraca jego stan. */
+    /** Daemon działa (wstaje w tle, jeśli trzeba). Zwraca jego stan. */
     async ensureDaemon(): Promise<SandboxHealth> {
       const up = await api.health();
       if (up) return up;
@@ -93,7 +93,7 @@ export function sandboxClient(dataDir: string) {
       }
       throw new SandboxClientError("daemon_down", `sandboxd nie wstał w 15 s — log: ${daemonLog(dataDir)}`);
     },
-    /** Zatrzymuje demona. Kontenery i przebiegi lecą dalej. */
+    /** Zatrzymuje daemona. Kontenery i przebiegi lecą dalej. */
     shutdown: () => call("POST", "/shutdown").then(() => true, () => false),
     /** Kontener rozmowy istnieje i działa (run() robi to sam). */
     ensure: (sid: string) => call<{ session: string; container: string; id: string; created: boolean }>("POST", `${sess(sid)}/ensure`, {}, 90_000).then((r) => r.json),

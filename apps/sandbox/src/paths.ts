@@ -1,16 +1,16 @@
-// ŚCIEŻKI I NAZWY — jedyne miejsce, które wie, gdzie co leży. Demon nie przyjmuje ścieżek od klienta: dostaje id rozmowy
+// ŚCIEŻKI I NAZWY — jedyne miejsce, które wie, gdzie co leży. Daemon nie przyjmuje ścieżek od klienta: dostaje id rozmowy
 // i sam wyprowadza z niego foldery (ten sam układ co pliki rozmowy w chat serverze: <data>/sessions/<id>/files).
 //
-//   <data>/sandbox/sandboxd.sock      gniazdo demona (0600)
-//   <data>/sandbox/sandboxd.log       log demona, gdy wstał w tle
+//   <data>/sandbox/sandboxd.sock      gniazdo daemona (0600)
+//   <data>/sandbox/sandboxd.log       log daemona, gdy wstał w tle
 //   <data>/sessions/<id>/files/       → /workspace w kontenerze (folder plików rozmowy)
-//   <data>/sessions/<id>/sandbox/     zapisy demona, niewidoczne dla kontenera: <run>.json, <run>.stop, activity
+//   <data>/sessions/<id>/sandbox/     zapisy daemona, niewidoczne dla kontenera: <run>.json, <run>.stop, activity
 //   <data>/sessions/<id>/sandbox/io/  → /runs w kontenerze: <run>.cmd .log .mark .pid .exit
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 
 export const sessionKey = (id: string) => String(id ?? "").replace(/[^\w-]/g, "");
-/** Krótki skrót katalogu danych — dwa demony (data i data-test) nie ruszają nawzajem swoich kontenerów. */
+/** Krótki skrót katalogu danych — dwa daemony (data i data-test) nie ruszają nawzajem swoich kontenerów. */
 export const dataKey = (dataDir: string) => createHash("sha1").update(resolve(dataDir)).digest("hex").slice(0, 8);
 
 export const sandboxHome = (dataDir: string) => join(resolve(dataDir), "sandbox");
