@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="pl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Makieta — milestone'y pod czatem (v2)</title>
+<style>
+/* v2: jedna siatka (ikona 16 · treść · meta), trzy szarości + jeden akcent; kolor tylko tam, gdzie niesie stan. */
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --soft: #efefeb; --line: #e6e6e1;
+  --ink: #1b1b1a; --ink-2: #55554f; --ink-3: #7c7c75;
+  --acc: #6b4fe0; --ok: #23875a; --warn: #a86a12; --bad: #cf3a31;
+  --acc-bg: color-mix(in srgb, var(--acc) 7%, var(--bg));
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-theme="dark"] {
+  --bg: #121312; --panel: #1a1b1a; --soft: #232422; --line: #2b2c2a;
+  --ink: #f0f0eb; --ink-2: #b4b4ad; --ink-3: #8a8a83;
+  --acc: #a996ff; --ok: #5fcb8f; --warn: #e3b550; --bad: #f2827a;
+  --acc-bg: color-mix(in srgb, var(--acc) 10%, var(--bg));
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--soft); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+
+/* ── pasek makiety ── */
+.lab { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; font-size: 13px; color: var(--ink-2); max-width: 820px; margin: 0 auto; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--line); }
+.seg button { padding: 4px 10px; border-radius: 7px; font-size: 12.5px; color: var(--ink-2); }
+.seg button.on { background: var(--panel); color: var(--ink); font-weight: 600; }
+.lab .btn { padding: 5px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 600; }
+.sp { flex: 1; }
+
+/* ── okno rozmowy ── */
+.app { max-width: 820px; margin: 0 auto 24px; background: var(--bg); border-radius: 16px; border: 1px solid var(--line); display: flex; flex-direction: column; height: min(720px, calc(100vh - 76px)); overflow: hidden; }
+.thread { flex: 1; overflow-y: auto; padding: 24px 20px 12px; }
+.col { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.me { align-self: flex-end; max-width: 78%; background: var(--soft); border-radius: 16px 16px 4px 16px; padding: 9px 14px; }
+.msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+.av { width: 28px; height: 28px; border-radius: 9px; background: var(--acc-bg); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--acc); }
+.msg__name { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 2px; }
+.msg p { margin: 0 0 10px; }
+.foot { border-top: 1px solid var(--line); padding: 12px 20px 16px; }
+.composer { max-width: 640px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; color: var(--ink-3); }
+
+/* ── PLAN: wszystko na jednej siatce ── */
+.plan { --pad: 8px; margin: 0 0 10px calc(-1 * var(--pad)); display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; min-height: 30px; padding: 0 var(--pad); border-radius: 8px; color: var(--ink-2); }
+button.row:hover { background: var(--soft); }
+.row__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row__m { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ic { width: 16px; height: 16px; display: grid; place-items: center; font-size: 12px; line-height: 1; color: var(--ink-3); }
+.ic--ok { color: var(--ok); }
+.ic--warn { color: var(--warn); }
+.ic--ring::before { content: ""; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; opacity: 0.7; }
+.ic--on { color: var(--acc); }
+.ic--on::before { content: ""; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; }
+.ic--dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); animation: pulse 1.2s ease-in-out infinite; }
+.ic--ask::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); animation: blink 0.7s infinite; }
+
+.row--head { color: var(--ink); font-weight: 600; }
+.row--head .row__m { font-weight: 400; }
+.row--pending, .row--skip { color: var(--ink-3); }
+.row--skip .row__t { text-decoration: line-through; text-decoration-color: var(--line); }
+
+/* drzewo: dzieci wcięte pod tytuł rodzica (ikona dziecka = kolumna tekstu rodzica), z cienką linią prowadzącą od ikony rodzica */
+.kids { margin-left: calc(var(--pad) + 7.5px); padding-left: 10.5px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.stage--active .kids { border-left-color: color-mix(in srgb, var(--acc) 22%, transparent); }
+
+/* aktywny etap: jedno spokojne tło pod nagłówkiem i bieżącym krokiem */
+.stage { border-radius: 10px; display: flex; flex-direction: column; animation: up 0.3s var(--ease); }
+.stage--active { background: var(--acc-bg); padding-bottom: 4px; }
+.stage--active > .row { color: var(--ink); font-weight: 550; }
+.stage--active > button.row:hover { background: color-mix(in srgb, var(--acc) 6%, transparent); }
+/* czeka na usera: bez czerwonego tła i ramek — sygnałem jest jedna czerwona kropka na etapie i karta z pytaniem */
+.stage--ask { background: color-mix(in srgb, var(--ink) 4%, var(--bg)); }
+.stage--ask .kids { border-left-color: var(--line); }
+
+/* wiersze w środku etapu: ta sama siatka, poziom niżej w drzewie */
+.sub { min-height: 26px; font-size: 13px; }
+.sub .row__t { white-space: normal; }
+.sub--one .row__t { white-space: nowrap; }
+.sub .row__m { padding-right: 16px; }
+.sub small { color: var(--ink-3); font-size: 12px; }
+.shim { background: linear-gradient(90deg, var(--ink-3) 0%, var(--ink-3) 40%, var(--ink) 50%, var(--ink-3) 60%, var(--ink-3) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 1.8s linear infinite; font-weight: 500; }
+/* wymagania: osobna, zwinięta gałąź — inny rodzaj treści niż kroki (co ma być prawdą, a nie co zrobiono) */
+button.reqs .row__m { padding-right: 0; }
+button.reqs { margin-top: 2px; color: var(--ink-3); font-size: 12.5px; }
+.reqs + .kids .row { color: var(--ink-3); font-size: 12.5px; min-height: 24px; }
+.reqs + .kids .row small { font-size: 12px; }
+.det { animation: up 0.3s var(--ease); }
+.det.kids { gap: 0; margin-bottom: 4px; }
+
+.needs { margin: 4px var(--pad) 6px; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.needs b { display: block; color: var(--ink); }
+.needs code { display: block; margin: 8px 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--soft); color: var(--ink); font: 12.5px/1.5 var(--mono); }
+.needs .btns { display: flex; gap: 8px; }
+.needs .btns button { padding: 5px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600; background: var(--soft); color: var(--ink); }
+.needs .btns button.pri { background: var(--ink); color: var(--bg); }
+
+/* strzałka ma stałą szerokość, a wiersze bez niej zostawiają to samo miejsce → meta w jednej kolumnie */
+.chev { display: inline-block; width: 16px; text-align: right; color: var(--ink-3); transition: transform 0.25s var(--ease); }
+[aria-expanded="true"] .chev { transform: rotate(90deg); }
+
+@keyframes up { from { opacity: 0; transform: translateY(4px); } }
+@keyframes blink { 50% { opacity: 0.3; } }
+@keyframes pulse { 50% { transform: scale(0.65); opacity: 0.55; } }
+@keyframes shim { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .shim { color: var(--ink); background: none; } }
+</style>
+</head>
+<body>
+
+<div class="lab">
+  <span class="seg" id="states">
+    <button data-st="start">Start</button>
+    <button data-st="run">W trakcie</button>
+    <button data-st="ask">Czeka na Ciebie</button>
+    <button data-st="partial">Częściowo</button>
+    <button data-st="done">Gotowe</button>
+  </span>
+  <button class="btn" id="play">▶ Odtwórz</button>
+  <span class="sp"></span>
+  <span class="seg" id="theme"><button data-th="light" class="on">Jasny</button><button data-th="dark">Ciemny</button></span>
+</div>
+
+<div class="app">
+  <div class="thread">
+    <div class="col">
+      <div class="me">Znajdź 3 przepisy na szarlotkę, porównaj je i zapisz porównanie do pliku.</div>
+      <div class="msg">
+        <div class="av">S</div>
+        <div>
+          <div class="msg__name">sima</div>
+          <p>Rozbijam to na trzy etapy i lecę.</p>
+          <div class="plan" id="plan"></div>
+          <p id="answer" hidden></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><div class="composer">Napisz… @ woła sima albo plik</div></div>
+</div>
+
+<script>
+// ── dane makiety: plan z 3 etapami, 5 kroków ──
+const MS = [
+  { id: 'm1', title: 'Zebrane 3 przepisy', units: ['u1', 'u2'], reqs: [
+    { text: 'Są 3 przepisy z różnych stron', ev: 'kwestiasmaku, aniagotuje, mojewypieki' },
+    { text: 'Każdy ma składniki i czas pieczenia', ev: '50, 60 i 45 min' } ] },
+  { id: 'm2', title: 'Porównanie zapisane w pliku', units: ['u3', 'u4'], reqs: [
+    { text: 'Plik porownanie.md istnieje', ev: 'zapisany przez terminal' },
+    { text: 'Tabela ma 3 wiersze i kolumnę „czas”', ev: '3 wiersze, 4 kolumny', why: 'brakuje kolumny „czas”' } ] },
+  { id: 'm3', title: 'Sprawdzone, że plik się otwiera', units: ['u5'], reqs: [
+    { text: 'Podgląd pliku działa', ev: '24 linie' } ] },
+];
+const UNITS = {
+  u1: { now: 'Szukam przepisów na szarlotkę', done: 'Wyszukiwanie · 8 wyników', s: 4 },
+  u2: { now: 'Czytam składniki na aniagotuje.pl', done: 'Przeglądarka · 3 strony', s: 41 },
+  u3: { now: 'Porównuję składniki i czasy', done: 'Porównanie · tabela 3 wiersze', s: 9 },
+  u4: { now: 'Zapisuję porownanie.md', done: 'Terminal · porownanie.md', s: 1 },
+  u5: { now: 'Otwieram porownanie.md', done: 'Odczyt pliku · 24 linie', s: 1 },
+};
+const ORDER = ['u1', 'u2', 'u3', 'u4', 'u5'];
+const S = { t: 1, mode: 'run', open: new Map(), reqOpen: new Map(), planOpen: null, timer: 0, preset: 'run' };
+const PRESET = { start: { t: 0, mode: 'run' }, run: { t: 1, mode: 'run' }, ask: { t: 3, mode: 'ask' }, partial: { t: 5, mode: 'partial' }, done: { t: 5, mode: 'done' } };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const secs = n => (n >= 60 ? `${Math.floor(n / 60)} min ${n % 60} s` : `${n} s`);
+
+const unitStatus = id => { const i = ORDER.indexOf(id); return i < S.t ? 'done' : i === S.t ? 'running' : 'pending'; };
+function stageStatus(m) {
+  const st = m.units.map(unitStatus);
+  if (st.every(x => x === 'done')) return S.mode === 'partial' ? (m.id === 'm2' ? 'partial' : m.id === 'm3' ? 'skip' : 'done') : 'done';
+  return st.every(x => x === 'pending') ? 'pending' : 'active';
+}
+const ICON = { done: '<span class="ic ic--ok">✓</span>', partial: '<span class="ic ic--warn">!</span>', skip: '<span class="ic">–</span>', pending: '<span class="ic ic--ring"></span>', active: '<span class="ic ic--dot"></span>', on: '<span class="ic ic--on"></span>', ask: '<span class="ic ic--ask"></span>', none: '<span class="ic"></span>' };
+const sub = (icon, text, meta = '', one = false) => `<div class="row sub${one ? ' sub--one' : ''}">${icon}<span class="row__t">${text}</span><span class="row__m">${meta}</span></div>`;
+
+function stageHtml(m) {
+  const s = stageStatus(m);
+  const ask = s === 'active' && S.mode === 'ask';
+  const user = S.open.get(m.id);
+  const open = user === true;
+  // domyślnie: aktywny etap pokazuje jedną linię — bieżący krok; pełna treść po kliknięciu
+  const peek = s === 'active' && !open && user !== false;
+  const total = m.units.reduce((n, u) => n + UNITS[u].s, 0);
+  const meta = s === 'done' ? secs(total) : s === 'partial' ? 'do poprawy' : s === 'skip' ? 'pominięty' : s === 'active' ? `krok ${m.units.filter(u => unitStatus(u) !== 'pending').length} z ${m.units.length}` : '';
+  const cur = m.units.find(u => unitStatus(u) === 'running');
+  let h = `<div class="stage${s === 'active' ? ' stage--active' : ''}${ask ? ' stage--ask' : ''}"><button class="row row--${s}" data-m="${m.id}" aria-expanded="${open}">${ICON[ask ? 'ask' : s === 'active' && (peek || open) ? 'on' : s]}<span class="row__t">${esc(m.title)}</span><span class="row__m">${meta}<span class="chev">›</span></span></button>`;
+  if (peek && cur) h += `<div class="det kids">${ask ? needs() : sub(ICON.active, `<span class="shim">${esc(UNITS[cur].now)}…</span>`, S.t === 1 ? '12 s' : '2 s', true)}</div>`;
+  if (open) {
+    h += '<div class="det kids">';
+    if (s !== 'skip') for (const u of m.units) {
+      const us = unitStatus(u), U = UNITS[u];
+      h += us === 'done' ? sub(ICON.done, esc(U.done), secs(U.s), true) : us === 'running' ? (ask ? sub(ICON.on, esc(U.now), '', true) : sub(ICON.active, `<span class="shim">${esc(U.now)}…</span>`, '', true)) : sub(ICON.pending, esc(U.now), '', true);
+    }
+    if (ask) h += needs();
+    // wymagania: jedna zwinięta linia z wynikiem; rozwinięte od razu tylko wtedy, gdy któreś nie przeszło
+    const rst = m.reqs.map(r => (s === 'done' ? 'met' : s === 'partial' ? (r.why ? 'unmet' : 'met') : 'wait'));
+    const met = rst.filter(x => x === 'met').length, bad = rst.includes('unmet');
+    const ro = S.reqOpen.has(m.id) ? S.reqOpen.get(m.id) : bad;
+    h += `<button class="row sub sub--one reqs" data-r="${m.id}" aria-expanded="${ro}">${bad ? ICON.partial : met === rst.length ? ICON.done : ICON.pending}<span class="row__t">Wymagania</span><span class="row__m">${met === 0 && !bad ? rst.length : `${met} z ${rst.length}`}<span class="chev">›</span></span></button>`;
+    if (ro) h += `<div class="kids">${m.reqs.map((r, i) => sub(rst[i] === 'met' ? ICON.done : rst[i] === 'unmet' ? ICON.partial : ICON.pending, `${esc(r.text)}${rst[i] === 'met' ? ` <small>— ${esc(r.ev)}</small>` : rst[i] === 'unmet' ? ` <small>— ${esc(r.why)}</small>` : ''}`)).join('')}</div>`;
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+const needs = () => `<div class="needs"><b>Uruchomić to polecenie?</b>W Twoim folderze ~/code/przepisy.<code>cat &gt; porownanie.md</code><div class="btns"><button class="pri" data-go>Zezwól</button><button data-go>Odrzuć</button></div></div>`;
+
+function render() {
+  const ended = S.t >= ORDER.length;
+  const stats = MS.map(stageStatus);
+  const ok = stats.filter(s => s === 'done' || s === 'skip').length;
+  // w trakcie etapy widać od początku; po końcu plan zwija się do jednej linii
+  const planOpen = S.planOpen ?? !ended;
+  const part = S.mode === 'partial';
+  const head = ended
+    ? `${part ? ICON.partial : ICON.done}<span class="row__t">${part ? 'Plan wykonany częściowo' : 'Plan wykonany'}</span><span class="row__m">${ok} z ${MS.length} etapów · ${secs(part ? 55 : 56)}<span class="chev">›</span></span>`
+    : `${planOpen ? ICON.on : S.mode === 'ask' ? ICON.ask : ICON.active}<span class="row__t">Plan</span><span class="row__m">etap ${Math.min(MS.length, ok + 1)} z ${MS.length}<span class="chev">›</span></span>`;
+  document.getElementById('plan').innerHTML = `<button class="row row--head" data-plan aria-expanded="${planOpen}">${head}</button>${planOpen ? `<div class="kids">${MS.map(stageHtml).join('')}</div>` : ''}`;
+  const ans = document.getElementById('answer');
+  ans.hidden = !ended;
+  ans.textContent = part ? 'Porównanie jest w porownanie.md, ale w tabeli zabrakło kolumny z czasem pieczenia. Dopisać ją?' : 'Gotowe — porównanie trzech przepisów leży w porownanie.md. Najkrócej piecze się wersja z mojewypieki (45 min).';
+  document.querySelectorAll('#states button').forEach(b => b.classList.toggle('on', b.dataset.st === S.preset));
+}
+
+function setPreset(name) { clearInterval(S.timer); S.timer = 0; Object.assign(S, PRESET[name], { preset: name, planOpen: null }); S.open.clear(); S.reqOpen.clear(); render(); }
+document.getElementById('states').onclick = e => { const st = e.target.dataset.st; if (st) setPreset(st); };
+document.getElementById('theme').onclick = e => { const th = e.target.dataset.th; if (!th) return; document.documentElement.dataset.theme = th; [...e.currentTarget.children].forEach(b => b.classList.toggle('on', b === e.target)); };
+document.getElementById('play').onclick = () => {
+  setPreset('start');
+  S.timer = setInterval(() => { S.t++; const end = S.t >= ORDER.length; S.preset = end ? 'done' : 'run'; if (end) { S.mode = 'done'; clearInterval(S.timer); S.timer = 0; } render(); }, 1600);
+};
+document.getElementById('plan').onclick = e => {
+  if (e.target.closest('[data-go]')) { Object.assign(S, { mode: 'run', t: 4, preset: 'run' }); return render(); }
+  if (e.target.closest('[data-plan]')) { S.planOpen = !(S.planOpen ?? S.t < ORDER.length); return render(); }
+  const r = e.target.closest('[data-r]');
+  if (r) { S.reqOpen.set(r.dataset.r, r.getAttribute('aria-expanded') !== 'true'); return render(); }
+  const b = e.target.closest('[data-m]');
+  if (b) { S.open.set(b.dataset.m, S.open.get(b.dataset.m) !== true); render(); }
+};
+setPreset('run');
+</script>
+</body>
+</html>

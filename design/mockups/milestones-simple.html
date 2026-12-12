@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Makieta — etapy jako prosta lista, wykonania w czacie (v3)</title>
+<style>
+/* v3: plan = krótka lista etapów z jednym „loadingiem”; kroki i ich wykonania idą do wątku jak zwykłe karty.
+   Bez ptaszków: zrobione = spokojny tekst + czas. Znak dostaje tylko wyjątek (do poprawy, czeka na Ciebie, błąd). */
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --soft: #efefeb; --line: #e6e6e1;
+  --ink: #1b1b1a; --ink-2: #55554f; --ink-3: #7c7c75;
+  --acc: #6b4fe0; --warn: #a86a12; --bad: #cf3a31;
+  --t-bg: #171817; --t-bar: #212321; --t-ink: #e8e8e3; --t-dim: #8f908a; --t-ok: #6fcf97;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-theme="dark"] {
+  --bg: #121312; --panel: #1a1b1a; --soft: #232422; --line: #2b2c2a;
+  --ink: #f0f0eb; --ink-2: #b4b4ad; --ink-3: #8a8a83;
+  --acc: #a996ff; --warn: #e3b550; --bad: #f2827a;
+  --t-bg: #0c0d0c; --t-bar: #181918;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--soft); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+
+/* pasek makiety */
+.lab { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; font-size: 13px; color: var(--ink-2); max-width: 820px; margin: 0 auto; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--line); }
+.seg button { padding: 4px 10px; border-radius: 7px; font-size: 12.5px; color: var(--ink-2); }
+.seg button.on { background: var(--panel); color: var(--ink); font-weight: 600; }
+.lab .btn { padding: 5px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 600; }
+.sp { flex: 1; }
+
+/* okno rozmowy */
+.app { max-width: 820px; margin: 0 auto 24px; background: var(--bg); border-radius: 16px; border: 1px solid var(--line); display: flex; flex-direction: column; height: min(740px, calc(100vh - 76px)); overflow: hidden; }
+.thread { flex: 1; overflow-y: auto; padding: 24px 20px 12px; }
+.col { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.me { align-self: flex-end; max-width: 78%; background: var(--soft); border-radius: 16px 16px 4px 16px; padding: 9px 14px; }
+.msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+.av { width: 28px; height: 28px; border-radius: 9px; background: color-mix(in srgb, var(--acc) 10%, var(--bg)); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--acc); }
+.msg p { margin: 0 0 10px; }
+.msg p:last-child { margin-bottom: 0; }
+.work { margin-left: 40px; display: flex; flex-direction: column; gap: 6px; }
+.foot { border-top: 1px solid var(--line); padding: 12px 20px 16px; }
+.composer { max-width: 640px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; color: var(--ink-3); }
+.in { animation: up 0.3s var(--ease); }
+
+/* ── PLAN: zwinięty = bieżący krok; rozwinięty = etapy i ich kroki ── */
+/* wymagania etapu: tekstowa lista pod tytułem, odrobinę ciemniejsza niż tytuły dookoła */
+.rqs { padding: 0 0 4px 2px; display: flex; flex-direction: column; gap: 2px; }
+.rq { font-size: 12.5px; line-height: 1.45; color: color-mix(in srgb, var(--ink) 82%, var(--bg)); display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 6px; }
+.rq::before { content: "·"; color: var(--ink-3); text-align: center; }
+.rq--bad::before { content: "!"; color: var(--warn); font-weight: 700; }
+.rq small { color: var(--ink-3); font-size: 12px; }
+
+/* ── WYKONANIA w wątku ── */
+.stage { display: flex; align-items: baseline; gap: 10px; width: 100%; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+.stage span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage em { font-style: normal; color: var(--warn); }
+.stage:hover span { color: var(--ink); }
+.stage--open span { font-weight: 700; color: var(--ink); }
+.stage--todo { opacity: 0.75; }
+.ex__i { text-align: center; font-size: 12px; font-weight: 700; color: var(--warn); }
+/* nagłówek rozwiniętej sekcji: Kroki ─── linia ─── strzałka; klik zwija */
+.khead { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 26px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.khead::after { content: ""; flex: 1; height: 1px; background: var(--line); order: 1; }
+.khead .chev { order: 2; transform: rotate(90deg); }
+.khead .chev svg { width: 14px; height: 14px; stroke: var(--ink-3); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.khead small { order: 2; font-size: 12px; font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.khead:hover { color: var(--ink); }
+.ex { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; min-height: 28px; padding: 0 8px; margin-left: -8px; border-radius: 8px; font-size: 13.5px; color: var(--ink-2); }
+button.ex:hover { background: var(--soft); }
+.ex svg { width: 14px; height: 14px; stroke: var(--ink-3); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ex__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex__m { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ex__m { display: inline-flex; align-items: center; gap: 4px; }
+.chev { width: 14px; display: inline-grid; place-items: center; transition: transform 0.25s var(--ease); }
+[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.ex--now > svg { stroke: var(--acc); animation: pulse 1.2s ease-in-out infinite; }
+.ex--ask > svg { stroke: var(--bad); animation: blink 0.7s infinite; }
+.ex--ask { color: var(--ink); }
+.hist { display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px; }
+.det { margin: 0 0 4px 26px; font-size: 13px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }
+.det a { color: var(--acc); text-decoration: none; }
+.det small { color: var(--ink-3); margin-left: 6px; }
+.shot { width: 220px; height: 124px; border-radius: 10px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--soft) 22px, var(--panel) 22px); display: grid; place-items: center; color: var(--ink-3); font-size: 12px; }
+.shim { background: linear-gradient(90deg, var(--ink-3) 0%, var(--ink-3) 40%, var(--ink) 50%, var(--ink-3) 60%, var(--ink-3) 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 1.8s linear infinite; }
+
+.term { background: var(--t-bg); color: var(--t-ink); border-radius: 12px; font: 12.5px/1.6 var(--mono); overflow: hidden; }
+.term__bar { display: flex; gap: 8px; padding: 6px 12px; background: var(--t-bar); color: var(--t-dim); font-size: 11.5px; }
+.term__bar span:first-child { flex: 1; }
+.term__body { padding: 10px 12px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term .ps { color: var(--t-ok); } .term .cmd { color: #fff; font-weight: 600; } .term .d { color: var(--t-dim); }
+.ask { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.ask b { font-weight: 600; }
+.ask__btns { display: flex; gap: 8px; }
+.ask__btns button { padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; background: var(--soft); }
+.ask__btns button:first-child { background: var(--ink); color: var(--bg); }
+
+@keyframes pulse { 0%, 100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes blink { 50% { opacity: 0.25; } }
+@keyframes shim { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@keyframes up { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .dot, .shim, .in { animation: none; } .shim { color: var(--ink-2); background: none; } }
+</style>
+</head>
+<body>
+<div class="lab">
+  <b>Etapy: prosta lista + wykonania w czacie</b>
+  <span class="seg" id="states"></span>
+  <button class="btn" id="play">▶ odtwórz</button>
+  <span class="sp"></span>
+  <span class="seg" id="theme"><button data-t="light" class="on">jasny</button><button data-t="dark">ciemny</button></span>
+</div>
+<div class="app">
+  <div class="thread" id="thread"><div class="col" id="col"></div></div>
+  <div class="foot"><div class="composer">Napisz… @ woła sima albo plik</div></div>
+</div>
+<script>
+const IC = {
+  web: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg>',
+  term: '<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4.5 6.5l2 1.5-2 1.5M8.5 10h3"/></svg>',
+  browser: '<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M1.5 6h13"/></svg>',
+};
+const STAGES = [
+  { id: 1, title: 'Znane przepisy na szarlotkę', time: '35 s', ex: ['w1'], reqs: ['co najmniej trzy różne przepisy', 'każdy z adresem źródła'] },
+  { id: 2, title: 'Przepisy zapisane w plikach', time: '4,1 s', ex: ['t1', 't2'], reqs: ['jeden plik .md na przepis w folderze szarlotka/', 'w każdym pliku składniki i źródło'] },
+  { id: 3, title: 'Sprawdzone ze źródłem', time: '9,3 s', ex: ['b1'], reqs: ['składniki zgodne ze stroną źródła', 'temperatura i czas pieczenia potwierdzone'] },
+];
+const EX = {
+  w1: { kind: 'web', label: 'szukam w sieci: sprawdzone przepisy na szarlotkę', time: '35 s',
+        det: '<div class="det"><div><a href="#">Szarlotka klasyczna z kratką</a><small>akademiasmaku.pl</small></div><div><a href="#">Szarlotka sypana</a><small>kwestiasmaku.com</small></div><div><a href="#">Szarlotka na kruchym cieście</a><small>aniagotuje.pl</small></div></div>' },
+  t1: { kind: 'term', label: 'terminal: mkdir -p szarlotka && cat > 01-klasyczna.md …', time: '0,1 s',
+        det: '<div class="term"><div class="term__bar"><span>/workspace</span><span>89 ms</span><span>kod 0</span></div><div class="term__body"><span class="ps">$</span> <span class="cmd">mkdir -p szarlotka && cat > 01-klasyczna.md …</span>\n<span class="d">3 pliki · 01-klasyczna.md 02-sypana.md 03-krucha.md</span></div></div>' },
+  t2: { kind: 'term', label: 'terminal: rm -rf szarlotka/tmp && ls -l szarlotka', time: '4,0 s',
+        det: '<div class="term"><div class="term__bar"><span>/workspace</span><span>21 ms</span><span>kod 0</span></div><div class="term__body"><span class="ps">$</span> <span class="cmd">rm -rf szarlotka/tmp && ls -l szarlotka</span>\ntotal 24\n01-klasyczna.md  02-sypana.md  03-krucha.md</div></div>',
+        ask: '<div class="ask"><div><b>Sima chce uruchomić polecenie</b></div><div class="term"><div class="term__body"><span class="ps">$</span> <span class="cmd">rm -rf szarlotka/tmp && ls -l szarlotka</span></div></div><div class="ask__btns"><button>Zezwól</button><button>Odrzuć</button></div></div>' },
+  b1: { kind: 'browser', label: 'przeglądarka: porównuję 01-klasyczna.md ze stroną źródła', time: '9,3 s',
+        det: '<div class="det"><div class="shot">akademiasmaku.pl — zrzut strony</div><div>Składniki i temperatura zgodne; brak czasu pieczenia na stronie.</div></div>' },
+};
+// klatki: [aktywny etap, bieżące wykonanie, tryb]
+const FRAMES = {
+  start:   { now: 1, cur: 'w1', label: 'start' },
+  run:     { now: 2, cur: 't1', label: 'w trakcie' },
+  ask:     { now: 2, cur: 't2', ask: true, label: 'czeka na Ciebie' },
+  last:    { now: 3, cur: 'b1', label: 'ostatni etap' },
+  partial: { now: 4, warn: 3, label: 'częściowo' },
+  done:    { now: 4, label: 'gotowe' },
+};
+const ORDER = ['w1', 't1', 't2', 'b1'];
+let state = 'run', workOpen = false, seen = new Set();
+const reqOpen = new Map();
+const CHEV = '<span class="chev"><svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg></span>';
+const open = new Set();
+
+function render() {
+  const f = FRAMES[state], ended = f.now > STAGES.length;
+  const okN = STAGES.length - (f.warn ? 1 : 0);
+  let h = `<div class="me">znajdź sprawdzone przepisy na szarlotkę, zapisz je do plików i sprawdź ze źródłem</div>
+    <div class="msg"><div class="av">S</div><div><p>Rozpisuję to na etapy.</p></div></div><div class="work">`;
+  // plan: zwinięty od początku — widać tylko bieżący krok; klik rozwija cały plan (etapy → kroki) nad nim
+  const upto = f.cur ? ORDER.indexOf(f.cur) : ORDER.length - 1;
+  if (workOpen) {
+    h += `<button class="khead${fresh('khead')}" data-work aria-expanded="true">Plan<small>${ended ? `${okN} z ${STAGES.length} etapów · 48 s` : `etap ${f.now} z ${STAGES.length}`}</small>${CHEV}</button>`;
+    h += '<div class="hist">';
+    for (const s of STAGES) {
+      const warn = f.warn === s.id, todo = s.id > f.now;
+      // tytuł etapu: najechanie podświetla tekst, klik pogrubia go i rozwija pod spodem wymagania
+      const ro = reqOpen.has(s.id) ? reqOpen.get(s.id) : warn;
+      h += `<button class="stage${todo ? ' stage--todo' : ''}${ro ? ' stage--open' : ''}${fresh('s' + s.id)}" data-st="${s.id}" aria-expanded="${ro}"><span>${s.title}</span>${warn ? '<em>do poprawy</em>' : ''}</button>`;
+      if (ro) h += `<div class="rqs">${s.reqs.map((r, i) => (warn && i === 1 ? `<div class="rq rq--bad"><span>${r} <small>— strona źródła nie podaje czasu</small></span></div>` : `<div class="rq"><span>${r}</span></div>`)).join('')}</div>`;
+      for (const id of s.ex.filter(id => ORDER.indexOf(id) <= upto && (ended || id !== f.cur))) { const e = EX[id]; h += `<button class="ex${fresh(id)}" data-ex="${id}">${IC[e.kind]}<span class="ex__t">${e.label}</span><span class="ex__m">${e.time}</span></button>`; if (open.has(id)) h += e.det; }
+      if (!ended && s.id === f.now) h += curRow(f);
+    }
+    h += '</div>';
+  } else if (ended) h += `<button class="ex${f.warn ? ' ex--warn' : ''}" data-work aria-expanded="false"><span class="ex__i">${f.warn ? '!' : ''}</span><span class="ex__t">${f.warn ? 'Plan wykonany częściowo' : 'Plan wykonany'}</span><span class="ex__m">${okN} z ${STAGES.length} etapów · 48 s ${CHEV}</span></button>`;
+  else h += curRow(f);
+  h += '</div>';
+  if (ended) h += `<div class="msg${fresh('end' + state)}"><div class="av">S</div><div><p>${f.warn ? 'Mam trzy przepisy w folderze <b>szarlotka/</b>. W klasycznej nie potwierdziłam czasu pieczenia — źródło go nie podaje.' : 'Gotowe — trzy przepisy leżą w folderze <b>szarlotka/</b>, wszystkie zgadzają się ze źródłami.'}</p></div></div>`;
+  col.innerHTML = h;
+  document.querySelectorAll('#states button').forEach(b => b.classList.toggle('on', b.dataset.s === state));
+}
+/** Bieżący krok: ikona, tekst i czas z shimmerem. Zwinięty plan → klik rozwija plan; rozwinięty → klik pokazuje, co krok robi. Zgoda zawsze tuż pod nim. */
+function curRow(f) {
+  const e = EX[f.cur];
+  let h = `<button class="ex ${f.ask ? 'ex--ask' : 'ex--now'}${fresh('cur' + f.cur)}" ${workOpen ? `data-ex="${f.cur}"` : 'data-work aria-expanded="false"'}>${IC[e.kind]}<span class="ex__t">${f.ask ? e.label : `<span class="shim">${e.label}</span>`}</span><span class="ex__m">${f.ask ? 'czeka' : '<span class="shim">3 s</span>'}${workOpen ? '' : ' ' + CHEV}</span></button>`;
+  if (f.ask) h += `<div class="${fresh(f.cur + 'a').trim()}">${e.ask}</div>`;
+  else if (workOpen && open.has(f.cur)) h += e.det;
+  return h;
+}
+function fresh(k) { if (seen.has(k)) return ''; seen.add(k); return ' in'; }
+
+states.innerHTML = Object.entries(FRAMES).map(([k, v]) => `<button data-s="${k}">${v.label}</button>`).join('');
+states.onclick = e => { const b = e.target.closest('button'); if (!b) return; state = b.dataset.s; workOpen = false; reqOpen.clear(); seen = new Set(); open.clear(); render(); };
+theme.onclick = e => { const b = e.target.closest('button'); if (!b) return; document.documentElement.dataset.theme = b.dataset.t; theme.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+col.onclick = e => {
+  const ex = e.target.closest('[data-ex]');
+  if (ex) { open.has(ex.dataset.ex) ? open.delete(ex.dataset.ex) : open.add(ex.dataset.ex); render(); return; }
+  if (e.target.closest('[data-work]')) { workOpen = !workOpen; render(); return; }
+  const st = e.target.closest('[data-st]');
+  if (st) { const id = +st.dataset.st; reqOpen.set(id, st.getAttribute('aria-expanded') !== 'true'); render(); return; }
+};
+play.onclick = () => {
+  const seq = ['start', 'run', 'ask', 'last', 'done']; let i = 0; seen = new Set(); open.clear(); 
+  const step = () => { state = seq[i++]; render(); thread.scrollTop = thread.scrollHeight; if (i < seq.length) setTimeout(step, 1800); };
+  step();
+};
+render();
+</script>
+</body>
+</html>

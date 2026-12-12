@@ -7,6 +7,12 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-12 — plan z milestone'ami w wątku zamiast panelu obok
+
+- Karta planu z etapami (`cards.js`, `planHtml`) żyje w wątku pod wiadomością sima: nagłówek, lista etapów i na dole wiersz z bieżącym krokiem; klik w ten wiersz rozwija kroki pod nim (w dół), klik w tytuł etapu — wymagania. Po końcu zwija się do nagłówka. Panel obok (work) nie otwiera się dla takich planów — także przy `task.waiting`; zgoda pojawia się pod krokiem, który na nią czeka. Pozostałe karty (pojedyncze narzędzia, stary plan) działają jak dotąd.
+- Karta samego terminala nie przejmuje już panelu obok otwartego przez wcześniejszą kartę (wcześniej ten sam terminal był raz w wątku, raz w panelu).
+- Kontrakt eventów bez zmian (`plan.*`, `milestone.*`, `unit.*`, `req.verdict`, `data.produced`); zmienia się tylko widok. Stary widok etapów (`milestonesHtml`, style `.ms*`) usunięty. Makiety: `design/mockups/milestones-simple.html` (wdrożona), `design/mockups/milestones-under-chat.html` (wcześniejsza wersja-drzewo).
+
 ## 2026-12-12 — wspólny korzeń plików i obserwowanie zmian
 
 - **Jeden korzeń plików na rozmowę**: panel plików, upload, `files.*` i `@[ścieżka]` patrzą na miejsce pracy terminala (`viewPlace().dir`) — folder rozmowy albo własny folder usera. Wcześniej zawsze na `<data>/sessions/<id>/files`, więc po wyborze własnego folderu panel i `files.*` nie widziały tego, co terminal.
