@@ -1,6 +1,6 @@
 ---
 title: Piaskownica (sandboxd)
-description: Demon piaskownicy — osobny proces, który każdej rozmowie stawia kontener Dockera z jej folderem plików jako /workspace i uruchamia w nim polecenia. API po gnieździe unixowym, stan na dysku.
+description: Daemon piaskownicy — osobny proces, który każdej rozmowie stawia kontener Dockera z jej folderem plików jako /workspace i uruchamia w nim polecenia. API po gnieździe unixowym, stan na dysku.
 sidebar:
   order: 8
 status: partial
@@ -22,14 +22,14 @@ sources:
 
 - Jedna rozmowa = jeden kontener. Wstaje leniwie, przy pierwszym poleceniu.
 - `/workspace` w kontenerze to **miejsce pracy** rozmowy: domyślnie folder plików rozmowy (`<data>/sessions/<id>/files/`) — ten sam, który pokazuje panel plików i który czytają `files.*` — albo folder wskazany przez usera (zob. „Miejsce pracy”).
-- Demon jest **osobnym procesem** i nie trzyma stanu w pamięci. Prawda leży w Dockerze (kontenery z etykietami) i na dysku (przebiegi). Restart chatu, agenta albo samego demona niczego nie gubi.
+- Daemon jest **osobnym procesem** i nie trzyma stanu w pamięci. Prawda leży w Dockerze (kontenery z etykietami) i na dysku (przebiegi). Restart chatu, agenta albo samego daemona niczego nie gubi.
 
 ## Co przeżywa co
 
 | Zdarzenie | Skutek |
 |---|---|
-| Restart chatu / agenta / Electrona | nic — demon i kontenery działają dalej |
-| Demon pada w trakcie polecenia | polecenie leci dalej w kontenerze; wynik czeka w plikach i jest do odczytania po starcie demona |
+| Restart chatu / agenta / Electrona | nic — daemon i kontenery działają dalej |
+| Daemon pada w trakcie polecenia | polecenie leci dalej w kontenerze; wynik czeka w plikach i jest do odczytania po starcie daemona |
 | Restart Dockera albo komputera | kontenery znikają, procesy w tle giną. Pliki rozmowy i wyniki zakończonych przebiegów zostają; niedokończony przebieg ma stan `lost`; następne polecenie stawia nowy kontener |
 | Rozmowa bez poleceń przez 30 min | kontener usuwany (`QWE_SANDBOX_IDLE_MIN`), pliki zostają |
 | Usunięcie rozmowy | kontener usuwany przy najbliższych porządkach (co minutę) |
@@ -53,25 +53,24 @@ Na macOS Docker Desktop i OrbStack trzymają kontenery w maszynie wirtualnej z L
 **Folder rozmowy to dane niezaufane.** Polecenie może w nim założyć dowiązanie do dowolnej ścieżki. Dlatego:
 
 - `files.*` i panel plików w chat serverze nie czytają ani nie pokazują ścieżek, które po rozwinięciu dowiązań leżą poza folderem rozmowy (`inside()` w `apps/chat/src/files.ts`),
-- demon czyta pliki przebiegów bez podążania za dowiązaniami (`O_NOFOLLOW`), nowe zakłada z `O_EXCL`, a opis przebiegu trzyma w folderze, którego kontener nie widzi.
+- daemon czyta pliki przebiegów bez podążania za dowiązaniami (`O_NOFOLLOW`), nowe zakłada z `O_EXCL`, a opis przebiegu trzyma w folderze, którego kontener nie widzi.
 
 ## Obraz
 
 `docker/sandbox.Dockerfile` → `qwe/sandbox:1` (`qwe sandbox build`): Debian bookworm, Node 22, Python 3 z pip i venv, git, ripgrep, jq, curl, zip. Do obrazu trafia `qwe-run` (`docker/sandbox-run.sh`) — opakowanie każdego polecenia.
 
-Kontener ma etykiety: `qwe.sandbox=1`, `qwe.sandbox.session=<id rozmowy>`, `qwe.sandbox.data=<skrót katalogu danych>` (dwa demony na różnych `QWE_DATA_DIR` nie ruszają nawzajem swoich kontenerów), `qwe.sandbox.image=<id obrazu>`. Nazwa: `qwe-sbx-<skrót>-<id rozmowy>`.
+Kontener ma etykiety: `qwe.sandbox=1`, `qwe.sandbox.session=<id rozmowy>`, `qwe.sandbox.data=<skrót katalogu danych>` (dwa daemony na różnych `QWE_DATA_DIR` nie ruszają nawzajem swoich kontenerów), `qwe.sandbox.image=<id obrazu>`. Nazwa: `qwe-sbx-<skrót>-<id rozmowy>`.
 
 ## Miejsce pracy
 
-`<data>/sessions/<id>/sandbox/place.json` (`{ root, ask? }`, `place.ts`) mówi, co jest w `/workspace`. Bez pliku albo z `root: null` — folder plików rozmowy; z `root` — ten folder hosta. Plik zapisuje serwer chatu po wyborze usera w UI (`writePlace()`, walidacja `validateRoot()`); demon go tylko czyta (`viewPlace()`). **API demona nie przyjmuje ścieżek hosta** — polecenie nie może wskazać, co zamontować.
-
+`<data>/sessions/<id>/sandbox/place.json` (`{ root, ask? }`, `place.ts`) mówi, co jest w `/workspace`. Bez pliku albo z `root: null` — folder plików rozmowy; z `root` — ten folder hosta. Plik zapisuje serwer chatu po wyborze usera w UI (`writePlace()`, walidacja `validateRoot()`); daemon go tylko czyta (`viewPlace()`).
 Kontener nosi etykietę `qwe.sandbox.root` z zamontowanym folderem. Gdy przy następnym poleceniu miejsce jest inne niż etykieta, `ensure` usuwa kontener i stawia nowy. Opis przebiegu zapamiętuje `root`, więc `changed` liczy się względem folderu, w którym polecenie działało.
 
-`ask` to ustawienie zgody dla pluginu `process` (demon go nie używa); zmiana `root` je zeruje.
+`ask` to ustawienie zgody dla pluginu `process` (daemon go nie używa); zmiana `root` je zeruje.
 
 ## Przebieg
 
-Jedno polecenie to jeden **przebieg**. Demon zapisuje polecenie do pliku i woła `docker exec -d … qwe-run <id> <limit>`; od tej chwili polecenie nie zależy od demona.
+Jedno polecenie to jeden **przebieg**. Daemon zapisuje polecenie do pliku i woła `docker exec -d … qwe-run <id> <limit>`; od tej chwili polecenie nie zależy od daemona.
 
 ```
 <data>/sessions/<id>/files/        → /workspace (albo folder z place.json)
@@ -94,7 +93,7 @@ Wynik przebiegu (`Run`): `id`, `session`, `cmd`, `cwd`, `timeoutS`, `startedAt`,
 
 Polecenie wykonuje `bash`: `&&`, potoki i przekierowania działają. Każde startuje od zera w `/workspace` (albo w `cwd`) — zmienne środowiska i `cd` nie przechodzą między poleceniami; stan trzyma się w plikach.
 
-Demon trzyma 200 ostatnich przebiegów rozmowy; starsze usuwa przy porządkach.
+Daemon trzyma 200 ostatnich przebiegów rozmowy; starsze usuwa przy porządkach.
 
 ## API
 
@@ -103,7 +102,7 @@ HTTP po gnieździe unixowym `<data>/sandbox/sandboxd.sock` (prawa 0600, czyli ty
 | Metoda i ścieżka | Co robi |
 |---|---|
 | `GET /health` | `{ ok, version, pid, dataDir, image, idleMin, docker: { ok, version \| error }, imageReady, sessions: [{ session, container, id, state }] }` |
-| `POST /shutdown` | zatrzymuje demona; kontenery zostają |
+| `POST /shutdown` | zatrzymuje daemona; kontenery zostają |
 | `POST /sessions/:id/ensure` | kontener rozmowy istnieje i działa → `{ session, container, id, created }` |
 | `POST /sessions/:id/runs` | `{ cmd, cwd?, timeoutS?, waitS? }` → `Run`. Sam stawia kontener. Czeka na wynik do `waitS` (domyślnie do końca); `waitS: 0` oddaje od razu `running` — proces w tle |
 | `GET /sessions/:id/runs` | 50 ostatnich przebiegów, bez `output` |
@@ -112,7 +111,7 @@ HTTP po gnieździe unixowym `<data>/sandbox/sandboxd.sock` (prawa 0600, czyli ty
 | `POST /sessions/:id/runs/:run/stop` | TERM dla grupy procesów polecenia, po 5 s KILL → `Run` |
 | `DELETE /sessions/:id` | usuwa kontener; pliki i wyniki zostają → `{ removed }` |
 
-Demon nie przyjmuje ścieżek hosta. Dostaje id rozmowy i sam wyprowadza foldery (`paths.ts`); `cwd` to ścieżka względna w folderze rozmowy.
+Daemon nie przyjmuje ścieżek hosta. Dostaje id rozmowy i sam wyprowadza foldery (`paths.ts`); `cwd` to ścieżka względna w folderze rozmowy.
 
 Błędy: `{ error: { code, message } }`.
 
@@ -127,9 +126,9 @@ Błędy: `{ error: { code, message } }`.
 
 ## Klient
 
-`@qwe/sandbox` eksportuje `sandboxClient(dataDir)`: `health()`, `ensureDaemon()`, `ensure(sid)`, `run(sid, { cmd, cwd, timeoutS, waitS })`, `get(sid, run, waitS)`, `list(sid)`, `log(sid, run, from)`, `stop(sid, run)`, `remove(sid)`, `shutdown()`. Z tego samego wejścia: `readPlace`, `writePlace`, `viewPlace`, `validateRoot` (miejsce pracy) oraz `writePreview`, `previewUrl` (adres [podglądu po HTTP](/capabilities/process/) w `<data>/sandbox/preview.json`). `@qwe/sandbox/daemon` eksportuje `startDaemon()` (testy stawiają demona w procesie).
+`@qwe/sandbox` eksportuje `sandboxClient(dataDir)`: `health()`, `ensureDaemon()`, `ensure(sid)`, `run(sid, { cmd, cwd, timeoutS, waitS })`, `get(sid, run, waitS)`, `list(sid)`, `log(sid, run, from)`, `stop(sid, run)`, `remove(sid)`, `shutdown()`. Z tego samego wejścia: `readPlace`, `writePlace`, `viewPlace`, `validateRoot` (miejsce pracy) oraz `writePreview`, `previewUrl` (adres [podglądu po HTTP](/capabilities/process/) w `<data>/sandbox/preview.json`). `@qwe/sandbox/daemon` eksportuje `startDaemon()` (testy stawiają daemona w procesie).
 
-`ensureDaemon()` sprawdza `/health`; gdy demon nie odpowiada, stawia go w tle jako **odłączony** proces (wyjście do `<data>/sandbox/sandboxd.log`) i czeka do 15 s. Demon postawiony w ten sposób przeżywa zamknięcie procesu, który go postawił.
+`ensureDaemon()` sprawdza `/health`; gdy daemon nie odpowiada, stawia go w tle jako **odłączony** proces (wyjście do `<data>/sandbox/sandboxd.log`) i czeka do 15 s. Daemon postawiony w ten sposób przeżywa zamknięcie procesu, który go postawił.
 
 ## Uruchamianie
 
@@ -140,6 +139,6 @@ Błędy: `{ error: { code, message } }`.
 | `qwe sandbox serve` | na pierwszym planie, z logiem w terminalu |
 | `qwe sandbox install` / `uninstall` | LaunchAgent `dev.qwe.sandboxd` w `~/Library/LaunchAgents`: start przy logowaniu i po awarii (macOS) |
 
-Pod jednym gniazdem działa jeden demon: drugi start kończy się od razu z komunikatem, że demon już działa. Przy starcie i co minutę demon robi porządki: usuwa kontenery zatrzymane, bez ruchu i po usuniętych rozmowach.
+Pod jednym gniazdem działa jeden daemon: drugi start kończy się od razu z komunikatem, że daemon już działa. Przy starcie i co minutę daemon robi porządki: usuwa kontenery zatrzymane, bez ruchu i po usuniętych rozmowach.
 
 Komendy: [CLI](/components/cli/). Zmienne: [Konfiguracja](/development/configuration/#piaskownica).
