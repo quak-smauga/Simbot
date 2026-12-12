@@ -7,6 +7,14 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-12 — wspólny korzeń plików i obserwowanie zmian
+
+- **Jeden korzeń plików na rozmowę**: panel plików, upload, `files.*` i `@[ścieżka]` patrzą na miejsce pracy terminala (`viewPlace().dir`) — folder rozmowy albo własny folder usera. Wcześniej zawsze na `<data>/sessions/<id>/files`, więc po wyborze własnego folderu panel i `files.*` nie widziały tego, co terminal.
+- `GET /api/sessions/:id/files` zwraca dodatkowo `place`; mutacje (`POST …/files`, `mkdir`, `move`, `delete`, `open`) działają na korzeniu. `cleanRel` nie przerabia już nazw (kropka na początku, `[ ]`); zapis przez dowiązanie poza korzeń jest odrzucany (`guardWrite`). Spis rekurencyjny nie wchodzi do `node_modules`, `.git`, `.venv` itp.
+- Załącznik z pola wiadomości trafia do folderu otwartego w panelu (`&dir=`). Załączniki sprzed zmiany miejsca są dalej czytane z folderu rozmowy.
+- **Nowy event rozmowy i wiadomość WS `files.changed { dirs, all?, reset? }`** — `apps/chat/src/watch.ts` obserwuje korzeń (`fs.watch` rekurencyjnie) dla rozmów z klientem WS; `reset` po zmianie miejsca pracy. Panel odświeża się na żywo; dotychczasowe odświeżenia ze zdarzeń zostają jako zapas.
+- Karta terminala: chipy „zmienione” otwierają panel plików także we własnym folderze.
+
 ## 2026-12-11 — podgląd plików terminala po HTTP
 
 - Nowy port w procesie chatu: `QWE_PREVIEW_PORT` (domyślnie port chatu + 80) — `apps/chat/src/preview.ts` wystawia miejsce pracy terminala jako `http://127.0.0.1:<port>/<rozmowa>/<ścieżka>` (tylko odczyt, tylko loopback, osobny origin). Powód: serwer w kontenerze nie ma sieci, a przeglądarka sima nie otwiera `file:` ani `data:`.

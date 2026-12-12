@@ -49,6 +49,8 @@ export interface ChatEvents extends VoiceEvents {
   "session.reset": {};
   /** Skład rozmowy się zmienił (ktoś dołączył przez @, dodany ręcznie, usunięty). */
   "session.members": { members: string[]; joined?: string; left?: string; /** kto dodał: slug usera albo nazwa sima (@ w łańcuchu) */ by?: string; /** nowy prowadzący (members[0]) i poprzedni */ lead?: string; prev?: string };
+  /** Pliki rozmowy zmieniły się na dysku (watch.ts). `dirs` = foldery względne ("" = korzeń); `all` = za dużo naraz, odśwież wszystko; `reset` = user zmienił miejsce pracy. */
+  "files.changed": { dirs: string[]; all?: boolean; reset?: boolean };
   /** Workflow rozmowy zmieniony. */
   "session.workflow": { workflowId: string | null; name?: string };
   /** Pamięć sima po turze (async): co doszło / co wyleciało. */

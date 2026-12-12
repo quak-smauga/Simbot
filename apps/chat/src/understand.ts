@@ -78,7 +78,7 @@ export function understandMaterial(i: UnderstandInput): string {
   if (i.memory.user.length) out.push(`## Co wiadomo o ${i.user || "userze"} (pamięć)\n${i.memory.user.map((m) => `- ${m}`).join("\n")}`);
   if (i.memory.sim.length) out.push(`## Notatki z pracy @${i.sim}\n${i.memory.sim.map((m) => `- ${m}`).join("\n")}`);
   if (i.skills.length) out.push(`## Umiejętności @${i.sim}\n${i.skills.map((s) => `- ${s.name}${s.description ? ` — ${s.description}` : ""}`).join("\n")}`);
-  if (i.files.length) out.push(`## Pliki w folderze rozmowy\n${i.files.map((f) => `- ${f}`).join("\n")}`);
+  if (i.files.length) out.push(`## Pliki rozmowy\n${i.files.map((f) => `- ${f}`).join("\n")}`);
   return out.join("\n\n");
 }
 

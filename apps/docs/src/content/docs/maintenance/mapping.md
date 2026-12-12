@@ -26,7 +26,7 @@ sidebar:
 | `apps/chat/src/understand.ts`, `prompts/understand.md`, `src/selftest.ts` | [understand](/capabilities/understand/), [Testy](/development/testing/) |
 | `apps/chat/public/ui/cards.js`, `public/ui/steps.js` | [UI](/components/ui/), [web.query i subagent <web>](/capabilities/web/#w-ui) |
 | `apps/chat/public/ui/editor.js`, `public/ui/mentions.js` | [UI](/components/ui/), [Mentions](/contracts/mentions/) |
-| `apps/chat/src/files.ts`, `public/ui/attach.js`, `public/ui/files.js` | [Pliki rozmowy](/capabilities/files/), [REST](/api/chat-rest/), [UI](/components/ui/) |
+| `apps/chat/src/files.ts`, `apps/chat/src/watch.ts`, `public/ui/attach.js`, `public/ui/files.js` | [Pliki rozmowy](/capabilities/files/), [REST](/api/chat-rest/), [UI](/components/ui/) |
 | `apps/chat/src/camera.ts`, `public/cam.html`, `public/ui/camera.js` | [Kamera z telefonu](/capabilities/camera/), [REST](/api/chat-rest/), [Konfiguracja](/development/configuration/), [UI](/components/ui/) |
 | `apps/chat/src/models.ts`, `public/ui/models.js` | [REST](/api/chat-rest/), [UI](/components/ui/), [Konfiguracja](/development/configuration/) |
 | `apps/chat/src/agent-link.ts` | [Procesy i komunikacja](/architecture/system/) |

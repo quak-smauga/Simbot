@@ -13,7 +13,7 @@ tools:
   - name: process.exec
     usage: "<process.exec>polecenie powłoki</process.exec> — uruchamia polecenie w terminalu rozmowy i oddaje status, kod wyjścia, wyjście i listę zmienionych plików"
     notes: |
-      Terminal to kontener Linuksa (bash, node, python3, git, rg, jq), nie komputer usera. Widzi jeden folder: /workspace. Domyślnie to folder plików tej rozmowy (ten sam co files.*); user może zamiast niego wskazać własny folder — wynik zawsze mówi, gdzie pracujesz (MIEJSCE).
+      Terminal to kontener Linuksa (bash, node, python3, git, rg, jq), nie komputer usera. Widzi jeden folder: /workspace. Domyślnie to folder plików tej rozmowy; user może zamiast niego wskazać własny folder — wynik zawsze mówi, gdzie pracujesz (MIEJSCE). files.* i panel plików usera patrzą zawsze na to samo miejsce co /workspace, więc ścieżki względne są wspólne.
       Nie ma sieci: npm install, pip install, curl i git clone/push nie zadziałają — nie próbuj, powiedz o tym userowi. Poza /workspace zapis działa tylko w /tmp i w katalogu domowym, i znika.
       We własnym folderze usera każde polecenie czeka na jego zgodę; odmowa wraca jako status="denied" — nie ponawiaj tego samego, zapytaj albo zrób inaczej. Jedno polecenie = jedna zgoda, więc łącz kroki, które idą razem.
       Pełna składnia powłoki (&&, ||, |, >, 2>&1, heredoc) — pisz ją wprost, bez escapowania. Każde polecenie startuje od zera w /workspace: cd i zmienne środowiska nie przechodzą dalej; stan trzymaj w plikach.

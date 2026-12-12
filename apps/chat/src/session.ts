@@ -13,7 +13,8 @@ import type { ContextKeeper } from "./context.js";
 import { LOCAL_TOOLS, recentConversations, runLocalTool, type RecapWriter } from "./recall.js";
 import { join } from "node:path";
 import { CAMERA_TOOLS, camera, runCameraTool } from "./camera.js";
-import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, listFiles, resolveScope, runFileTool } from "./files.js";
+import { viewPlace } from "@qwe/sandbox";
+import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, listAll, resolveScope, runFileTool } from "./files.js";
 import { UNDERSTAND_TOOLS, runUnderstand, understandInput } from "./understand.js";
 import type { AgentState, ChatBus, ChatEvents } from "./events.js";
 import { CHAIN_DEFAULT, TOOLS_DEFAULT, TOOLS_TASK, type Store } from "./store.js";
@@ -223,7 +224,8 @@ export class ChatSession {
                   ? runUnderstand(this.d.llm, call, (hint) => this.understandInput(bot, hint))
                   : null,
         isLocal: (name) => LOCAL_TOOLS.has(name) || FILE_TOOLS.has(name) || CAMERA_TOOLS.has(name) || UNDERSTAND_TOOLS.has(name),
-        filesDir: this.filesDir,
+        filesDir: () => this.filesDir,
+        attachDir: filesDir(this.d.dataDir, this.id),
         shotsDir: join(this.d.dataDir, "screenshots"),
         tools: (action) => this.workflow?.tools ?? (action === "task" ? TOOLS_TASK : TOOLS_DEFAULT),
         caps: () => this.chatCaps(),
@@ -242,7 +244,7 @@ export class ChatSession {
   private understandInput(bot: string, hint: string) {
     let files: string[] = [];
     try {
-      files = listFiles(this.filesDir).map((f) => f.name);
+      files = listAll(this.filesDir).filter((e) => e.type === "file").slice(0, 300).map((e) => e.path);
     } catch {
       /* folder rozmowy jeszcze nie istnieje */
     }
@@ -254,8 +256,9 @@ export class ChatSession {
     const { bots } = this.d;
     return markMentions(text, { known: bots.names(), user: bots.getUser().slug, from, calls, file: (p) => fileKind(this.filesDir, p) });
   }
+  /** Korzeń plików rozmowy = miejsce pracy terminala: folder rozmowy albo własny folder usera (place.json). */
   get filesDir() {
-    return filesDir(this.d.dataDir, this.id);
+    return viewPlace(this.d.dataDir, this.id).dir;
   }
   /** Co potrafi model rozmowy (obrazy, PDF) — od tego zależy, jak pliki trafiają do kontekstu. */
   chatCaps() {
@@ -418,7 +421,7 @@ export class ChatSession {
     const user = bots.getUser();
     // @[ścieżka] → pliki z folderu rozmowy do tej tury
     const scope = userText.includes("@[") ? resolveScope(this.filesDir, userText) : null;
-    if (scope?.missing.length) this.bus.emit("log", { level: "warn", message: `nie ma w folderze rozmowy: ${scope.missing.join(", ")}` });
+    if (scope?.missing.length) this.bus.emit("log", { level: "warn", message: `nie ma w plikach rozmowy: ${scope.missing.join(", ")}` });
     // kto odpowie: @sim w tekście (@[plik] to nie sim); głosem — nazwa sima na początku („Księgowy, …”)
     const known = bots.names();
     let routed = userText.replace(SCOPE_RE, " ");

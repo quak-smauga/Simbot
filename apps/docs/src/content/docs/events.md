@@ -71,7 +71,7 @@ Typowana mapa `ChatEvents` w `apps/chat/src/events.ts`. Eventy agenta są re-emi
 | sim | `agent.state` · `bot.turn` · `agent.thinking` · `agent.error` · `assistant.message` · `mention.user` · `mention.absent` · `chain.limit` · `tools.limit` |
 | narzędzia | `tool.call` · `tool.result` (po stronie chatu: `callId`, `taskId`, `bot`, `found`, `shots`, `understanding`) |
 | mowa | `say.start` · `say.text` · `say.end` · `voice.chunk` · `voice.end` · `voice.played` · `voice.abort` |
-| rozmowa | `session.voice` · `session.title` · `session.reset` · `session.members` · `session.workflow` · `memory.saved` |
+| rozmowa | `session.voice` · `session.title` · `session.reset` · `session.members` · `session.workflow` · `files.changed` · `memory.saved` |
 
 `agent.state` ∈ `idle · listening · thinking · speaking · working · waiting_user` — napędza kropkę, widget i sidebar.
 

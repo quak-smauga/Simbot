@@ -35,7 +35,7 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
     sid: null, cwd: '', back: [], fwd: [], entries: [], all: [], sel: new Set(), anchor: null, q: '',
     view: localStorage.getItem('qwe.files.view') || 'list',
     sort: JSON.parse(localStorage.getItem('qwe.files.sort') || '{"key":"name","dir":1}'),
-    renaming: null, slide: '', uploads: [], loading: false,
+    renaming: null, slide: '', uploads: [], loading: false, place: null,
   };
   const open = () => document.body.dataset.files === 'open';
 
@@ -45,8 +45,9 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
       <button class="ib" id="fpMk" title="Nowy folder (⇧⌘N)">${icon('folder-plus', 17)}</button>
       <button class="ib" id="fpView" title="Widok"></button>
       <button class="ib" id="fpClose" title="Zamknij (⇧⌘F)">${icon('x', 17)}</button></div>
+    <div class="fp__place" id="fpPlace" hidden></div>
     <div class="fp__bar"><button class="ib ib--s" id="fpBack" title="Wstecz (⌘[)">${icon('chevron-left', 16)}</button><button class="ib ib--s" id="fpFwd" title="Dalej (⌘])">${icon('chevron-right', 16)}</button><nav class="fp__crumbs" id="fpCrumbs"></nav></div>
-    <label class="fp__search">${icon('search', 14)}<input id="fpQ" placeholder="Szukaj w plikach rozmowy" spellcheck="false" /></label>
+    <label class="fp__search">${icon('search', 14)}<input id="fpQ" placeholder="Szukaj w plikach" spellcheck="false" /></label>
     <div class="fp__body" id="fpBody" tabindex="0" role="listbox" aria-multiselectable="true"></div>
     <div class="fp__foot"><span id="fpStatus"></span><span class="sp"></span><button class="fp__link" id="fpFinder">Pokaż w Finderze</button></div>
     <input type="file" id="fpInput" multiple hidden />
@@ -56,17 +57,23 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
 
   // ───────── dane ─────────
   const base = () => `/api/sessions/${encodeURIComponent(st.sid)}/files`;
-  async function load(dir = st.cwd) {
+  /** `quiet` = odświeżenie w tle (sim coś zapisał): bez przerysowania, gdy nic się nie zmieniło. */
+  async function load(dir = st.cwd, { quiet = false } = {}) {
     if (!st.sid) return;
+    const sid = st.sid;
     st.loading = !st.entries.length;
+    const before = quiet && !st.loading ? JSON.stringify([st.entries, st.all]) : null;
+    const placeKey = st.place ? st.place.path : '';
     try {
       const [d, a] = await Promise.all([api.get(`${base()}?dir=${encodeURIComponent(dir)}`), api.get(`${base()}?all=1`)]);
-      st.entries = d.entries; st.all = a.entries;
+      if (sid !== st.sid || (quiet && dir !== st.cwd)) return; // w międzyczasie inna rozmowa albo inny folder
+      st.entries = d.entries; st.all = a.entries; st.place = d.place || null;
     } catch (e) {
       if (dir) { st.cwd = ''; return load(''); } // folder zniknął (np. zmieniony w Finderze) → do korzenia
       st.entries = []; st.all = [];
     }
     st.loading = false;
+    if (before !== null && before === JSON.stringify([st.entries, st.all]) && placeKey === (st.place ? st.place.path : '')) return;
     const live = new Set(st.entries.map(e => e.path));
     st.sel = new Set([...st.sel].filter(p => live.has(p)));
     render();
@@ -104,11 +111,16 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
     $('fpView').innerHTML = icon(st.view === 'list' ? 'layout-grid' : 'list', 17);
     $('fpView').title = st.view === 'list' ? 'Widok: siatka' : 'Widok: lista';
     $('fpBack').disabled = !st.back.length; $('fpFwd').disabled = !st.fwd.length;
+    // miejsce: własny folder usera (ten sam, w którym pracuje terminal) — nazwa w okruszku, ścieżka w pasku nad nim
+    const own = !!st.place && st.place.mode === 'folder';
+    const rootName = own ? st.place.name : 'Pliki';
+    $('fpPlace').hidden = !own;
+    if (own) { $('fpPlace').innerHTML = `${icon('folder', 13)}<span>${esc(st.place.path)}</span>`; $('fpPlace').title = `Twój folder ${st.place.path} — tu pracuje też terminal`; }
     // okruszki
     const parts = st.cwd ? st.cwd.split('/') : [];
     $('fpCrumbs').innerHTML = st.q.trim()
       ? `<span class="fp__crumb on">Wyniki: „${esc(st.q.trim())}”</span>`
-      : [`<button class="fp__crumb${parts.length ? '' : ' on'}" data-go="">${icon('folder', 14)}Pliki</button>`, ...parts.map((p, i) => `<span class="fp__sep">${icon('chevron-right', 12)}</span><button class="fp__crumb${i === parts.length - 1 ? ' on' : ''}" data-go="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`)].join('');
+      : [`<button class="fp__crumb${parts.length ? '' : ' on'}" data-go="">${icon('folder', 14)}${esc(rootName)}</button>`, ...parts.map((p, i) => `<span class="fp__sep">${icon('chevron-right', 12)}</span><button class="fp__crumb${i === parts.length - 1 ? ' on' : ''}" data-go="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`)].join('');
     const list = shown();
     const q = st.q.trim();
     let html;
@@ -116,7 +128,7 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
     else if (!list.length && !st.uploads.length) {
       html = q
         ? `<div class="fp__empty">${icon('search', 28)}<b>Nic nie pasuje</b><span>Szukam w nazwach wszystkich plików tej rozmowy.</span></div>`
-        : `<div class="fp__empty">${icon(st.cwd ? 'folder-open' : 'folder', 30)}<b>${st.cwd ? 'Pusty folder' : 'Tu będą pliki rozmowy'}</b><span>Przeciągnij pliki tutaj albo <button class="fp__link" data-act="upload">wybierz z dysku</button>. W wiadomości wskażesz je przez <code>@[nazwa]</code>.</span></div>`;
+        : `<div class="fp__empty">${icon(st.cwd ? 'folder-open' : 'folder', 30)}<b>${st.cwd || own ? 'Pusty folder' : 'Tu będą pliki rozmowy'}</b><span>Przeciągnij pliki tutaj albo <button class="fp__link" data-act="upload">wybierz z dysku</button>. W wiadomości wskażesz je przez <code>@[nazwa]</code>.</span></div>`;
     } else if (st.view === 'grid') {
       html = `<div class="fp__grid">${list.map(e => `<div class="fp__tile${st.sel.has(e.path) ? ' sel' : ''}" data-p="${esc(e.path)}" data-t="${e.type}" draggable="true" role="option" aria-selected="${st.sel.has(e.path)}">${thumb(e, 30)}${nameHtml(e)}${q ? `<small>${esc(parentOf(e.path) || 'Pliki')}</small>` : `<small>${e.type === 'dir' ? items(e.items) : kb(e.size)}</small>`}</div>`).join('')}${upRows()}</div>`;
     } else {
@@ -176,7 +188,7 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
     if (!list.length) return;
     const what = list.length === 1 ? `„${list[0].name}”` : items(list.length);
     const dirs = list.filter(e => e.type === 'dir').length;
-    if (!(await confirmBox(`Usunąć ${what}?`, `${dirs ? 'Razem z zawartością folderów. ' : ''}Pliki znikną z folderu rozmowy na dobre — nie trafiają do kosza.`, 'Usuń'))) return;
+    if (!(await confirmBox(`Usunąć ${what}?`, `${dirs ? 'Razem z zawartością folderów. ' : ''}Pliki znikną z ${st.place && st.place.mode === 'folder' ? `Twojego folderu ${st.place.path}` : 'folderu rozmowy'} na dobre — nie trafiają do kosza.`, 'Usuń'))) return;
     try { await api.post(`${base()}/delete`, { paths: list.map(e => e.path) }); } catch (e) { toast(e.message); }
     st.sel.clear(); await load();
   }
@@ -424,8 +436,11 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
     setOpen,
     get isOpen() { return open(); },
     /** Nowa rozmowa: korzeń, czysta historia, świeże dane (wpisy też dla @ w polu wiadomości). */
-    setSession(id) { st.sid = id; st.cwd = ''; st.back = []; st.fwd = []; st.sel.clear(); st.q = ''; $('fpQ').value = ''; st.entries = []; st.all = []; render(); if (id) load(); },
-    refresh() { if (st.sid) load(); },
+    setSession(id) { st.sid = id; st.place = null; st.cwd = ''; st.back = []; st.fwd = []; st.sel.clear(); st.q = ''; $('fpQ').value = ''; st.entries = []; st.all = []; render(); if (id) load(); },
+    /** Odświeżenie w tle. Nie w trakcie zmiany nazwy ani przeciągania — przerysowanie by je przerwało. */
+    refresh() { if (st.sid && !st.renaming && !dragPaths) load(st.cwd, { quiet: true }); },
+    /** Folder otwarty teraz w panelu (względny) — tam trafiają też załączniki z pola wiadomości. */
+    get cwd() { return st.cwd; },
     /** Wszystko w folderze rozmowy (płasko) — podpowiedzi @[…]. */
     all() { return st.all; },
     /** Klik w @[ścieżka] w wątku: otwórz panel w folderze rodzica i zaznacz. */

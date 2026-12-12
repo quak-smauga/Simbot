@@ -5,7 +5,9 @@ import { AgentLink, type AgentLinkOptions } from "./agent-link.js";
 import type { BotRegistry } from "./bots.js";
 import { ContextKeeper } from "./context.js";
 import { RecapWriter } from "./recall.js";
+import { viewPlace } from "@qwe/sandbox";
 import { ChatSession } from "./session.js";
+import { FilesWatch } from "./watch.js";
 import type { SessionRow, Store } from "./store.js";
 
 export interface LobbyEvents {
@@ -26,6 +28,8 @@ export class SessionHub {
   private sessions = new Map<string, ChatSession>();
   readonly context: ContextKeeper;
   readonly recaps: RecapWriter;
+  /** obserwowanie plików rozmów, na które ktoś patrzy (WS) → `files.changed` */
+  readonly files: FilesWatch;
 
   constructor(
     readonly store: Store,
@@ -49,6 +53,7 @@ export class SessionHub {
       },
     );
     this.recaps.startSweep();
+    this.files = new FilesWatch((sid) => viewPlace(dataDir, sid).dir, (sid, p) => void this.sessions.get(sid)?.bus.emit("files.changed", p));
     this.link = new AgentLink({
       ...linkOpts,
       onEvent: (e) => this.route(e),
@@ -104,6 +109,7 @@ export class SessionHub {
     const s = this.sessions.get(id);
     if (!s) return;
     s.cancelAll();
+    this.files.drop(id);
     this.sessions.delete(id);
   }
 

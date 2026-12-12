@@ -478,7 +478,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     // strony zmienione przez polecenie: link do podglądu po HTTP (serwer chatu wystawia miejsce pracy)
     const pv = previewUrl();
     const pages = pv && r.changed ? r.changed.filter(f => /\.html?$/i.test(f)).slice(0, 3) : [];
-    const foot = [r.changed && r.changed.length ? `<span>zmienione:</span> ${r.changed.slice(0, 12).map(f => `<button class="tchip" data-term-file="${p.mode === 'session' ? esc(f) : ''}" title="${p.mode === 'session' ? 'Pokaż w plikach rozmowy' : esc(p.path || '')}">${esc(f)}</button>`).join(' ')}${r.changed.length > 12 ? ` <span>+${r.changed.length - 12}</span>` : ''}` : '', pages.map(f => `<a class="tlink" href="${esc(pv + f.split('/').map(encodeURIComponent).join('/'))}" target="_blank" rel="noopener" title="Otwórz ${esc(f)} w przeglądarce">podgląd ${esc(f.split('/').pop())} ↗</a>`).join(' '), log && !live && r.out ? `<span class="term__sp"></span><a href="${log}" target="_blank" rel="noopener">cały log</a>` : ''].filter(Boolean).join('');
+    const foot = [r.changed && r.changed.length ? `<span>zmienione:</span> ${r.changed.slice(0, 12).map(f => `<button class="tchip" data-term-file="${esc(f)}" title="Pokaż w panelu plików">${esc(f)}</button>`).join(' ')}${r.changed.length > 12 ? ` <span>+${r.changed.length - 12}</span>` : ''}` : '', pages.map(f => `<a class="tlink" href="${esc(pv + f.split('/').map(encodeURIComponent).join('/'))}" target="_blank" rel="noopener" title="Otwórz ${esc(f)} w przeglądarce">podgląd ${esc(f.split('/').pop())} ↗</a>`).join(' '), log && !live && r.out ? `<span class="term__sp"></span><a href="${log}" target="_blank" rel="noopener">cały log</a>` : ''].filter(Boolean).join('');
     return `<div class="term" data-run="${esc(r.id)}"><div class="term__bar"><span class="term__where" title="${esc(p.path || '')}">${icon(PLACE_IC[p.mode] || 'folder', 13)} ${esc(p.name || '')}${r.cwd ? ` <span class="d">/ ${esc(r.cwd)}</span>` : ''}</span><span class="term__sp"></span>${time}<span class="term__st ${cls}">${st}</span>${live ? `<button class="term__btn" data-run-stop="${esc(r.id)}">Stop</button>` : ''}</div>` +
       `<div class="term__body" data-keep="term:${esc(r.id)}"${live ? ' data-live' : ''}>${r.command ? `<span class="ps">$ </span><span class="cmd">${esc(r.command)}</span>\n` : ''}${body}</div>${foot ? `<div class="term__foot">${foot}</div>` : ''}</div>`;
   }
@@ -501,7 +501,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
             const status = res.headers.get('x-run-status') || 'running';
             if (text) { r.out = (r.out + text).slice(-OUT_MAX); r.next = Number(res.headers.get('x-next-offset')) || r.next; }
             if (status !== 'running') r.status = status;
-            if (text || status !== 'running') render(card);
+            if (text || status !== 'running') { render(card); document.dispatchEvent(new CustomEvent('qwe:files-changed')); } // proces w tle mógł coś zapisać → panel plików
           } else if (res.status === 404) { r.status = 'lost'; render(card); }
         } catch { /* chat offline — następna próba */ }
         r.polling = false;

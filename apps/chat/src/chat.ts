@@ -38,7 +38,10 @@ export interface BotRunnerOptions {
   voice: () => string;
   maxTokens: number;
   /** Folder plików rozmowy + co potrafi model rozmowy (pliki w kontekście: obraz/PDF/tekst albo odnośnik). */
-  filesDir?: string;
+  /** korzeń plików rozmowy — funkcja, bo user może zmienić miejsce pracy w trakcie rozmowy */
+  filesDir?: () => string;
+  /** folder rozmowy: tu leżą załączniki sprzed zmiany miejsca */
+  attachDir?: string;
   /** Folder obrazów z wyników narzędzi (agent: `data/screenshots`) — sim widzi je w następnym kroku, jeśli model ma vision. */
   shotsDir?: string;
   /** Czy narzędzie jest lokalne (wtedy także plan z samych takich kroków wykonuje się tutaj). */
@@ -119,7 +122,7 @@ export class BotRunner {
         out.push(inline ? `[user wskazał: ${what} — treść poniżej, w miarę budżetu]` : `[user wskazał wtedy: ${what}; zajrzyj przez files.list / files.read / files.look]`);
       }
       const all = inline ? [...names, ...(scope?.files ?? []).filter((f) => !names.includes(f))] : names;
-      if (all.length) out.push(...fileParts(this.o.filesDir, all, caps, inline, filesBudget(caps)));
+      if (all.length) out.push(...fileParts(this.o.filesDir(), all, caps, inline, filesBudget(caps), this.o.attachDir));
       return out;
     };
     // obrazy z wyników narzędzi (np. klatka z kamery po MCP): w bieżącej turze ostatnie SHOTS_MAX sztuk, starsze — sama notka

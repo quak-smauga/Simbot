@@ -33,7 +33,7 @@ Potem mirror eventów busa rozmowy (`MIRROR` w `ws.ts`):
 | mowa | `say.start` · `say.text` · `say.end` · `voice.end` |
 | narzędzia | `tool.call` · `tool.result` (bez pełnego tekstu; `found` dla `memory.search`, `understanding` dla `understand`, `shots` = id obrazów z wyniku: `camera.look`, MCP) |
 | user | `user.text` · `user.heard` · `user.level` (max 10/s) · `user.command` |
-| rozmowa | `session.voice` · `session.title` · `session.members` · `session.workflow` · `memory.saved` · `mention.user` · `mention.absent` · `chain.limit` · `tools.limit` · `log` |
+| rozmowa | `session.voice` · `session.title` · `session.members` · `session.workflow` · `files.changed` · `memory.saved` · `mention.user` · `mention.absent` · `chain.limit` · `tools.limit` · `log` |
 | z agenta | każdy `AgentEvent` spłaszczony: `{ t: e.type, agent: true, seq, at, taskId, stepId, planId, ...e.data }` |
 
 Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/events/). `user.text` i `assistant.message` niosą `mentions?: MentionMark[]` — zob. [Wzmianki jako dane](/contracts/mentions/#wzmianki-jako-dane-metamentions-i-mention).
@@ -42,7 +42,7 @@ Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/eve
 
 | Wiadomość | Działanie |
 |---|---|
-| `{ t: "text", text, files? }` | wiadomość usera (dispatch `@`). `files` = nazwy z folderu rozmowy (najpierw `POST /api/sessions/:id/files`), maks. 50; sam `files` bez tekstu też przechodzi |
+| `{ t: "text", text, files? }` | wiadomość usera (dispatch `@`). `files` = ścieżki względne w korzeniu plików rozmowy (najpierw `POST /api/sessions/:id/files`), maks. 50; sam `files` bez tekstu też przechodzi |
 | `{ t: "voice", on }` | włącz / wyłącz głos |
 | `{ t: "played", sayId }` | klient odtworzył kwestię |
 | `{ t: "interrupt" }` | Stop / Esc: przerwij mowę i myślenie, zakończ łańcuch sim→sim (zadanie komputera trwa) |

@@ -39,7 +39,7 @@ Sim ma to narzędzie tylko wtedy, gdy `process` jest w `capabilities.builtin` je
 
 | Miejsce | Co jest w `/workspace` | Zgoda domyślnie |
 |---|---|---|
-| **Folder rozmowy** (domyślne) | `<data>/sessions/<id>/files/` — ten sam folder, który widzą [`files.*`](/capabilities/files/) i panel plików | bez pytania |
+| **Folder rozmowy** (domyślne) | `<data>/sessions/<id>/files/` | bez pytania |
 | **Własny folder** | folder usera z dysku (np. repozytorium) | pytanie przed każdym poleceniem |
 
 Wybór leży w `<data>/sessions/<id>/sandbox/place.json` (`{ root, ask? }`; `apps/sandbox/src/place.ts`). Zapisuje go serwer chatu (`PUT /api/sessions/:id/terminal`), czyta daemon (co zamontować) i plugin (czy pytać). Zmiana folderu stawia kontener rozmowy od nowa przy następnym poleceniu.

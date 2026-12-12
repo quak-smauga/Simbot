@@ -1,6 +1,11 @@
-// SELFTEST chatu — bez API i bez serwera. Na razie: faza understand (wejście z zapisu rozmowy, normalizacja odpowiedzi modelu,
+// SELFTEST chatu — bez API i bez serwera. Pliki rozmowy (wspólny korzeń, watcher) oraz faza understand (wejście z zapisu rozmowy, normalizacja odpowiedzi modelu,
 // raport dla sima, tryb mock, błąd modelu) i to, że <understand /> parsuje się jako wywołanie lokalnego narzędzia.
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { cleanRel, fileInfo, fileParts, listAll, listDir, makeDir, movePath, readFile, removePaths, saveFile } from "./files.js";
+import { FilesWatch } from "./watch.js";
 import { createLlm, parseNativeBlock, type LlmAdapter } from "@qwe/core";
 import type { MessageRow } from "./store.js";
 import { INTERRUPTED, openTasks, reconcileTasks } from "./reconcile.js";
@@ -118,5 +123,90 @@ await test("sprzątanie tasków: bez końca i nieznany agentowi → task.failed 
   await reconcileTasks("s", { events: () => [ev("task.started", "t9")], addEvent: (_s, type) => void added2.push(type), taskState: async () => null, startedAt: "2026-12-06T11:00:00.000Z" });
   assert.deepEqual(added2, ["task.failed"]);
 });
+
+// ───────── pliki rozmowy: wspólny korzeń (własny folder usera) i obserwowanie zmian ─────────
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), "qwe-files-")));
+try {
+  const root = join(tmp, "projekt");
+  const outside = join(tmp, "poza");
+  mkdirSync(join(root, "src", "app"), { recursive: true });
+  mkdirSync(join(root, "node_modules", "lib"), { recursive: true });
+  mkdirSync(join(root, ".git"), { recursive: true });
+  mkdirSync(outside);
+  writeFileSync(join(root, ".env.example"), "A=1\n");
+  writeFileSync(join(root, "src", "app", "[id].tsx"), "export {}\n");
+  writeFileSync(join(root, "node_modules", "lib", "index.js"), "x\n");
+  writeFileSync(join(outside, "sekret.txt"), "nie dla sima\n");
+  symlinkSync(outside, join(root, "wyjscie"));
+
+  await test("pliki: nazwy z folderu usera zostają (kropka, nawiasy), „..” nie wychodzi poza korzeń", () => {
+    assert.equal(cleanRel("src/app/[id].tsx"), "src/app/[id].tsx");
+    assert.equal(cleanRel("../../etc/./passwd"), "etc/passwd");
+    assert.equal(fileInfo(root, ".env.example")?.kind, "text");
+    assert.equal(fileInfo(root, "src/app/[id].tsx")?.lines, 2);
+    assert.equal(readFile(root, "../poza/sekret.txt"), null);
+  });
+  await test("pliki: spis pokazuje node_modules jako folder, ale do środka nie wchodzi; .git i dowiązanie na zewnątrz niewidoczne", () => {
+    const top = listDir(root)!.map((e) => e.name);
+    assert.deepEqual(top, ["node_modules", "src", ".env.example"]);
+    const all = listAll(root).map((e) => e.path);
+    assert.ok(all.includes("src/app/[id].tsx"));
+    assert.ok(!all.some((p) => p.startsWith("node_modules/")));
+    assert.equal(listDir(root, "wyjscie"), null);
+    assert.equal(readFile(root, "wyjscie/sekret.txt"), null);
+  });
+  await test("pliki: zapis, przeniesienie i usuwanie przez dowiązanie poza korzeń są odrzucane", () => {
+    assert.throws(() => saveFile(root, "a.txt", Buffer.from("x"), "wyjscie"), /poza miejsce pracy/);
+    assert.throws(() => makeDir(root, "wyjscie", "nowy"), /poza miejsce pracy/);
+    assert.throws(() => movePath(root, ".env.example", "wyjscie/env"), /poza miejsce pracy/);
+    assert.throws(() => removePaths(root, ["wyjscie/sekret.txt"]), /poza miejsce pracy/);
+    assert.ok(existsSync(join(outside, "sekret.txt")));
+    assert.equal(saveFile(root, "notatka.md", Buffer.from("# hej\n"), "src").name, "src/notatka.md");
+    assert.equal(removePaths(root, ["src/notatka.md"]), 1);
+  });
+  await test("pliki: załącznik sprzed zmiany miejsca czytany z folderu rozmowy (fallback)", () => {
+    const conv = join(tmp, "rozmowa");
+    mkdirSync(conv);
+    writeFileSync(join(conv, "stary.txt"), "stara treść\n");
+    const caps = { provider: "anthropic", vision: true } as never;
+    const parts = fileParts(root, ["stary.txt", ".env.example", "brak.txt"], caps, true, 10_000, conv).join("\n");
+    assert.match(parts, /stara treść/);
+    assert.match(parts, /A=1/);
+    assert.match(parts, /nie ma już w plikach rozmowy: brak\.txt/);
+  });
+  await test("watcher: zmiana na dysku → files.changed z folderem; node_modules pomijane; retarget → reset; po release cisza", async () => {
+    const got: { dirs: string[]; all?: boolean; reset?: boolean }[] = [];
+    let where = root;
+    const w = new FilesWatch(() => where, (_sid, p) => void got.push(p), 60);
+    const until = async (ok: () => boolean) => { for (let i = 0; i < 60 && !ok(); i++) await new Promise((r) => setTimeout(r, 50)); };
+    w.retain("s");
+    await new Promise((r) => setTimeout(r, 200)); // FSEvents potrzebuje chwili na start
+    writeFileSync(join(root, "node_modules", "lib", "b.js"), "y\n");
+    writeFileSync(join(root, "src", "nowy.ts"), "export {}\n");
+    await until(() => got.length > 0);
+    assert.ok(got.length > 0, "brak zdarzenia z watchera");
+    const dirs = got.flatMap((g) => g.dirs);
+    assert.ok(dirs.includes("src"), `foldery: ${dirs.join(",")}`);
+    assert.ok(!dirs.some((d) => d.startsWith("node_modules")));
+    const other = join(tmp, "inny");
+    mkdirSync(other);
+    where = other;
+    got.length = 0;
+    w.retarget("s");
+    assert.deepEqual(got[0], { dirs: [""], all: true, reset: true });
+    got.length = 0;
+    writeFileSync(join(other, "x.txt"), "1\n");
+    await until(() => got.length > 0);
+    assert.deepEqual(got[0]?.dirs, [""]);
+    w.release("s");
+    got.length = 0;
+    writeFileSync(join(other, "y.txt"), "2\n");
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(got.length, 0);
+    w.closeAll();
+  });
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
 
 console.log(`chat: ${passed} testów OK`);

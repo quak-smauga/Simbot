@@ -443,7 +443,13 @@ function addMemo(emoji, title, added = [], removed = [], { agent, hint } = {}) {
 }
 
 // ───────── eventy rozmowy ─────────
+/** Pliki rozmowy mogły się zmienić: watcher serwera (`files.changed`) albo zdarzenie pracy sima → panel plików; najwyżej raz na ~0,3 s. */
+let filesT = 0;
+const filesSoon = () => { if (!filesT) filesT = setTimeout(() => { filesT = 0; files && files.refresh(); }, 300); };
+const TOUCHES_FILES = new Set(['tool.result', 'process.output', 'process.exited', 'task.succeeded', 'task.failed']);
+document.addEventListener('qwe:files-changed', filesSoon);
 function onEvent(t, m) {
+  if (TOUCHES_FILES.has(t)) filesSoon();
   switch (t) {
     case 'hello':
       app.hello = m; $('metaLeft').textContent = m.mock ? 'mock' : '';
@@ -484,6 +490,7 @@ function onEvent(t, m) {
     case 'session.workflow': app.workflow = m.workflowId ? { id: m.workflowId, name: m.name } : null; renderHead(); if (!$('dd').hidden) renderDd(); if (!$('empty')) addSys(m.workflowId ? `workflow: ${esc(m.name)}` : 'workflow odpięty'); else { $('empty').remove(); renderThreadEmpty(); } break;
     case 'memory.saved': memoryMemo(m); if (app.page === 'sim') app.loadBots().then(() => renderSimPage(app, app.pageArg)); break;
     case 'skill.saved': skillMemo(m); app.cards.handle(t, m); app.loadBots(); break;
+    case 'files.changed': if (m.reset) { files && files.setSession(app.current); terminal && terminal.refresh(); } else filesSoon(); break; // reset = inne miejsce pracy (także z innej karty)
     case 'user.text': addUser(m.text, m.source, undefined, m.files, m.mentions); files && files.refresh(); break;
     // odpowiedź zapisana: serwer zna już jej wzmianki (kto zawołany, kto tylko wspomniany) → przerysuj treść pigułkami z meta
     case 'assistant.message': if (m.mentions && app.spoken && app.spoken.bot === m.bot && app.spoken.el.isConnected) app.spoken.el.innerHTML = rich(m.text, m.mentions); app.spoken = null; break;
@@ -665,6 +672,7 @@ attach = initAttach({
   canDrop: () => app.page === 'chat' && !!app.current && !document.querySelector('.modal'),
   onChange: () => autosize(),
   warnVision: () => { const c = modelCaps(); if (c && !c.vision) toast(`${c.model} nie widzi obrazów — plik trafi do folderu, ale sim go nie zobaczy`); },
+  dir: () => (files ? files.cwd : ''),
   onUploaded: () => files && files.refresh(),
 });
 input.addEventListener('paste', e => attach.paste(e));

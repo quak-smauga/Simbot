@@ -1,12 +1,14 @@
-// PLIKI ROZMOWY — każda rozmowa ma prawdziwy folder na dysku: <data>/sessions/<id>/files/. Trafia tam wszystko, co user
-// upuści / wklei w UI (albo wrzuci sam w Finderze). Do modelu:
+// PLIKI ROZMOWY — jeden korzeń plików na rozmowę, ten sam, który terminal widzi jako /workspace (viewPlace().dir z
+// @qwe/sandbox): domyślnie folder rozmowy <data>/sessions/<id>/files/, a po wyborze usera — jego własny folder. Na ten
+// korzeń patrzą panel plików, upload, files.* i @[ścieżka]. Funkcje tutaj dostają korzeń jako `dir`; kto je woła, ten
+// go wyznacza (ChatSession.filesDir, rootOf w index.ts). Do modelu:
 //   • tura, w której plik przyszedł: pliki w treści (obraz → obraz, PDF → dokument, tekst → tekst), dopóki mieszczą się
 //     w budżecie tokenów; reszta jako spis z podpowiedzią, jak zajrzeć,
 //   • kolejne tury: tylko odnośnik „[plik: … — zajrzyj przez files.look]” (kontekst nie puchnie, cache zostaje stabilny),
 //   • narzędzia simów (lokalne, w chat serverze): files.list, files.read (tekst, zakres linii), files.look (obraz / PDF),
 //   • @[ścieżka] w wiadomości usera: plik albo cały folder trafia do tej tury jak załącznik (resolveScope).
 // Folder może mieć podfoldery (panel plików w UI). Nazwy w API i w meta wiadomości to ścieżki względne: „szkice/plan.md”.
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { escapeXml, nativeResult, type Media, type ModelCaps, type NativeCall } from "@qwe/core";
 
@@ -33,7 +35,7 @@ export const FILES_USAGE = {
     "<files.look>zdjecia/kot.png</files.look> — obejrzyj obraz albo PDF (trafi do Ciebie w następnym kroku)",
   ].join("\n- "),
   notes:
-    "Rozmowa ma swój folder z plikami od usera (upuszczone, wklejone, ułożone w podfoldery). Plik z bieżącej wiadomości zwykle widzisz od razu; starsze są tylko odnośnikami — jak potrzebujesz ich treści, zajrzyj. @[ścieżka] w wiadomości usera to wskazany plik albo folder: jego pliki dostajesz w tej turze. Nie zgaduj zawartości pliku, którego nie widziałeś.",
+    "Rozmowa ma jedno miejsce z plikami: domyślnie własny folder rozmowy (pliki upuszczone i wklejone przez usera), a gdy user wskaże swój folder — ten folder. To samo miejsce terminal widzi jako /workspace, więc ścieżki w files.* i w poleceniach są te same. Plik z bieżącej wiadomości zwykle widzisz od razu; starsze są tylko odnośnikami — jak potrzebujesz ich treści, zajrzyj. @[ścieżka] w wiadomości usera to wskazany plik albo folder: jego pliki dostajesz w tej turze. Spis pomija zawartość node_modules, .git i podobnych. Nie zgaduj zawartości pliku, którego nie widziałeś.",
 };
 
 const TEXT_EXT = new Set("txt md markdown csv tsv json jsonl yaml yml xml html htm css js mjs cjs ts tsx jsx py rb go rs java kt swift c h cpp hpp cs php sh zsh bash sql log ini toml conf cfg env gitignore dockerfile makefile svg tex srt vtt".split(" "));
@@ -42,6 +44,7 @@ const MAX_UPLOAD = 25 * 1024 * 1024;
 /** Tyle znaków tekstu oddaje files.read naraz (i tyle maks. pliku tekstowego idzie w turze). */
 const READ_CHARS = 40_000;
 
+/** Folder rozmowy na dysku — domyślny korzeń plików (i miejsce starych załączników, gdy user przeszedł na własny folder). */
 export const filesDir = (dataDir: string, sessionId: string) => join(dataDir, "sessions", sessionId.replace(/[^\w-]/g, ""), "files");
 
 const extOf = (name: string) => (extname(name).slice(1) || basename(name)).toLowerCase();
@@ -70,15 +73,17 @@ export function safeName(name: string): string {
   const n = basename(name.replace(/\\/g, "/")).replace(/[\u0000-\u001f<>:"|?*[\]]/g, "_").replace(/^\.+/, "").trim().slice(0, 120);
   return n || "plik";
 }
-/** Ścieżka względna: każdy segment przez safeName, bez „.”/„..”, bez pustych. "" = korzeń folderu rozmowy. */
+/**
+ * Ścieżka względna w korzeniu plików: bez „.”/„..”, bez pustych segmentów i znaków sterujących. "" = korzeń.
+ * Nazw nie przerabia (w folderze usera są „.env.example” i „[id].tsx”); nowe nazwy z UI czyści safeName.
+ */
 export function cleanRel(rel: string): string {
   return (rel ?? "")
     .replace(/\\/g, "/")
     .split("/")
-    .map((x) => x.trim())
+    .map((x) => x.replace(/[\u0000-\u001f]/g, "").trim())
     .filter((x) => x && x !== "." && x !== "..")
-    .map(safeName)
-    .slice(0, 12)
+    .slice(0, 40)
     .join("/");
 }
 /** Ścieżka bezwzględna w folderze rozmowy (nigdy poza nim). */
@@ -105,6 +110,31 @@ function inside(dir: string, p: string): boolean {
   } catch {
     return false;
   }
+}
+/**
+ * Zapis, przeniesienie i usuwanie: najbliższy istniejący przodek ścieżki musi — po rozwinięciu dowiązań — leżeć w korzeniu.
+ * Bez tego dowiązanie do folderu hosta (np. stworzone poleceniem w piaskownicy) wyprowadzałoby zapis poza miejsce pracy.
+ */
+function guardWrite(dir: string, p: string): void {
+  mkdirSync(resolve(dir), { recursive: true });
+  const root = realpathSync(resolve(dir));
+  const has = (x: string) => {
+    try {
+      lstatSync(x);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let a = p;
+  while (!has(a) && a !== dirname(a)) a = dirname(a);
+  let real: string;
+  try {
+    real = realpathSync(a);
+  } catch {
+    throw new Error("ta ścieżka prowadzi poza miejsce pracy");
+  }
+  if (real !== root && !real.startsWith(root + sep)) throw new Error("ta ścieżka prowadzi poza miejsce pracy");
 }
 /** Plik w folderze (bez wychodzenia poza folder). */
 function pathIn(dir: string, name: string): string | null {
@@ -178,8 +208,13 @@ export interface Entry {
   /** folder: ile elementów w środku */
   items?: number;
 }
-const visible = (n: string) => !n.startsWith(".");
-function entryOf(dir: string, rel: string): Entry | null {
+/** Nie pokazujemy wcale. */
+const HIDDEN = new Set([".git", ".DS_Store"]);
+/** Widać jako folder, ale spis rekurencyjny (szukanie, files.list, @[folder]) do środka nie wchodzi. */
+export const SKIP_DIRS = new Set(["node_modules", ".git", ".venv", "venv", "__pycache__", ".cache"]);
+const visible = (n: string) => !HIDDEN.has(n);
+/** `light` = bez czytania nagłówków obrazów (spis rekurencyjny). */
+function entryOf(dir: string, rel: string, light = false): Entry | null {
   const p = absIn(dir, rel);
   if (!existsSync(p) || !inside(dir, p)) return null;
   const st = statSync(p);
@@ -188,29 +223,29 @@ function entryOf(dir: string, rel: string): Entry | null {
   if (!st.isFile()) return null;
   const kind = kindOf(name);
   const e: Entry = { name, path: rel, type: "file", size: st.size, mtime: st.mtime.toISOString(), kind };
-  if (kind === "image") Object.assign(e, imageSize(head(p, 256 * 1024)) ?? {});
+  if (kind === "image" && !light) Object.assign(e, imageSize(head(p, 256 * 1024)) ?? {});
   return e;
 }
 /** Zawartość jednego folderu (foldery najpierw). null = nie ma takiego folderu. */
-export function listDir(dir: string, rel = ""): Entry[] | null {
+export function listDir(dir: string, rel = "", light = false): Entry[] | null {
   const r = cleanRel(rel);
   const p = absIn(dir, r);
   if (!existsSync(p)) return r ? null : [];
-  if (!statSync(p).isDirectory()) return null;
+  if (!statSync(p).isDirectory() || !inside(dir, p)) return null;
   return readdirSync(p)
     .filter(visible)
-    .map((n) => entryOf(dir, r ? `${r}/${n}` : n))
+    .map((n) => entryOf(dir, r ? `${r}/${n}` : n, light))
     .filter((x): x is Entry => !!x)
     .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, "pl") : a.type === "dir" ? -1 : 1));
 }
-/** Wszystko pod `rel` (rekurencyjnie), z limitem. */
+/** Wszystko pod `rel` (rekurencyjnie), z limitem. Do node_modules, .venv itp. nie wchodzi (SKIP_DIRS). */
 export function listAll(dir: string, rel = "", max = 2000): Entry[] {
   const out: Entry[] = [];
   const walk = (r: string) => {
-    for (const e of listDir(dir, r) ?? []) {
+    for (const e of listDir(dir, r, true) ?? []) {
       if (out.length >= max) return;
       out.push(e);
-      if (e.type === "dir") walk(e.path);
+      if (e.type === "dir" && !SKIP_DIRS.has(e.name)) walk(e.path);
     }
   };
   walk(cleanRel(rel));
@@ -240,6 +275,7 @@ export function saveFile(dir: string, name: string, data: Buffer, sub = ""): Fil
   const r = cleanRel(sub);
   const parent = absIn(dir, r);
   if (existsSync(parent) && !statSync(parent).isDirectory()) throw new Error("to nie jest folder");
+  guardWrite(dir, parent);
   mkdirSync(parent, { recursive: true });
   const n = freeName(parent, safeName(name));
   writeFileSync(join(parent, n), data);
@@ -250,6 +286,7 @@ export function saveFile(dir: string, name: string, data: Buffer, sub = ""): Fil
 export function makeDir(dir: string, parent: string, name = "nowy folder"): string {
   const r = cleanRel(parent);
   const p = absIn(dir, r);
+  guardWrite(dir, p);
   mkdirSync(p, { recursive: true });
   const n = freeName(p, safeName(name), true);
   mkdirSync(join(p, n));
@@ -267,6 +304,8 @@ export function movePath(dir: string, from: string, to: string): string {
   if (!existsSync(src)) throw new Error(`nie ma: ${f}`);
   if (t.startsWith(f + "/")) throw new Error("nie można przenieść folderu do jego środka");
   if (existsSync(dst) && f.toLowerCase() !== t.toLowerCase()) throw new Error(`„${basename(t)}” już tam jest`);
+  guardWrite(dir, dirname(src));
+  guardWrite(dir, dst);
   mkdirSync(dirname(dst), { recursive: true });
   renameSync(src, dst);
   return t;
@@ -280,6 +319,7 @@ export function removePaths(dir: string, paths: string[]): number {
     if (!r) continue;
     const p = absIn(dir, r);
     if (!existsSync(p)) continue;
+    guardWrite(dir, dirname(p));
     rmSync(p, { recursive: true, force: true });
     n++;
   }
@@ -341,7 +381,7 @@ function howToOpen(f: FileInfo, caps: ModelCaps): string {
   if (f.kind === "text") return `przeczytaj: <files.read>${f.name}</files.read>`;
   return "tego formatu nie umiesz otworzyć";
 }
-export const refLine = (f: FileInfo, caps: ModelCaps) => `[plik w folderze rozmowy: ${f.name} — ${describe(f)}; ${howToOpen(f, caps)}]`;
+export const refLine = (f: FileInfo, caps: ModelCaps) => `[plik: ${f.name} — ${describe(f)}; ${howToOpen(f, caps)}]`;
 
 /** Szacowany koszt pliku w tokenach dla danego modelu (Infinity = model tego nie przyjmie). */
 function cost(f: FileInfo, caps: ModelCaps): number {
@@ -365,8 +405,16 @@ export function filesBudget(caps: ModelCaps, numCtx = 16384): number {
  * Pliki z wiadomości usera → kawałki tury. `inline` = to bieżąca tura (pliki w treści, w budżecie); inaczej same odnośniki.
  * Zwraca kawałki do wstawienia PRZED tekstem usera.
  */
-export function fileParts(dir: string, names: string[], caps: ModelCaps, inline: boolean, budget: number): (string | Media)[] {
-  const infos = names.map((n) => fileInfo(dir, n) ?? null);
+export function fileParts(dir: string, names: string[], caps: ModelCaps, inline: boolean, budget: number, fallback?: string): (string | Media)[] {
+  // `fallback` = folder rozmowy: załącznik sprzed przejścia na własny folder dalej da się pokazać
+  const from = new Map<string, string>();
+  const infos = names.map((n) => {
+    const a = fileInfo(dir, n);
+    if (a || !fallback || fallback === dir) return a ?? null;
+    const b = fileInfo(fallback, n);
+    if (b) from.set(b.name, fallback);
+    return b ?? null;
+  });
   const missing = names.filter((_, i) => !infos[i]);
   const out: (string | Media)[] = [];
   const refs: string[] = [];
@@ -379,13 +427,13 @@ export function fileParts(dir: string, names: string[], caps: ModelCaps, inline:
       continue;
     }
     left -= c;
-    const data = readFile(dir, f.name)!;
+    const data = readFile(from.get(f.name) ?? dir, f.name)!;
     if (f.kind === "image") out.push(`[obraz: ${f.name}]`, { kind: "image", data, mime: f.mime, name: f.name });
     else if (f.kind === "pdf") out.push(`[PDF: ${f.name}]`, { kind: "pdf", data, mime: f.mime, name: f.name });
     else out.push(`<plik name="${escapeXml(f.name)}"${f.lines ? ` lines="${f.lines}"` : ""}>\n${data.toString("utf8").slice(0, READ_CHARS)}${f.size > READ_CHARS ? "\n… (ucięte — resztę przeczytaj przez files.read z lines)" : ""}\n</plik>`);
   }
   if (refs.length) out.push((inline ? "Załączone pliki, które nie zmieściły się w tej wiadomości (sięgnij po nie narzędziami, jeśli są potrzebne):\n" : "Załączone pliki:\n") + refs.join("\n"));
-  if (missing.length) out.push(`[usunięte z folderu: ${missing.join(", ")}]`);
+  if (missing.length) out.push(`[nie ma już w plikach rozmowy: ${missing.join(", ")}]`);
   return out;
 }
 
@@ -401,10 +449,10 @@ export function runFileTool(dir: string, call: NativeCall, caps: ModelCaps): { t
       const f = fileInfo(dir, e.path);
       return f ? `- ${f.name} — ${describe(f)}` : `- ${e.path}`;
     });
-    return { text: nativeResult("files.list", lines.length ? lines.join("\n") : sub ? `Folder ${sub} jest pusty.` : "Folder rozmowy jest pusty.", { ok: "true", count: String(all.filter((e) => e.type === "file").length) }) };
+    return { text: nativeResult("files.list", lines.length ? lines.join("\n") : sub ? `Folder ${sub} jest pusty.` : "W plikach rozmowy nic jeszcze nie ma.", { ok: "true", count: String(all.filter((e) => e.type === "file").length) }) };
   }
   const f = name ? fileInfo(dir, name) : null;
-  if (!f) return { text: nativeResult(call.name, `Nie ma pliku „${escapeXml(name)}” w folderze rozmowy. Sprawdź <files.list></files.list>.`, { ok: "false" }) };
+  if (!f) return { text: nativeResult(call.name, `Nie ma pliku „${escapeXml(name)}” w plikach rozmowy. Sprawdź <files.list></files.list>.`, { ok: "false" }) };
   if (call.name === "files.look") {
     if (f.kind === "text") return runFileTool(dir, { ...call, name: "files.read" }, caps);
     if (f.kind === "image" && !caps.vision) return { text: nativeResult("files.look", `${f.name}: ten model nie widzi obrazów. Powiedz userowi, że do obrazów potrzebny jest model z vision.`, { ok: "false" }) };

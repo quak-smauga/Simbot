@@ -21,7 +21,7 @@ sources:
 `qwe-sandboxd` (`apps/sandbox`) uruchamia polecenia simów. Korzysta z niego terminal sima ([`process.*`](/capabilities/process/)), komendy `qwe sandbox …` i klient `@qwe/sandbox`. `status: partial`, bo sieć jest wyłączona (bez instalacji paczek), a obraz buduje się ręcznie.
 
 - Jedna rozmowa = jeden kontener. Wstaje leniwie, przy pierwszym poleceniu.
-- `/workspace` w kontenerze to **miejsce pracy** rozmowy: domyślnie folder plików rozmowy (`<data>/sessions/<id>/files/`) — ten sam, który pokazuje panel plików i który czytają `files.*` — albo folder wskazany przez usera (zob. „Miejsce pracy”).
+- `/workspace` w kontenerze to **miejsce pracy** rozmowy: domyślnie folder plików rozmowy (`<data>/sessions/<id>/files/`) albo folder wskazany przez usera; w obu przypadkach to także [korzeń plików rozmowy](/capabilities/files/) — panel plików i `files.*` patrzą na to samo miejsce (zob. „Miejsce pracy”).
 - Daemon jest **osobnym procesem** i nie trzyma stanu w pamięci. Prawda leży w Dockerze (kontenery z etykietami) i na dysku (przebiegi). Restart chatu, agenta albo samego daemona niczego nie gubi.
 
 ## Co przeżywa co
@@ -52,7 +52,7 @@ Na macOS Docker Desktop i OrbStack trzymają kontenery w maszynie wirtualnej z L
 
 **Folder rozmowy to dane niezaufane.** Polecenie może w nim założyć dowiązanie do dowolnej ścieżki. Dlatego:
 
-- `files.*` i panel plików w chat serverze nie czytają ani nie pokazują ścieżek, które po rozwinięciu dowiązań leżą poza folderem rozmowy (`inside()` w `apps/chat/src/files.ts`),
+- `files.*` i panel plików w chat serverze nie czytają ani nie pokazują ścieżek, które po rozwinięciu dowiązań leżą poza miejscem pracy (`inside()` w `apps/chat/src/files.ts`), i nie zapisują przez takie dowiązania (`guardWrite()`),
 - daemon czyta pliki przebiegów bez podążania za dowiązaniami (`O_NOFOLLOW`), nowe zakłada z `O_EXCL`, a opis przebiegu trzyma w folderze, którego kontener nie widzi.
 
 ## Obraz

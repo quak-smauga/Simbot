@@ -299,19 +299,22 @@ const readBody = (q: IncomingMessage, max = 26 * 1024 * 1024) =>
     q.on("end", () => ok(Buffer.concat(chunks)));
     q.on("error", fail);
   });
+/** Korzeń plików rozmowy = miejsce pracy terminala (folder rozmowy albo własny folder usera). */
+const rootOf = (id: string) => viewPlace(cfg.dataDir, id).dir;
 r.get("/api/sessions/:id/files", (q, res) => {
   if (!store.getSession(q.params.id)) return json(res, { error: "nieznana rozmowa" }, 404);
-  const dir = filesDir(cfg.dataDir, q.params.id);
-  if (q.query.get("all")) return json(res, { dir, entries: listAll(dir) });
+  const { dir, mode, name, path } = viewPlace(cfg.dataDir, q.params.id);
+  const place = { mode, name, path };
+  if (q.query.get("all")) return json(res, { dir, place, entries: listAll(dir) });
   const entries = listDir(dir, q.query.get("dir") ?? "");
   if (!entries) return json(res, { error: "nie ma takiego folderu" }, 404);
-  json(res, { dir, entries });
+  json(res, { dir, place, entries });
 });
 /** Mutacje folderu: tylko z naszego UI i dla istniejącej rozmowy. */
 const filesGuard = (q: Req, res: ServerResponse) => {
   if (!fromOwnUi(q)) return void json(res, { error: "tylko z UI Simbota" }, 403);
   if (!store.getSession(q.params.id)) return void json(res, { error: "nieznana rozmowa" }, 404);
-  return filesDir(cfg.dataDir, q.params.id);
+  return rootOf(q.params.id);
 };
 r.post("/api/sessions/:id/files", async (q, res) => {
   const dir = filesGuard(q, res);
@@ -383,7 +386,10 @@ r.put("/api/sessions/:id/terminal", async (q, res) => {
   if (!store.getSession(q.params.id)) return json(res, { error: "nieznana rozmowa" }, 404);
   const b = await readJson<{ root?: string | null; ask?: boolean | null }>(q);
   try {
+    const before = rootOf(q.params.id);
     writePlace(cfg.dataDir, q.params.id, { ...(b.root !== undefined ? { root: b.root } : {}), ...(b.ask !== undefined ? { ask: b.ask } : {}) });
+    // inne miejsce pracy = inny korzeń plików: panel wraca do korzenia, watcher patrzy na nowy folder
+    if (rootOf(q.params.id) !== before) hub.files.retarget(q.params.id);
     json(res, terminalView(q.params.id));
   } catch (e) {
     json(res, { error: (e as Error).message }, 400);
@@ -412,7 +418,8 @@ r.post("/api/sessions/:id/runs/:run/stop", async (q, res) => {
   }
 });
 r.get("/api/sessions/:id/files/:name", (q, res) => {
-  const data = readFile(filesDir(cfg.dataDir, q.params.id), decodeURIComponent(q.params.name));
+  // najpierw korzeń plików; potem folder rozmowy — załączniki ze starszych wiadomości, gdy user przeszedł na własny folder
+  const data = readFile(rootOf(q.params.id), decodeURIComponent(q.params.name)) ?? readFile(filesDir(cfg.dataDir, q.params.id), decodeURIComponent(q.params.name));
   if (!data) return json(res, { error: "nie ma takiego pliku" }, 404);
   const mime = mimeOf(q.params.name);
   // obrazy i PDF w przeglądarce; reszta jako zwykły tekst / pobranie (bez wykonywania HTML/SVG z folderu)

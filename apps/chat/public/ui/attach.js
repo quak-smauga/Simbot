@@ -29,7 +29,7 @@ export async function shrink(file) {
   } catch { return file; }
 }
 
-export function initAttach({ cbox, session, canDrop, onChange, warnVision, onUploaded }) {
+export function initAttach({ cbox, session, canDrop, onChange, warnVision, onUploaded, dir = () => '' }) {
   const tray = document.createElement('div');
   tray.className = 'tray'; tray.hidden = true;
   cbox.prepend(tray);
@@ -51,7 +51,7 @@ export function initAttach({ cbox, session, canDrop, onChange, warnVision, onUpl
     const sid = session();
     try {
       const file = await shrink(it.file);
-      const r = await fetch(`/api/sessions/${encodeURIComponent(sid)}/files?name=${encodeURIComponent(it.name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+      const r = await fetch(`/api/sessions/${encodeURIComponent(sid)}/files?name=${encodeURIComponent(it.name)}&dir=${encodeURIComponent(dir() || '')}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || r.statusText);
       if (!items.includes(it)) return; // usunięty w trakcie

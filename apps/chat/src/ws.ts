@@ -13,7 +13,7 @@ const MIRROR = new Set<keyof ChatEvents>([
   "say.start", "say.text", "say.end", "voice.end",
   "tool.call", "tool.result",
   "user.text", "user.heard", "user.level", "user.command",
-  "assistant.message", "session.voice", "session.title", "session.members", "session.workflow", "memory.saved", "log", "mention.absent", "chain.limit", "tools.limit",
+  "assistant.message", "session.voice", "session.title", "session.members", "session.workflow", "files.changed", "memory.saved", "log", "mention.absent", "chain.limit", "tools.limit",
 ]);
 
 /** [u8 magic=1][u32 seq][u32 sampleRate][u8 idLen][id][pcm] */
@@ -54,6 +54,7 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
       return;
     }
     session.clients++;
+    hub.files.retain(session.id);
     hub.store.markRead(session.id);
     hub.announce(session.id);
     const { bus } = session;
@@ -156,6 +157,7 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
     ws.on("close", () => {
       offs.forEach((off) => off());
       session.clients--;
+      hub.files.release(session.id);
       // rozmowa żyje dalej (task w tle, historia w bazie); tylko audio klienta nas już nie obchodzi
       if (!session.clients) session.vad.reset();
     });
