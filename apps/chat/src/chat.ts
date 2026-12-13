@@ -17,6 +17,7 @@ import type { AgentLink } from "./agent-link.js";
 import type { ChatBus } from "./events.js";
 import { CONTEXT, compactToolResult } from "./context.js";
 import type { FoundConversation } from "./recall.js";
+import { cutOf, usageView, type ReplyConfig, type ReplyCut, type ReplyUsage } from "./reply.js";
 
 type LocalResult = { text: string; ok?: boolean; found?: FoundConversation[]; files?: string[]; /** obrazy z narzędzia (camera.look) — id w <data>/screenshots */ shots?: string[]; /** understand: znaczenie zadania — do karty w UI */ understanding?: TaskUnderstanding };
 import type { MessageRow, Store } from "./store.js";
@@ -36,7 +37,8 @@ export interface BotRunnerOptions {
   context: () => string;
   /** ElevenLabs voiceId sima (puste = domyślny). */
   voice: () => string;
-  maxTokens: number;
+  /** Limit odpowiedzi i myślenie — czytane przy każdym wywołaniu modelu. */
+  reply: () => ReplyConfig;
   /** Folder plików rozmowy + co potrafi model rozmowy (pliki w kontekście: obraz/PDF/tekst albo odnośnik). */
   /** korzeń plików rozmowy — funkcja, bo user może zmienić miejsce pracy w trakcie rozmowy */
   filesDir?: () => string;
@@ -233,9 +235,14 @@ export class BotRunner {
       bus.emit("say.text", { sayId, delta, bot });
     });
     let full = "";
+    let usage: ReplyUsage | undefined;
+    let cut: ReplyCut | undefined;
+    const { maxTokens, thinking } = this.o.reply();
     try {
-      const res = await llm.stream(this.o.system(), this.history(), (d) => parser.push(d), { signal, stopSequences: [CLOSE_TAG], maxTokens: this.o.maxTokens, systemExtra, tail, cacheHistory: true });
-      if (res.stopReason === "max_tokens") this.o.bus.emit("log", { level: "warn", message: `odpowiedź @${bot} ucięta — skończył się limit (QWE_CHAT_MAX_TOKENS=${this.o.maxTokens})` });
+      const res = await llm.stream(this.o.system(), this.history(), (d) => parser.push(d), { signal, stopSequences: [CLOSE_TAG], maxTokens, thinking, systemExtra, tail, cacheHistory: true });
+      usage = usageView(res.usage);
+      cut = cutOf(res.stopReason, res.usage, maxTokens, this.o.caps?.());
+      if (cut) this.o.bus.emit("log", { level: "info", message: `odpowiedź @${bot} ucięta — ${cut.reason === "context" ? "skończył się kontekst modelu" : `limit ${maxTokens} tokenów`}` });
       if (res.usage.input || res.usage.cacheRead) this.o.bus.emit("log", { level: "info", message: `[llm @${bot}] wejście ${res.usage.input} + cache ${res.usage.cacheRead ?? 0} (zapis ${res.usage.cacheWrite ?? 0}) · wyjście ${res.usage.output}` });
       full = res.text;
     } catch (e) {
@@ -255,7 +262,10 @@ export class BotRunner {
     if (sayId) bus.emit("say.end", { sayId, text, bot });
     const closed = withClosedTag(full);
     const mentions = text ? (this.o.mark?.(text, bot) ?? []) : [];
-    const m = store.addMessage(sessionId, "assistant", bot, closed, { spoken: text, hasBlock: !!block, ...(mentions.length ? { mentions } : {}) });
+    if (block) cut = undefined; // narzędzie i tak rusza, sim zaraz mówi dalej
+    const m = store.addMessage(sessionId, "assistant", bot, closed, { spoken: text, hasBlock: !!block, ...(mentions.length ? { mentions } : {}), ...(usage ? { usage } : {}), ...(cut ? { cut } : {}) });
+    // przed assistant.message — UI wie jeszcze, do której wypowiedzi w wątku to należy
+    bus.emit("reply.done", { messageId: m.id, bot, ...(usage ? { usage } : {}), ...(cut ? { cut } : {}) });
     if (text) bus.emit("assistant.message", { messageId: m.id, text, bot, ...(mentions.length ? { mentions } : {}) });
     return { block, text };
   }

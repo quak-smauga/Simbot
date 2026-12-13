@@ -19,6 +19,7 @@ import { keysDialog, needsWelcome } from './welcome.js';
 import { renderMcpPage } from './mcp.js';
 import { icon } from './icons.js';
 import { initModels, modelCaps } from './models.js';
+import { cutNote, initTokens, setUsage } from './tokens.js';
 import { filesHtml, initAttach } from './attach.js';
 import { initFiles } from './files.js';
 import { initTerminal } from './terminal.js';
@@ -27,6 +28,7 @@ import { cameraDialog } from './camera.js';
 // ikony z data-icon (Lucide) — raz na start, potem w szablonach przez icon()
 const hydrateIcons = root => root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon, el.dataset.size ? Number(el.dataset.size) : undefined); el.removeAttribute('data-icon'); });
 hydrateIcons(document);
+initTokens();
 initModels();
 
 const STATE_PL = { idle: 'gotowy', listening: 'słucham', thinking: 'myśli', speaking: 'mówi', working: 'pracuje', waiting_user: 'czeka na Ciebie' };
@@ -45,9 +47,6 @@ theme.apply(theme.get());
 // Electron (apps/desktop): preload daje window.qwe — pasek okna, widget, skróty z menu. W przeglądarce nic się nie zmienia.
 const shell = window.qwe || null;
 if (shell) document.documentElement.dataset.shell = 'electron';
-const syncTheme = () => { $('themeBtn').innerHTML = icon(theme.get() === 'dark' ? 'sun' : 'moon'); $('themeBtn').title = theme.get() === 'dark' ? 'Jasny motyw' : 'Ciemny motyw'; };
-syncTheme();
-$('themeBtn').onclick = () => { theme.apply(theme.get() === 'dark' ? 'light' : 'dark'); syncTheme(); };
 
 // ───────── logo: intro raz, potem mono z oczami ─────────
 $('brandLogo').append(makeLogo({ size: 22, intro: !sessionStorage.getItem('qwe.intro') }));
@@ -232,6 +231,7 @@ async function openSession(id) {
   let data;
   try { data = await api.get(`/api/sessions/${id}`); } catch { sk.remove(); app.current = null; return pickFirstOrEmpty(); }
   sk.remove();
+  setUsage(data.messages.findLast(m => m.meta && m.meta.usage)?.meta.usage);
   app.members = data.session.members; app.workflow = data.workflow; syncSolo(); app.stage && app.stage.clear();
   const s = app.sessions.find(x => x.id === id); if (s) s.unread = 0;
   renderHead(); setTitle(data.session.title, false);
@@ -242,7 +242,7 @@ async function openSession(id) {
   for (const it of items) {
     if (it.msg) {
       if (it.msg.role === 'user') addUser(it.msg.content, it.msg.meta && it.msg.meta.source, it.msg.at, it.msg.meta && it.msg.meta.files, it.msg.meta && it.msg.meta.mentions);
-      else { const t = (it.msg.meta && it.msg.meta.spoken) || stripBlock(it.msg.content); if (t) addBot(it.msg.author, t, it.msg.at, {}, it.msg.meta && it.msg.meta.mentions); }
+      else { const t = (it.msg.meta && it.msg.meta.spoken) || stripBlock(it.msg.content); const b = t ? addBot(it.msg.author, t, it.msg.at, {}, it.msg.meta && it.msg.meta.mentions) : null; if (it.msg.meta && it.msg.meta.cut) addCut(b, it.msg.meta.cut, it.msg.id); }
     } else if (it.ev.type === 'memory.saved') memoryMemo(it.ev);
     else if (it.ev.type === 'skill.saved') { skillMemo(it.ev); app.cards.handle(it.ev.type, it.ev); }
     else app.cards.handle(it.ev.type, it.ev);
@@ -308,14 +308,13 @@ function renderDd() {
   $('ddDel').onclick = async () => { $('dd').hidden = true; if (!(await confirmBox('Usunąć rozmowę?', 'Historia i karty zadań znikną. Simy i ich pamięć zostają.'))) return; await api.del(`/api/sessions/${app.current}`); app.current = null; await loadSessions(); pickFirstOrEmpty(); };
 }
 function renderMeMenu() {
-  $('meMenu').innerHTML = `<button id="mmProfile">${icon('user')}Profil: imię i awatar</button><button id="mmWf">${icon('workflow')}Workflowy</button><button id="mmMcp">${icon('plug')}Serwery MCP</button><button id="mmCam">${icon('camera')}Kamera z telefonu</button><button id="mmSim">${icon('user-plus')}Dodaj sima</button>${window.qwe?.secrets ? `<button id="mmKeys">${icon('key')}Klucze API</button>` : ''}<hr/><a href="${esc(app.config.agent.url)}/dashboard/" target="_blank" rel="noopener">${icon('activity')}Dashboard agenta<span class="sp"></span>${icon('external-link', 14)}</a><button id="mmTheme">${icon(theme.get() === 'dark' ? 'sun' : 'moon')}Motyw: ${theme.get() === 'dark' ? 'ciemny' : 'jasny'}</button>`;
+  $('meMenu').innerHTML = `<button id="mmProfile">${icon('user')}Profil: imię i awatar</button><button id="mmWf">${icon('workflow')}Workflowy</button><button id="mmMcp">${icon('plug')}Serwery MCP</button><button id="mmCam">${icon('camera')}Kamera z telefonu</button>${window.qwe?.secrets ? `<button id="mmKeys">${icon('key')}Klucze API</button>` : ''}<hr/><a href="${esc(app.config.agent.url)}/dashboard/" target="_blank" rel="noopener">${icon('activity')}Dashboard agenta<span class="sp"></span>${icon('external-link', 14)}</a><button id="mmTheme">${icon(theme.get() === 'dark' ? 'sun' : 'moon')}Motyw: ${theme.get() === 'dark' ? 'ciemny' : 'jasny'}</button>`;
   $('mmProfile').onclick = async () => { $('meMenu').hidden = true; if (await profileDialog(app)) { renderMe(); if (app.page === 'chat' && app.current) openSession(app.current); } };
   $('mmWf').onclick = () => { $('meMenu').hidden = true; showPage('workflows'); if (!isDesktop()) nav.set(false); };
   $('mmMcp').onclick = () => { $('meMenu').hidden = true; showPage('mcp'); if (!isDesktop()) nav.set(false); };
   $('mmCam').onclick = () => { $('meMenu').hidden = true; cameraDialog(); };
-  $('mmSim').onclick = () => { $('meMenu').hidden = true; app.addSim(); };
   if ($('mmKeys')) $('mmKeys').onclick = () => { $('meMenu').hidden = true; keysDialog(app); };
-  $('mmTheme').onclick = () => { theme.apply(theme.get() === 'dark' ? 'light' : 'dark'); syncTheme(); renderMeMenu(); };
+  $('mmTheme').onclick = () => { theme.apply(theme.get() === 'dark' ? 'light' : 'dark'); renderMeMenu(); };
 }
 
 // ───────── wątek ─────────
@@ -335,8 +334,15 @@ const rich = (text, marks, opts = {}) => {
   const held = holdMarks(text, marks);
   return fillMarks(opts.plain ? esc(held) : md(held, { ...o, marks: true }), text, marks);
 };
+/** Odpowiedź urwana na limicie: notka pod nią z przyciskiem „powtórz” (tylko póki jest ostatnia w rozmowie). */
+function addCut(body, cut, id) {
+  const el = cutNote(body, cut, id, messageId => app.net && app.net.send({ t: 'reply.retry', messageId }));
+  if (!el.isConnected) tl.appendChild(el);
+  scrollDown();
+}
+const staleCuts = () => tl.querySelectorAll('.cut button').forEach(b => b.remove());
 function addUser(text, source, at, files, marks) {
-  clearEmpty(); app.lastAuthor = '@me';
+  clearEmpty(); staleCuts(); app.lastAuthor = '@me';
   const el = document.createElement('div'); el.className = 'msg msg--me';
   el.innerHTML = `${filesHtml(app.current, files)}${text ? `<div class="msg__body">${rich(text, marks, { plain: true })}</div>` : ''}${metaHtml(at, source === 'stt' ? '🎙 głosem' : '')}`;
   bindTools(el, () => text);
@@ -496,6 +502,12 @@ function onEvent(t, m) {
     case 'user.text': addUser(m.text, m.source, undefined, m.files, m.mentions); files && files.refresh(); break;
     // odpowiedź zapisana: serwer zna już jej wzmianki (kto zawołany, kto tylko wspomniany) → przerysuj treść pigułkami z meta
     case 'assistant.message': if (m.mentions && app.spoken && app.spoken.bot === m.bot && app.spoken.el.isConnected) app.spoken.el.innerHTML = rich(m.text, m.mentions); app.spoken = null; break;
+    case 'reply.done':
+      staleCuts();
+      if (m.usage) setUsage(m.usage);
+      if (m.cut) addCut(app.spoken && app.spoken.bot === m.bot && app.spoken.el.isConnected ? app.spoken.el : null, m.cut, m.messageId);
+      break;
+    case 'reply.removed': tl.querySelectorAll(`[data-mid="${m.messageId}"]`).forEach(x => x.remove()); app.lastAuthor = null; break;
     case 'mention.user': { const b = botOf(m.bot); toast({ title: `@${m.bot} woła Cię`, text: m.text, avatar: avatarOf(m.bot, 36, 'confused') }); if (b) {/* w tej rozmowie — widać w wątku */} break; }
     case 'say.start': app.streaming = { sayId: m.sayId, bot: m.bot, text: '', el: null }; app.stage && app.stage.speak(m.bot); break;
     case 'say.text':
@@ -765,7 +777,9 @@ $('voiceStop').onclick = () => setVoice(false);
 let vSwipe = null;
 $('voicePanel').addEventListener('touchstart', e => { vSwipe = e.touches[0].clientY; }, { passive: true });
 $('voicePanel').addEventListener('touchend', e => { if (vSwipe != null && e.changedTouches[0].clientY - vSwipe > 90 && $('voicePanel').classList.contains('full')) setVoiceFull(false); vSwipe = null; }, { passive: true });
-$('voiceBtn').onclick = () => setVoice(!app.voiceOn);
+// bez fokusu na wciśnięciu: fokus w polu rozwija „Wyślij”, a to odsuwa mikrofon spod kursora, zanim klik się domknie
+$('voiceBtn').onmousedown = e => e.preventDefault();
+$('voiceBtn').onclick = () => { input.blur(); setVoice(!app.voiceOn); }; // blur: skróty głosu (M, F, Esc) działają tylko poza polem
 document.addEventListener('keydown', e => {
   if (e.target.matches('input,textarea,select') || e.target.isContentEditable) { if (e.key === 'Escape' && e.target === input) { input.blur(); app.net && app.net.interrupt(); } return; }
   if (document.querySelector('.modal')) return;

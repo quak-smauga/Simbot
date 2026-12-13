@@ -29,7 +29,7 @@ Potem mirror eventów busa rozmowy (`MIRROR` w `ws.ts`):
 
 | Grupa | Eventy |
 |---|---|
-| sim | `agent.state` · `agent.thinking` · `agent.error` · `bot.turn` · `assistant.message` |
+| sim | `agent.state` · `agent.thinking` · `agent.error` · `bot.turn` · `reply.done` · `reply.removed` · `assistant.message` |
 | mowa | `say.start` · `say.text` · `say.end` · `voice.end` |
 | narzędzia | `tool.call` · `tool.result` (bez pełnego tekstu; `found` dla `memory.search`, `understanding` dla `understand`, `shots` = id obrazów z wyniku: `camera.look`, MCP) |
 | user | `user.text` · `user.heard` · `user.level` (max 10/s) · `user.command` |
@@ -48,6 +48,7 @@ Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/eve
 | `{ t: "interrupt" }` | Stop / Esc: przerwij mowę i myślenie, zakończ łańcuch sim→sim (zadanie komputera trwa) |
 | `{ t: "chain.continue" }` | „Kontynuuj” — wznów łańcuch zatrzymany na limicie (`chain.limit`) |
 | `{ t: "tools.continue", bot }` | „Kontynuuj” — sim, który wyczerpał budżet narzędzi (`tools.limit`), dostaje nowy i pracuje dalej |
+| `{ t: "reply.retry", messageId }` | „powtórz” pod uciętą odpowiedzią: usuwa ją (`reply.removed`) i ten sam sim odpowiada od nowa. Tylko ostatnia wiadomość rozmowy z `meta.cut` |
 | `{ t: "reset" }` | reset rozmowy |
 | `{ t: "member.add", bot }` / `{ t: "member.remove", bot }` | skład rozmowy |
 | `{ t: "lead", bot }` | prowadzący rozmowy (odpowiada na wiadomości bez @) → `session.members` z `lead`, `prev` |

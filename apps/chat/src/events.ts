@@ -3,6 +3,7 @@
 // W rozmowie może być wielu simów — eventy sima niosą `bot` (kto mówi / pracuje).
 // Eventy z agent servera przychodzą SSE i są re-emitowane 1:1 pod swoją nazwą (payload = AgentEvent).
 import type { FoundConversation } from "./recall.js";
+import type { ReplyCut, ReplyUsage } from "./reply.js";
 import type { AgentEvent, EventBus, MentionAction, MentionMark, TaskUnderstanding } from "@qwe/core";
 import type { VoiceEvents } from "@qwe/voice";
 
@@ -32,6 +33,10 @@ export interface ChatEvents extends VoiceEvents {
   "agent.thinking": { turn: number; bot: string };
   "agent.error": { message: string; bot?: string };
   "assistant.message": { messageId: string; text: string; bot: string; mentions?: MentionMark[] };
+  /** Każda zapisana wypowiedź sima (także sam blok narzędzia): zużycie tokenów i ewentualne ucięcie. To samo w `meta` wiadomości. */
+  "reply.done": { messageId: string; bot: string; usage?: ReplyUsage; cut?: ReplyCut };
+  /** Ucięta odpowiedź usunięta, bo sim odpowiada jeszcze raz (WS `reply.retry`). */
+  "reply.removed": { messageId: string };
   /** Sim zawołał usera (@imię) — powiadomienie. */
   "mention.user": { bot: string; text: string; messageId: string };
 

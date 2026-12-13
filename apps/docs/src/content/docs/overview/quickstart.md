@@ -57,12 +57,12 @@ qwe desktop        # Electron: okno główne + widget + tray (macOS)
 ## Pierwsza rozmowa
 
 1. Przy pierwszym wejściu podajesz **imię i awatar** — to Twój `@` w rozmowie.
-2. Domyślnie czeka **Sima**. Możesz dodać własnego sima: nazwa (= `@`), rola, awatar z konstruktora, persona.
+2. Domyślnie czeka **Sima**. Możesz dodać własnego sima przyciskiem `+` nad listą rozmów: nazwa (= `@`), rola, awatar z konstruktora, persona.
 3. **+ Nowa rozmowa** → wybierz sima albo kilku (grupa) i opcjonalnie workflow.
 4. W composerze `@` podpowiada simy, `.` po nazwie — akcje (`@sim.task`).
 5. Zapytaj o coś aktualnego („ile kosztuje bilet miesięczny ZTM?”) — sim użyje `web.query`, w czacie pojawi się karta zadania.
 
-Skróty w UI: `M` — głos i kropka, `F` — kropka na pełny ekran, `Esc` — przerwij, `◐` — motyw.
+Skróty w UI: `M` — głos i kropka, `F` — kropka na pełny ekran, `Esc` — przerwij. Jasny/ciemny motyw: menu `…` przy Twoim imieniu na dole panelu.
 
 ## Co dalej
 

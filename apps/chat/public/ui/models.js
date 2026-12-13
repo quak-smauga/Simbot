@@ -25,8 +25,15 @@ const match = (m, q) => !q || (m.label + ' ' + m.id + ' ' + m.provider).toLowerC
 /** Co potrafi model rozmowy (z ostatniego GET /api/llm) — np. czy widzi obrazy. */
 export const modelCaps = () => S.data?.chat ?? null;
 
+/** Ostatni GET /api/llm i powiadomienie o zmianie — korzysta z tego menu tokenów (tokens.js). */
+export const llmData = () => S.data;
+const subs = new Set();
+export const onLlm = fn => { subs.add(fn); };
+export function setReply(reply) { if (S.data) S.data.reply = reply; subs.forEach(f => f()); }
+
 export async function refreshModels() {
   try { S.data = await api.get('/api/llm'); } catch (e) { S.data = null; }
+  subs.forEach(f => f());
   renderButton();
   if (S.open) renderMenu();
 }

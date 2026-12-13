@@ -13,7 +13,7 @@ const MIRROR = new Set<keyof ChatEvents>([
   "say.start", "say.text", "say.end", "voice.end",
   "tool.call", "tool.result",
   "user.text", "user.heard", "user.level", "user.command",
-  "assistant.message", "session.voice", "session.title", "session.members", "session.workflow", "files.changed", "memory.saved", "log", "mention.absent", "chain.limit", "tools.limit",
+  "assistant.message", "reply.done", "reply.removed", "session.voice", "session.title", "session.members", "session.workflow", "files.changed", "memory.saved", "log", "mention.absent", "chain.limit", "tools.limit",
 ]);
 
 /** [u8 magic=1][u32 seq][u32 sampleRate][u8 idLen][id][pcm] */
@@ -103,7 +103,7 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
         session.pushAudio(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
         return;
       }
-      let msg: { t?: string; text?: string; files?: string[]; on?: boolean; sayId?: string; op?: "pause" | "resume" | "cancel" | "deny"; taskId?: string; bot?: string; workflowId?: string | null };
+      let msg: { t?: string; text?: string; files?: string[]; on?: boolean; sayId?: string; op?: "pause" | "resume" | "cancel" | "deny"; taskId?: string; bot?: string; messageId?: string; workflowId?: string | null };
       try {
         msg = JSON.parse(data.toString());
       } catch {
@@ -139,6 +139,9 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
             break;
           case "tools.continue":
             if (msg.bot) session.continueTools(msg.bot);
+            break;
+          case "reply.retry":
+            if (msg.messageId) session.retryReply(msg.messageId);
             break;
           case "member.remove":
             if (msg.bot) session.removeMember(msg.bot);

@@ -7,6 +7,12 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-13 — limit odpowiedzi i myślenie z UI, licznik tokenów
+
+- `QWE_CHAT_MAX_TOKENS` i `QWE_CHAT_THINKING` to teraz wartości startowe. Zmiana w menu tokenów (`tokens.js`) → `PUT /api/llm/reply` → `settings["reply"]`; działa od następnej odpowiedzi we wszystkich rozmowach, bez restartu. `BotRunner` / `ChatSession` / `SessionHub` dostają `reply()` zamiast stałego `maxTokens`; `StreamOptions.thinking` nadpisuje ustawienie adaptera.
+- **Nowe eventy rozmowy `reply.done { messageId, bot, usage?, cut? }` i `reply.removed { messageId }`**, nowa wiadomość WS `reply.retry`. `usage` i `cut` są też w `meta` wiadomości, więc licznik i notka o ucięciu przeżywają przeładowanie.
+- `ModelCaps` ma `maxOut` i `thinking`; modele Claude mają kontekst 1M i odpowiedź do 128k (było wpisane 200k), także gdy zapisany wybór modelu powstał ze starą liczbą. Mock liczy zużycie na oko i respektuje limit. Makieta: `design/mockups/token-menu.html`.
+
 ## 2026-12-12 — plan z milestone'ami w wątku zamiast panelu obok
 
 - Karta planu z etapami (`cards.js`, `planHtml`) żyje w wątku pod wiadomością sima: nagłówek, lista etapów i na dole wiersz z bieżącym krokiem; klik w ten wiersz rozwija kroki pod nim (w dół), klik w tytuł etapu — wymagania. Po końcu zwija się do nagłówka. Panel obok (work) nie otwiera się dla takich planów — także przy `task.waiting`; zgoda pojawia się pod krokiem, który na nią czeka. Pozostałe karty (pojedyncze narzędzia, stary plan) działają jak dotąd.

@@ -28,7 +28,7 @@ sidebar:
 | `apps/chat/public/ui/editor.js`, `public/ui/mentions.js` | [UI](/components/ui/), [Mentions](/contracts/mentions/) |
 | `apps/chat/src/files.ts`, `apps/chat/src/watch.ts`, `public/ui/attach.js`, `public/ui/files.js` | [Pliki rozmowy](/capabilities/files/), [REST](/api/chat-rest/), [UI](/components/ui/) |
 | `apps/chat/src/camera.ts`, `public/cam.html`, `public/ui/camera.js` | [Kamera z telefonu](/capabilities/camera/), [REST](/api/chat-rest/), [Konfiguracja](/development/configuration/), [UI](/components/ui/) |
-| `apps/chat/src/models.ts`, `public/ui/models.js` | [REST](/api/chat-rest/), [UI](/components/ui/), [Konfiguracja](/development/configuration/) |
+| `apps/chat/src/models.ts`, `apps/chat/src/reply.ts`, `public/ui/models.js`, `public/ui/tokens.js` | [REST](/api/chat-rest/), [UI](/components/ui/), [Konfiguracja](/development/configuration/) |
 | `apps/chat/src/agent-link.ts` | [Procesy i komunikacja](/architecture/system/) |
 | `apps/chat/prompts/system.md` | [nativeapi → prompt systemowy](/contracts/nativeapi/#prompt-systemowy) |
 | `apps/chat/public/ui/*` | [UI](/components/ui/), [Desktop → widget](/components/desktop/#widget) |

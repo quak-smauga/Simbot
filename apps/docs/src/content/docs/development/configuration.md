@@ -43,14 +43,16 @@ Lista poniżej powstała z przeszukania kodu (`apps/*/src`, `packages/*/src`, `p
 | `ANTHROPIC_API_KEY` | — | wymagany poza `--mock` |
 | `QWE_CHAT_MODEL` | `claude-sonnet-5-5` | model rozmowy |
 | `QWE_EXECUTOR_MODEL` | `claude-haiku-5-5` | model wykonawczy: computer, pamięć, streszczenia, recapy |
-| `QWE_CHAT_MAX_TOKENS` | `1200` | limit odpowiedzi sima |
-| `QWE_CHAT_THINKING` | `0` | `1` = model myśli przed odpowiedzią (+4000 tokenów) |
+| `QWE_CHAT_MAX_TOKENS` | `1200` | limit jednej odpowiedzi sima — wartość startowa, UI może ją nadpisać |
+| `QWE_CHAT_THINKING` | `0` | `1` = model myśli przed odpowiedzią (+4000 tokenów) — wartość startowa, UI może ją nadpisać |
 | `QWE_PLANNER_MODEL` | = executor | model plannera computera |
 | `QWE_EXECUTOR_DESKTOP_MODEL` | = executor | model decydenta w trybie desktop |
 | `QWE_OLLAMA_URL` | `http://127.0.0.1:11434` | serwer Ollamy (modele lokalne) |
 | `QWE_OLLAMA_NUM_CTX` | `16384` | górny limit kontekstu (`num_ctx`) dla modeli Ollamy — więcej = więcej RAM |
 
 Model wybrany w UI (przycisk pod polem wiadomości, zapis w `settings` pod kluczem `llm`) nadpisuje `QWE_CHAT_MODEL` / `QWE_EXECUTOR_MODEL` i modele z env podawane przez computer (`QWE_PLANNER_MODEL`, `QWE_EXECUTOR_DESKTOP_MODEL`). Pusty wybór (`PUT /api/llm` bez `chat`) = powrót do env. Agent dostaje wybór w `QWE_LLM` (JSON) przy spawnie i przez `POST /api/llm`.
+
+Limit odpowiedzi i myślenie zmienione w UI (menu tokenów obok modelu, `PUT /api/llm/reply`) są w `settings` pod kluczem `reply`: nadpisują `QWE_CHAT_MAX_TOKENS` / `QWE_CHAT_THINKING` we wszystkich rozmowach, od następnej odpowiedzi, bez restartu. „Przywróć z .env” usuwa nadpisanie. Do modelu idzie najwyżej tyle, ile przyjmie (Claude z listy: 128 000 razem z zapasem na myślenie; Ollama: jej kontekst) — ustawiona liczba zostaje.
 
 ## Głos (ElevenLabs)
 

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="pl" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Makieta — tokeny: licznik i limit odpowiedzi</title>
+<style>
+/* Tokeny, .cbox, .cmeta, .mpick i .mmenu przepisane 1:1 z apps/chat/public/ui/app.css. Nowe: .tk* (menu tokenów) i .cut (ucięta odpowiedź). */
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --soft: #f0f0ec; --soft-2: #e9e9e4; --line: #e8e8e4;
+  --ink: #1b1b1a; --ink-2: #5b5b57; --ink-3: #a1a19b; --warn: #d9a531;
+  --shadow: 0 1px 2px rgba(20, 20, 16, 0.05), 0 10px 32px rgba(20, 20, 16, 0.08);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #111211; --panel: #191a19; --soft: #222321; --soft-2: #2a2b29; --line: #2a2b29;
+  --ink: #f1f1ec; --ink-2: #b7b7b0; --ink-3: #6c6c66; --warn: #F2C94C;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 36px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
+.ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ── pasek makiety (nie część aplikacji) ── */
+.lab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; font-size: 12.5px; color: var(--ink-2); border-bottom: 1px dashed var(--line); }
+.lab .sp { flex: 1; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--soft-2); }
+.seg button { padding: 4px 10px; border-radius: 7px; color: var(--ink-2); }
+.seg button.on { background: var(--panel); color: var(--ink); font-weight: 600; }
+
+/* ── wątek ── */
+.timeline { flex: 1; overflow-y: auto; padding: 24px 16px; }
+.tl { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.me { align-self: flex-end; max-width: 78%; background: var(--soft); border-radius: 16px 16px 4px 16px; padding: 9px 14px; }
+.msg b { display: block; font-size: 12.5px; color: var(--ink-2); font-weight: 600; margin-bottom: 2px; }
+.msg p { margin: 0; max-width: 66ch; }
+.empty { margin: 18vh auto 0; color: var(--ink-2); }
+.cut { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.cut button { padding: 4px 11px; border-radius: 8px; background: var(--soft); color: var(--ink); font-weight: 500; }
+.cut button:hover { background: var(--soft-2); }
+
+/* ── composer ── */
+.composer { padding: 6px 12px 10px; position: relative; }
+.cbox { max-width: 780px; margin: 0 auto; display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px 6px 6px 16px; }
+.cbox:focus-within { border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); box-shadow: var(--shadow); }
+.cbox input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 16px; padding: 6px 0; }
+.cbox input::placeholder { color: var(--ink-3); }
+.send { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; flex: none; }
+.cmeta { max-width: 780px; margin: 5px auto 0; display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--ink-3); padding: 0 8px; min-height: 16px; }
+.cmeta__h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cmeta__r { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; flex: none; }
+.mpick { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; margin: -4px -6px 0 0; border-radius: 8px; color: var(--ink-2); font: 12px var(--sans); white-space: nowrap; transition: background 0.15s, color 0.15s; }
+.mpick:hover, .mpick[aria-expanded="true"] { background: var(--soft); color: var(--ink); }
+.mpick .ic { width: 13px; height: 13px; opacity: 0.6; }
+.mpick__t { font-weight: 550; font-variant-numeric: tabular-nums; }
+.mpick.warn .tkring { color: var(--warn); }
+
+.mmenu { position: absolute; bottom: calc(100% - 2px); right: max(12px, calc((100% - 780px) / 2)); z-index: 30; animation: pop 0.22s var(--ease); }
+.mmenu__p { width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; }
+.mmenu__i { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 8px; }
+.mmenu__i:hover { background: var(--soft); }
+.mmenu__l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mmenu__l b { font-weight: 550; font-size: 13.5px; }
+.mmenu__l small { font-size: 11.5px; color: var(--ink-2); }
+.mmenu__i .ic { width: 15px; height: 15px; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+
+/* ── NOWE: menu tokenów ── */
+.tkring { width: 14px; height: 14px; transform: rotate(-90deg); flex: none; }
+.tkring circle { fill: none; stroke: currentColor; stroke-width: 3; }
+.tkring circle:first-child { opacity: 0.22; }
+.tk { width: 320px; padding: 0; font-size: 13.5px; }
+.tk__s { padding: 14px 16px; border-top: 1px solid var(--line); }
+.tk__s:first-child { border-top: 0; }
+.tk__h { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.tk__h > b, .tk__h label { font-weight: 550; }
+.tk__v { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.tk__v b { color: var(--ink); font-weight: 600; }
+.tk__bar { display: flex; height: 6px; margin: 4px 0 10px; border-radius: 4px; background: var(--soft-2); overflow: hidden; }
+.tk__bar i { display: block; height: 100%; min-width: 3px; background: var(--ink); transition: width 0.3s var(--ease); }
+.tk__bar.warn i { background: var(--warn); }
+.tk__rows { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.tk__rows div { display: flex; justify-content: space-between; padding: 1px 0; }
+.tk__rows dd { margin: 0; font-variant-numeric: tabular-nums; }
+.tk__n { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+.tk__n.warn { padding: 7px 9px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.tk__in { width: 96px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: var(--soft); text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; outline: 0; }
+.tk__in:focus { border-color: var(--ink-2); }
+.tk__pre { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin-top: 8px; padding: 2px; border-radius: 9px; background: var(--soft); }
+.tk__pre button { height: 28px; border-radius: 7px; text-align: center; font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tk__pre button:hover { color: var(--ink); }
+.tk__pre button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(20, 20, 16, 0.12); }
+html[data-theme="dark"] .tk__pre button[aria-pressed="true"] { background: #3a3b38; }
+.tk__sw { width: 36px; height: 22px; padding: 2px; border-radius: 999px; background: var(--ink-3); transition: background 0.2s; flex: none; }
+.tk__sw::before { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); transition: transform 0.2s var(--ease); }
+.tk__sw[aria-checked="true"] { background: var(--ink); }
+.tk__sw[aria-checked="true"]::before { transform: translateX(14px); }
+.tk__sw:disabled { opacity: 0.4; cursor: default; }
+.tk__f { display: flex; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+.tk__f button { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+@media (max-width: 680px) {
+  .mmenu { left: 12px; right: 12px; }
+  .mmenu__p { width: 100%; }
+  .cmeta__h { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="lab">
+  <span>Makieta</span>
+  <div class="seg" id="scn"><button data-s="busy">W toku</button><button data-s="fresh">Nowa rozmowa</button><button data-s="cut">Ucięta odpowiedź</button></div>
+  <span class="sp"></span>
+  <button id="theme">Zmień motyw</button>
+</div>
+
+<section class="timeline" id="timeline"><div class="tl" id="tl"></div></section>
+
+<footer class="composer" id="composer">
+  <form class="cbox" id="form">
+    <input id="input" placeholder="Napisz… @ woła sima albo plik" aria-label="Wiadomość" autocomplete="off" />
+    <button class="send" title="Wyślij (Enter)" aria-label="Wyślij"><svg class="ic" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button>
+  </form>
+  <div class="cmeta">
+    <span class="cmeta__h">@ zawoła sima albo plik · Shift+Enter nowa linia</span>
+    <span class="cmeta__r">
+      <button class="mpick" id="tokBtn" type="button" aria-haspopup="dialog" aria-expanded="false"></button>
+      <button class="mpick" id="modelBtn" type="button" aria-haspopup="menu" aria-expanded="false"></button>
+    </span>
+  </div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const CHEV = '<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
+const CHECK = '<svg class="ic" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
+
+// out = maks. max_tokens modelu; think: 'opt' = da się wyłączyć, 'always' = zawsze myśli, 'never' = adapter wyłącza (Ollama)
+const MODELS = [
+  { id: 'sonnet 5.5', label: 'Sonnet 5.5', ctx: 1e6, out: 128000, think: 'opt' },
+  { id: 'haiku 5.5', label: 'Haiku 5.5', ctx: 1e6, out: 128000, think: 'opt' },
+  { id: 'opus 5.5', label: 'Opus 5.5', ctx: 1e6, out: 128000, think: 'always' },
+  { id: 'fable 5.2', label: 'Fable 5.2', ctx: 1e6, out: 128000, think: 'always' },
+  { id: 'gemma3:4b', label: 'gemma3:4b (Ollama)', ctx: 16384, out: 16384, think: 'never' },
+];
+const ENV = { limit: 100000, thinking: true }; // QWE_CHAT_MAX_TOKENS / QWE_CHAT_THINKING = wartości startowe
+const REPLY = 1900;                            // tyle „chce” napisać sim w makiecie
+const S = { model: MODELS[0], limit: ENV.limit, thinking: ENV.thinking, open: null, usage: null, msgs: [] };
+
+const full = n => Math.round(n).toLocaleString('pl-PL', { useGrouping: 'always' });
+const short = n => n >= 1e6 ? (n / 1e6).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + 'M'
+  : n >= 1000 ? (n / 1000).toLocaleString('pl-PL', { maximumFractionDigits: n < 1e5 ? 1 : 0 }) + 'k' : String(Math.round(n));
+const used = () => S.usage ? S.usage.cache + S.usage.fresh + S.usage.output : 0;
+const thinks = () => S.model.think === 'always' || (S.model.think === 'opt' && S.thinking);
+/** Najwyższy limit tekstu: API liczy razem z zapasem na myślenie (+4000). */
+const cap = () => S.model.out - (thinks() ? 4000 : 0);
+const eff = () => Math.min(S.limit, cap());
+const tight = () => used() / S.model.ctx > 0.8;
+
+function renderButtons() {
+  const p = Math.min(1, used() / S.model.ctx), c = 2 * Math.PI * 8;
+  $('tokBtn').classList.toggle('warn', tight());
+  $('tokBtn').title = `W rozmowie: ${full(used())} z ${full(S.model.ctx)} tokenów\nLimit odpowiedzi: ${full(eff())}`;
+  $('tokBtn').innerHTML = `<svg class="tkring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="8" stroke-dasharray="${p ? Math.max(p * c, 2.5) : 0} ${c}"/></svg><span class="mpick__t">${short(used())}</span><span>· limit ${short(eff())}</span>${CHEV}`;
+  $('modelBtn').innerHTML = `<span class="mpick__t">${S.model.id}</span>${CHEV}`;
+  $('tokBtn').setAttribute('aria-expanded', S.open === 'tok');
+  $('modelBtn').setAttribute('aria-expanded', S.open === 'model');
+}
+
+function tokHtml() {
+  const u = S.usage, m = S.model, free = m.ctx - used(), local = m.think === 'never';
+  const presets = local ? [500, 1200, 2000, 4000, 8000] : [1200, 8000, 32000, 100000, cap()];
+  const changed = S.limit !== ENV.limit || S.thinking !== ENV.thinking;
+  const think = { opt: 'Wolniejszy start. Dostaje 4 000 tokenów ponad limit.', always: `${m.label} zawsze myśli, nie da się tego wyłączyć.`, never: 'Przy modelach lokalnych wyłączone.' }[m.think];
+  return `<div class="mmenu__p tk" role="dialog" aria-label="Tokeny">
+    <div class="tk__s">
+      <div class="tk__h"><b>W rozmowie</b><span class="tk__v"><b>${full(used())}</b> z ${short(m.ctx)}</span></div>
+      <div class="tk__bar${tight() ? ' warn' : ''}">${u ? `<i style="width:${Math.min(100, used() / m.ctx * 100)}%"></i>` : ''}</div>
+      ${u ? `<dl class="tk__rows"><div><dt>Wejście z cache</dt><dd>${full(u.cache)}</dd></div><div><dt>Wejście nowe</dt><dd>${full(u.fresh)}</dd></div><div><dt>Ostatnia odpowiedź</dt><dd>${full(u.output)}</dd></div></dl>`
+        : '<p class="tk__n" style="margin:0">Policzymy po pierwszej odpowiedzi.</p>'}
+      ${tight() ? `<p class="tk__n warn">Zostało ${full(free)} tokenów. Model lokalny zacznie gubić początek rozmowy.</p>` : ''}
+    </div>
+    <div class="tk__s">
+      <div class="tk__h"><label for="lim">Limit odpowiedzi</label><input class="tk__in" id="lim" inputmode="numeric" value="${full(eff())}" autocomplete="off" /></div>
+      <div class="tk__pre">${presets.map((n, i) => `<button type="button" data-l="${n}" aria-pressed="${eff() === n}" title="${full(n)}">${!local && i === 4 ? 'Maks.' : short(n)}</button>`).join('')}</div>
+      <p class="tk__n">${S.limit > cap() ? `Ustawione ${full(S.limit)}, ten model przyjmie najwyżej ${full(cap())}.` : 'To sufit jednej odpowiedzi. Płacisz tylko za to, co model napisze.'}</p>
+    </div>
+    <div class="tk__s">
+      <div class="tk__h"><b id="thl">Myślenie przed odpowiedzią</b><button class="tk__sw" id="think" type="button" role="switch" aria-labelledby="thl" aria-checked="${thinks()}"${m.think === 'opt' ? '' : ' disabled'}></button></div>
+      <p class="tk__n" style="margin-top:2px">${think}</p>
+    </div>
+    <div class="tk__f"><span>Działa od następnej odpowiedzi</span>${changed ? '<button type="button" id="reset">Przywróć z .env</button>' : ''}</div>
+  </div>`;
+}
+const modelHtml = () => `<div class="mmenu__p">${MODELS.map((m, i) => `<button class="mmenu__i" type="button" data-m="${i}"><span class="mmenu__l"><b>${m.label}</b><small>${short(m.ctx)} kontekstu</small></span>${m === S.model ? CHECK : ''}</button>`).join('')}</div>`;
+
+function render(focus) {
+  renderButtons();
+  let el = $('menu');
+  if (!S.open) return void el?.remove();
+  if (!el || el.dataset.k !== S.open) { el?.remove(); el = document.createElement('div'); el.id = 'menu'; el.className = 'mmenu'; el.dataset.k = S.open; $('composer').append(el); }
+  el.innerHTML = S.open === 'tok' ? tokHtml() : modelHtml();
+  if (focus) el.querySelector(focus)?.focus();
+}
+function setLimit(n, focus) { if (Number.isFinite(n) && n > 0) S.limit = Math.max(100, Math.min(n, cap())); render(focus); }
+const toggle = k => { S.open = S.open === k ? null : k; render(); };
+$('tokBtn').onclick = e => { e.stopPropagation(); toggle('tok'); };
+$('modelBtn').onclick = e => { e.stopPropagation(); toggle('model'); };
+const commit = el => setLimit(Number(el.value.replace(/\D/g, '')));
+
+$('composer').addEventListener('click', e => {
+  if (!e.target.closest('#menu')) return;
+  e.stopPropagation();
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.l) return setLimit(Number(b.dataset.l), `[data-l="${b.dataset.l}"]`);
+  if (b.dataset.m) { S.model = MODELS[b.dataset.m]; S.open = null; return render(); }
+  if (b.id === 'think') { S.thinking = !S.thinking; return render('#think'); }
+  if (b.id === 'reset') { S.limit = ENV.limit; S.thinking = ENV.thinking; render('#lim'); }
+});
+$('composer').addEventListener('focusin', e => { if (e.target.id === 'lim') e.target.select(); });
+$('composer').addEventListener('change', e => { if (e.target.id === 'lim') commit(e.target); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'lim') { e.preventDefault(); commit(e.target); $('lim').focus(); }
+  if (e.key === 'Escape' && S.open) { const b = $(S.open === 'tok' ? 'tokBtn' : 'modelBtn'); S.open = null; render(); b.focus(); }
+});
+document.addEventListener('click', () => { if (S.open) { S.open = null; render(); } });
+
+// ── wątek ──
+const TEXT = 'Porównałam trzy oferty. Najtaniej wychodzi druga, ale umowa jest na dwa lata. Trzecia kosztuje 12 zł więcej miesięcznie i można z niej zrezygnować w każdej chwili, więc przy Twoim planie przeprowadzki wybrałabym ją.';
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function thread() {
+  $('tl').innerHTML = S.msgs.length ? S.msgs.map(m => m.me ? `<div class="me">${esc(m.me)}</div>`
+    : `<div class="msg"><b>Sima</b><p>${m.cut ? TEXT.slice(0, 118) + '…' : TEXT}</p>${m.cut ? `<div class="cut"><span>Ucięte na limicie ${full(m.cut)} tokenów.</span><button type="button" data-fix>Ustaw limit 8 000 i powtórz</button></div>` : ''}</div>`).join('')
+    : '<div class="empty">Nowa rozmowa</div>';
+  $('timeline').scrollTop = 1e6;
+}
+function reply() {
+  const out = Math.min(REPLY, eff()), prev = used();
+  S.usage = { cache: prev || 5200, fresh: 240, output: out };
+  S.msgs.push({ sim: 1, cut: out < REPLY ? eff() : 0 });
+  thread(); render();
+}
+$('form').onsubmit = e => { e.preventDefault(); const v = $('input').value.trim(); if (!v) return; $('input').value = ''; S.msgs.push({ me: v }); reply(); };
+$('tl').onclick = e => {
+  if (!e.target.closest('[data-fix]')) return;
+  S.limit = 8000; S.msgs.pop(); S.usage.output = 0; reply();
+};
+function scenario(s) {
+  S.model = MODELS[0]; S.limit = s === 'cut' ? 1200 : ENV.limit; S.thinking = ENV.thinking;
+  S.msgs = s === 'fresh' ? [] : [{ me: 'Porównaj te trzy oferty internetu i powiedz, którą brać.' }, { sim: 1, cut: s === 'cut' ? 1200 : 0 }];
+  S.usage = s === 'fresh' ? null : { cache: 11840, fresh: 620, output: s === 'cut' ? 1200 : REPLY };
+  for (const b of $('scn').children) b.classList.toggle('on', b.dataset.s === s);
+  thread(); render();
+}
+$('scn').onclick = e => { const s = e.target.dataset.s; if (s) { e.stopPropagation(); scenario(s); } };
+$('theme').onclick = e => { e.stopPropagation(); const d = document.documentElement.dataset; d.theme = d.theme === 'dark' ? 'light' : 'dark'; };
+S.open = 'tok';
+scenario('busy');
+</script>
+</body>
+</html>

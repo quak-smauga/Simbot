@@ -70,8 +70,9 @@ Wybór z przycisku modelu pod polem wiadomości. Zapis w `settings` (`llm`), prz
 
 | Metoda | Ścieżka | Body | Opis |
 |---|---|---|---|
-| `GET` | `/api/llm` | — | `{ mock, selection, chat, tools, anthropic: { available, models[] }, ollama: { url, installed, running, version?, models[] } }`. `chat` / `tools` = `ModelCaps` (`provider`, `model`, `vision`, `ctx`, `mock`). Model Ollamy: `id`, `size`, `params`, `family`, `vision`, `ctx` |
+| `GET` | `/api/llm` | — | `{ mock, selection, chat, tools, reply, anthropic: { available, models[] }, ollama: { url, installed, running, version?, models[] } }`. `chat` / `tools` = `ModelCaps` (`provider`, `model`, `vision`, `ctx`, `maxOut`, `thinking`, `mock`), `reply` = `ReplyView` (niżej). Model Ollamy: `id`, `size`, `params`, `family`, `vision`, `ctx` |
 | `PUT` | `/api/llm` | `{ chat: { provider, model }, tools?: { provider, model } \| null }` | zapisuje wybór; `tools` puste = ten sam model. Sprawdza, czy model istnieje (Ollama: `/api/show`; Claude: klucz API). Bez `chat` = powrót do env → `{ selection, chat, tools }` |
+| `PUT` | `/api/llm/reply` | `{ maxTokens?: number \| null, thinking?: boolean \| null }` | limit odpowiedzi (całkowity, od 100) i myślenie; zmienia tylko podane pola, `null` = z powrotem wartość z env → `ReplyView`: `{ maxTokens, thinking, cap, reserve, env, changed }` (`cap` = najwyższy limit obecnego modelu, `reserve` = zapas na myślenie ponad limit) |
 | `POST` | `/api/llm/ollama/start` | — | uruchamia Ollamę (`open -a Ollama` na macu, inaczej `ollama serve`), czeka do 15 s. Tylko z UI |
 | `POST` | `/api/llm/ollama/pull` | `{ model }` | pobiera model; odpowiedź NDJSON: `{ status, total?, completed? }` … `{ done: true }` albo `{ error }`. Tylko z UI |
 

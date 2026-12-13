@@ -59,7 +59,7 @@ interface LlmAdapter {
 
 ```ts
 interface SwitchableLlm extends LlmAdapter {
-  caps(slot: "chat" | "tools"): ModelCaps;      // { provider, model, vision, ctx?, mock }
+  caps(slot: "chat" | "tools"): ModelCaps;      // { provider, model, vision, ctx?, maxOut?, thinking, mock }
   select(sel: LlmSelection | null): void;       // wybór z UI; null = modele z env
   selection(): LlmSelection | null;
   readonly ollama: OllamaClient;
@@ -73,7 +73,8 @@ interface LlmSlot { provider: "anthropic" | "ollama"; model: string; vision?: bo
 - Z wyborem z UI: model slotu wygrywa z `opts.model` wołającego (inaczej model z env trafiłby do API innego dostawcy).
 - `Turn.parts` może zawierać `Media` (`{ kind: "image" | "pdf", data, mime, name? }`): Anthropic → blok `image` / `document`, Ollama → `images` (base64); PDF-ów Ollama nie czyta (zostaje notka).
 - `JsonOptions.image` — jeden obraz do ostatniej wiadomości (computer). Slot `tools` bez vision → obraz pomijany.
-- Anthropic: `cache_control` na prompcie systemowym i ostatniej wiadomości; `QWE_CHAT_THINKING=1` — model myśli przed odpowiedzią (limit +4000 tokenów).
+- Anthropic: `cache_control` na prompcie systemowym i ostatniej wiadomości; `StreamOptions.thinking` (puste = `QWE_CHAT_THINKING`) — model myśli przed odpowiedzią, a limit dostaje zapas (`thinkingReserve()`: 4000). `max_tokens` nie przekracza `maxOut` modelu z `ANTHROPIC_MODELS` (kontekst 1M, odpowiedź 128k).
+- `ModelCaps.thinking`: `optional` · `always` (Opus 5.5, Fable: wyłączenie tylko skraca myślenie) · `none` (Ollama). `ctx` Ollamy jest już przycięty do `QWE_OLLAMA_NUM_CTX`.
 - Ollama: `POST /api/chat` (stream NDJSON albo `format: "json"`), `num_ctx` = min(kontekst modelu, `QWE_OLLAMA_NUM_CTX`), `stop` z `stopSequences`, `think: false` dla modeli z capability `thinking`. Capabilities i kontekst z `POST /api/show` (cache w procesie). Gdy serwer nie odpowiada — błąd „Ollama nie odpowiada pod … — uruchom ją”.
 
 ## Command router

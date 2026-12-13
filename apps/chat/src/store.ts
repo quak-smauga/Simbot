@@ -202,6 +202,9 @@ export class Store {
     this.touch(sessionId);
     return row;
   }
+  deleteMessage(id: string) {
+    this.db.prepare("DELETE FROM messages WHERE id = ?").run(id);
+  }
   /** Cała rozmowa (do UI), w kolejności zapisu. */
   messages(sessionId: string): MessageRow[] {
     return this.db.prepare("SELECT * FROM messages WHERE session_id = ? ORDER BY rowid ASC").all(sessionId) as unknown as MessageRow[];

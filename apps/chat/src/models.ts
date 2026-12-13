@@ -2,17 +2,19 @@
 // w chat serverze i w agencie (AgentLink.setLlm).
 //   GET  /api/llm                     wybór + dostawcy: Claude (lista stała, czy jest klucz) i Ollama (status, modele z capabilities)
 //   PUT  /api/llm                     { chat: {provider, model}, tools?: {provider, model} | null }  (tools puste = ten sam model)
+//   PUT  /api/llm/reply               { maxTokens?: number | null, thinking?: boolean | null }  limit odpowiedzi i myślenie (null = z env) — patrz reply.ts
 //   POST /api/llm/ollama/start        uruchom Ollamę (aplikacja na macu albo `ollama serve`)
 //   POST /api/llm/ollama/pull         { model } → NDJSON z postępem: {status,total?,completed?} … {done:true} | {error}
 // Start i pull tylko z naszego UI (fromOwnUi) — to uruchamia procesy i ściąga gigabajty.
 import { ANTHROPIC_MODELS, json, readJson, type LlmProvider, type LlmSelection, type LlmSlot, type Router, type SwitchableLlm } from "@qwe/core";
 import type { AgentLink } from "./agent-link.js";
 import { fromOwnUi } from "./mcp.js";
+import type { ReplySettings } from "./reply.js";
 import type { Store } from "./store.js";
 
 export const LLM_SETTING = "llm";
 
-export function registerModelRoutes(r: Router, d: { llm: SwitchableLlm; store: Store; link: AgentLink; hasAnthropicKey: boolean; mock: boolean; log: (level: "info" | "warn" | "error", m: string) => void }) {
+export function registerModelRoutes(r: Router, d: { llm: SwitchableLlm; store: Store; link: AgentLink; reply: ReplySettings; hasAnthropicKey: boolean; mock: boolean; log: (level: "info" | "warn" | "error", m: string) => void }) {
   const { llm, store, link } = d;
 
   r.get("/api/llm", async (_q, res) => {
@@ -23,6 +25,7 @@ export function registerModelRoutes(r: Router, d: { llm: SwitchableLlm; store: S
       selection: llm.selection(),
       chat: llm.caps("chat"),
       tools: llm.caps("tools"),
+      reply: d.reply.view(),
       anthropic: { available: d.hasAnthropicKey, models: ANTHROPIC_MODELS.map((m) => ({ ...m, vision: true })) },
       ollama: { ...status, models: models.map((m) => ({ id: m.id, label: m.id, size: m.size, params: m.params, family: m.family, vision: m.vision, ctx: m.ctx })) },
     });
@@ -45,6 +48,16 @@ export function registerModelRoutes(r: Router, d: { llm: SwitchableLlm; store: S
       const t = llm.caps("tools");
       d.log("info", `[llm] rozmowa: ${c.provider}/${c.model} · zadania: ${t.provider}/${t.model}${t.vision ? "" : " (bez obrazów)"}`);
       json(res, { selection: llm.selection(), chat: c, tools: t });
+    } catch (e) {
+      json(res, { error: (e as Error).message }, 400);
+    }
+  });
+
+  r.put("/api/llm/reply", async (q, res) => {
+    try {
+      const v = d.reply.update(await readJson<{ maxTokens?: number | null; thinking?: boolean | null }>(q));
+      d.log("info", `[llm] limit odpowiedzi: ${v.maxTokens} · myślenie: ${v.thinking ? "tak" : "nie"}${v.changed ? "" : " (z env)"}`);
+      json(res, v);
     } catch (e) {
       json(res, { error: (e as Error).message }, 400);
     }
@@ -102,6 +115,6 @@ export function registerModelRoutes(r: Router, d: { llm: SwitchableLlm; store: S
     if (s.provider !== "anthropic") throw new Error(`nieznany dostawca: ${s.provider}`);
     if (!/^claude-[\w.-]+$/.test(model)) throw new Error(`nieznany model Claude: ${model}`);
     if (!d.hasAnthropicKey && !d.mock) throw new Error("brak ANTHROPIC_API_KEY — Claude niedostępny");
-    return { provider: "anthropic", model, vision: true, ctx: ANTHROPIC_MODELS.find((m) => m.id === model)?.ctx ?? 200_000 };
+    return { provider: "anthropic", model, vision: true, ctx: ANTHROPIC_MODELS.find((m) => m.id === model)?.ctx };
   }
 }

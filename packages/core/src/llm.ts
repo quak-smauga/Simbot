@@ -30,6 +30,8 @@ export interface StreamOptions {
   tail?: string;
   /** Cache także historii: cache_control na ostatniej wiadomości (kolejna tura czyta prefiks z cache). */
   cacheHistory?: boolean;
+  /** Myślenie przed odpowiedzią w tej turze; puste = ustawienie adaptera (`LlmConfig.chatThinking`). */
+  thinking?: boolean;
 }
 export interface JsonOptions {
   model?: string;
@@ -64,9 +66,15 @@ export interface ModelCaps {
   provider: LlmProvider;
   model: string;
   vision: boolean;
+  /** Kontekst, z którego model naprawdę korzysta (Ollama: przycięty do QWE_OLLAMA_NUM_CTX). */
   ctx?: number;
+  /** Najdłuższa odpowiedź razem z zapasem na myślenie (tokeny); brak = nie wiemy. */
+  maxOut?: number;
+  thinking: ThinkingMode;
   mock: boolean;
 }
+/** optional = da się wyłączyć · always = model myśli zawsze, wyłączenie tylko skraca · none = bez myślenia (Ollama). */
+export type ThinkingMode = "optional" | "always" | "none";
 
 export interface LlmAdapter {
   readonly mock: boolean;
@@ -100,12 +108,12 @@ export interface SwitchableLlm extends LlmAdapter {
   readonly ollama: OllamaClient;
 }
 
-/** Wszystkie modele Claude widzą obrazy i czytają PDF; kontekst 200k. */
-export const ANTHROPIC_MODELS: { id: string; label: string; ctx: number }[] = [
-  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", ctx: 200_000 },
-  { id: "claude-haiku-5-5", label: "Haiku 5.5", ctx: 200_000 },
-  { id: "claude-opus-5-5", label: "Opus 5.5", ctx: 200_000 },
-  { id: "claude-fable-5-2", label: "Fable 5.2", ctx: 200_000 },
+/** Wszystkie modele Claude widzą obrazy i czytają PDF; kontekst 1M, odpowiedź do 128k tokenów (razem z myśleniem). */
+export const ANTHROPIC_MODELS: { id: string; label: string; ctx: number; maxOut: number }[] = [
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", ctx: 1_000_000, maxOut: 128_000 },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5", ctx: 1_000_000, maxOut: 128_000 },
+  { id: "claude-opus-5-5", label: "Opus 5.5", ctx: 1_000_000, maxOut: 128_000 },
+  { id: "claude-fable-5-2", label: "Fable 5.2", ctx: 1_000_000, maxOut: 128_000 },
 ];
 
 export function createLlm(cfg: LlmConfig, mockFns?: Partial<Pick<LlmAdapter, "stream" | "json">>): SwitchableLlm {
@@ -123,7 +131,13 @@ export function createLlm(cfg: LlmConfig, mockFns?: Partial<Pick<LlmAdapter, "st
   const isMock = (s: LlmSlot) => !!cfg.mock || (s.provider === "anthropic" && !claude);
   const caps = (name: LlmSlotName): ModelCaps => {
     const s = slot(name);
-    return { provider: s.provider, model: s.model, vision: s.provider === "anthropic" ? true : !!s.vision, ctx: s.ctx, mock: isMock(s) };
+    if (s.provider === "ollama") {
+      const ctx = Math.min(s.ctx ?? ollama.maxCtx, ollama.maxCtx);
+      return { provider: s.provider, model: s.model, vision: !!s.vision, ctx, maxOut: ctx, thinking: "none", mock: isMock(s) };
+    }
+    // limity z listy, nie z zapisanego wyboru — ten mógł powstać, gdy lista miała inne liczby
+    const known = ANTHROPIC_MODELS.find((m) => m.id === s.model);
+    return { provider: s.provider, model: s.model, vision: true, ctx: known?.ctx ?? s.ctx, maxOut: known?.maxOut, thinking: ALWAYS_THINKS.test(s.model) ? "always" : "optional", mock: isMock(s) };
   };
 
   return {
@@ -161,12 +175,14 @@ function anthropicLlm(cfg: LlmConfig, client: Anthropic): Pick<LlmAdapter, "stre
       let text = "";
       const model = opts.model ?? cfg.chatModel;
       // rozmowa: domyślnie bez myślenia (szybszy start odpowiedzi, a myślenie nie zjada limitu tekstu);
-      // QWE_CHAT_THINKING=1 → model myśli (adaptive), a limit dostaje zapas na myślenie
-      const think = cfg.chatThinking ? { params: {}, extraTokens: 4000 } : noThinking(model);
+      // włączone (menu tokenów w UI albo QWE_CHAT_THINKING=1) → model myśli (adaptive), a limit dostaje zapas na myślenie
+      const on = opts.thinking ?? cfg.chatThinking ?? false;
+      const think = { params: on ? {} : noThinking(model).params, extraTokens: thinkingReserve(model, on) };
+      const want = (opts.maxTokens ?? 1200) + think.extraTokens;
       const s = client.messages.stream(
         {
           model,
-          max_tokens: (opts.maxTokens ?? 1200) + think.extraTokens,
+          max_tokens: Math.min(want, ANTHROPIC_MODELS.find((m) => m.id === model)?.maxOut ?? want),
           ...(think.params as object),
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }, ...(opts.systemExtra ? [{ type: "text" as const, text: opts.systemExtra }] : [])],
           messages: toMessages(history, opts),
@@ -209,6 +225,10 @@ function anthropicLlm(cfg: LlmConfig, client: Anthropic): Pick<LlmAdapter, "stre
   };
 }
 
+const ALWAYS_THINKS = /opus-5-5|fable|mythos/;
+/** Zapas na myślenie doliczany do limitu odpowiedzi rozmowy. */
+export const thinkingReserve = (model: string, on: boolean): number => (on ? 4000 : noThinking(model).extraTokens);
+
 /**
  * Krótkie zadania JSON (pamięć, streszczenia, executor) nie potrzebują myślenia — a na nowszych modelach jest ono domyślnie
  * włączone i zjada `max_tokens` (np. Haiku 5.5: 400 tokenów na myślenie → pusta odpowiedź). Każda rodzina wyłącza je inaczej:
@@ -217,7 +237,7 @@ function anthropicLlm(cfg: LlmConfig, client: Anthropic): Pick<LlmAdapter, "stre
  *   reszta (Haiku, Sonnet 5, Opus ≤5, 4.x) — `disabled`
  */
 function noThinking(model: string): { params: Record<string, unknown>; extraTokens: number } {
-  if (/opus-5-5|fable|mythos/.test(model)) return { params: { output_config: { effort: "low" } }, extraTokens: 3000 };
+  if (ALWAYS_THINKS.test(model)) return { params: { output_config: { effort: "low" } }, extraTokens: 3000 };
   if (/sonnet-5-5/.test(model)) return { params: { thinking: { type: "between_tools" } }, extraTokens: 0 };
   return { params: { thinking: { type: "disabled" } }, extraTokens: 0 };
 }
@@ -293,7 +313,7 @@ function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<
   return {
     stream:
       over.stream ??
-      (async (_system, history, onDelta) => {
+      (async (system, history, onDelta, opts) => {
         const whole = history[history.length - 1]?.content ?? "";
         // tura usera może być sklejona z wypowiedziami innych simów („@x: …”) — mock patrzy na ostatni akapit
         const last = whole.includes("<nativeresult") ? whole : (whole.split(/\n\n+/).pop() ?? whole).replace(/^@[a-z0-9-]+:\s*/i, "").replace(/@[a-z0-9-]+\.[a-z]+/gi, "").trim();
@@ -332,11 +352,17 @@ function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<
         } else {
           text = `Słyszę: ${last}. Tryb mock, więc odpowiadam na sucho, ale za to natychmiast.`;
         }
+        // zużycie na oko (4 znaki ≈ token) i limit jak w API — żeby licznik i ucięta odpowiedź dały się obejrzeć bez klucza
+        const tokens = (s: string) => Math.ceil(s.length / 4);
+        const limit = opts?.maxTokens ?? Infinity;
+        const cut = tokens(text) > limit;
+        if (cut) text = text.slice(0, limit * 4);
         for (const w of text.split(/(?<=\s)/)) {
           onDelta(w);
           await new Promise((r) => setTimeout(r, 25));
         }
-        return { text: text.replace("</nativeapi>", ""), stopReason: text.includes("<nativeapi>") ? "stop_sequence" : "end_turn", usage: { input: 0, output: 0 } };
+        const usage: LlmUsage = { input: tokens(whole), output: tokens(text), cacheRead: tokens(system) + history.slice(0, -1).reduce((n, t) => n + tokens(t.content), 0) };
+        return { text: text.replace("</nativeapi>", ""), stopReason: cut ? "max_tokens" : text.includes("<nativeapi>") ? "stop_sequence" : "end_turn", usage };
       }),
     json:
       over.json ??

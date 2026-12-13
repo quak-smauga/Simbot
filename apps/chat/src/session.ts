@@ -16,11 +16,12 @@ import { CAMERA_TOOLS, camera, runCameraTool } from "./camera.js";
 import { viewPlace } from "@qwe/sandbox";
 import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, listAll, resolveScope, runFileTool } from "./files.js";
 import { UNDERSTAND_TOOLS, runUnderstand, understandInput } from "./understand.js";
+import type { ReplyConfig } from "./reply.js";
 import type { AgentState, ChatBus, ChatEvents } from "./events.js";
 import { CHAIN_DEFAULT, TOOLS_DEFAULT, TOOLS_TASK, type Store } from "./store.js";
 
 /** Eventy, których nie zapisujemy do bazy (za częste albo bez wartości przy odtwarzaniu). */
-const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit"]);
+const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "reply.done", "reply.removed", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit"]);
 /** Z agent servera zapisujemy to, co UI odtwarza jako karty — także plan i etapy computer.run (bez nich panel po przeładowaniu gubił plan). */
 const PERSIST_AGENT = /^(task\.|process\.(started|exited|denied|unavailable)|plan\.|step\.|milestone\.|unit\.|req\.|data\.produced|computer\.(started|needs_user|completed|failed|cancelled|action|observation|note|loop|plan|stage|resumed|verify)|web\.(started|completed|step|search|read)|tool\.|hello\.)/;
 /** sim → sim → sim: tyle maks. ogniw po wiadomości usera. */
@@ -34,7 +35,8 @@ export interface SessionDeps {
   link: AgentLink;
   voice: VoiceConfig;
   bots: BotRegistry;
-  maxTokens: number;
+  /** Limit odpowiedzi i myślenie — funkcja, bo user zmienia je w trakcie rozmowy (menu tokenów). */
+  reply: () => ReplyConfig;
   /** Katalog danych — folder rozmowy z plikami to <dataDir>/sessions/<id>/files. */
   dataDir: string;
   /** Kroczące streszczenie rozmowy (po turze, w tle). */
@@ -232,7 +234,7 @@ export class ChatSession {
         room: () => (this.members.length > 1 ? this.members : null),
         mark: (text, from) => this.mark(text, from),
         voice: () => this.d.bots.get(bot)?.manifest.look?.voice ?? "",
-        maxTokens: this.d.maxTokens,
+        reply: this.d.reply,
         // pamięć zapisujemy raz na cały przebieg (wiadomość usera + łańcuch simów), nie po każdej wypowiedzi — patrz runQueue
         onTurnDone: () => void this.spoke.add(bot),
       });
@@ -262,7 +264,7 @@ export class ChatSession {
   }
   /** Co potrafi model rozmowy (obrazy, PDF) — od tego zależy, jak pliki trafiają do kontekstu. */
   chatCaps() {
-    return this.d.llm.caps?.("chat") ?? { provider: "anthropic" as const, model: "", vision: true, mock: this.d.llm.mock };
+    return this.d.llm.caps?.("chat") ?? { provider: "anthropic" as const, model: "", vision: true, thinking: "optional" as const, mock: this.d.llm.mock };
   }
   get activeTaskId(): string | null {
     return this.current?.activeTaskId ?? this.taskId;
@@ -365,6 +367,23 @@ export class ChatSession {
     const run = async () => {
       this.d.store.addMessage(this.id, "tool", bot, "(user kliknął „Kontynuuj” — masz nowy budżet narzędzi, pracuj dalej od miejsca, w którym stanąłeś)");
       await this.runQueue([{ name: bot, action: "task", by: this.d.bots.getUser().slug, joined: false }], "typed");
+    };
+    this.busy = this.busy.then(run, run);
+  }
+
+  /** „Powtórz” pod uciętą odpowiedzią: wyrzuca ją i ten sam sim odpowiada jeszcze raz (zwykle już z wyższym limitem). Tylko ostatnia wiadomość rozmowy. */
+  retryReply(messageId: string) {
+    const run = async () => {
+      const { store } = this.d;
+      const last = store.messagesSince(this.id, store.lastSeq(this.id) - 1).at(-1);
+      const cut = last?.meta ? (JSON.parse(last.meta) as { cut?: unknown }).cut : undefined;
+      if (!last || last.id !== messageId || last.role !== "assistant" || !cut || !this.members.includes(last.author)) {
+        this.bus.emit("log", { level: "warn", message: "tej odpowiedzi nie da się już powtórzyć — rozmowa poszła dalej" });
+        return;
+      }
+      store.deleteMessage(messageId);
+      this.bus.emit("reply.removed", { messageId });
+      await this.runQueue([{ name: last.author, action: "ask", by: this.d.bots.getUser().slug, joined: false }], "typed");
     };
     this.busy = this.busy.then(run, run);
   }

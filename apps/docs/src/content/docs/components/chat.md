@@ -12,6 +12,7 @@ sources:
   - apps/chat/src/bots.ts
   - apps/chat/src/agent-link.ts
   - apps/chat/src/models.ts
+  - apps/chat/src/reply.ts
   - apps/chat/src/files.ts
   - apps/chat/src/camera.ts
 ---
@@ -49,6 +50,7 @@ flowchart TB
 | `recall.ts` | Recap rozmów po ciszy, przegląd zaległych, lokalne narzędzie `memory.search`. |
 | `understand.ts` | Lokalne narzędzie `<understand />`: prośba + rozmowa + pamięć + pliki → `TaskUnderstanding` (jedno wywołanie `llm.json`, prompt `prompts/understand.md`). Zob. [understand](/capabilities/understand/). |
 | `models.ts` | Wybór modeli: `GET/PUT /api/llm`, start Ollamy, pobieranie modeli; zapis w `settings["llm"]`, przekazanie agentowi (`AgentLink.setLlm`). |
+| `reply.ts` | Limit odpowiedzi i myślenie (`ReplySettings`): env jako start, nadpisanie z UI w `settings["reply"]`, czytane przy każdym wywołaniu modelu. Także zużycie (`usageView`) i powód ucięcia (`cutOf`) zapisywane w `meta` wiadomości. |
 | `files.ts` | Folder plików rozmowy (`<data>/sessions/<id>/files`, z podfolderami): zapis, lista (`listDir`, `listAll`), nowy folder, przeniesienie, usunięcie, wymiary obrazów, `@[ścieżka]` (`resolveScope`), pliki w kontekście (budżet), narzędzia `files.list` / `files.read` / `files.look`. Zob. [Pliki rozmowy](/capabilities/files/). |
 | `preview.ts` | Podgląd miejsca pracy terminala po HTTP na osobnym porcie (`QWE_PREVIEW_PORT`): `GET /<rozmowa>/<ścieżka>` — tylko odczyt, tylko loopback. Zob. [process.exec](/capabilities/process/). |
 | `camera.ts` | Kamera z telefonu: osobny serwer HTTPS z tokenem (`QWE_CAM_PORT`), ostatnia klatka w pamięci, narzędzie `camera.look`. Zob. [Kamera z telefonu](/capabilities/camera/). |

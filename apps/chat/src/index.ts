@@ -16,13 +16,14 @@
 //   POST   /api/sessions/:id/files/{mkdir,move,delete,open}   panel plików: nowy folder, zmiana nazwy / przeniesienie,
 //          usunięcie, „Pokaż w Finderze” (tylko z naszego UI)
 //   GET    /api/mcp · PUT/DELETE /api/mcp/:name · POST /api/mcp/:name/reconnect   serwery MCP (tylko z naszego UI)
-//   GET/PUT /api/llm · POST /api/llm/ollama/start|pull   wybór modeli (rozmowa / zadania), Ollama: status, modele, pobieranie
+//   GET/PUT /api/llm · PUT /api/llm/reply · POST /api/llm/ollama/start|pull   wybór modeli (rozmowa / zadania), Ollama: status, modele, pobieranie
 //   GET    /api/agent/status          czy agent żyje
 //   GET    /api/screenshots/:id       proxy do agenta (UI nie musi znać jego adresu)
 //   GET    /api/camera · POST /api/camera { on }   kamera z telefonu: stan, adres, kod QR (tylko z naszego UI)
 //   GET    /api/camera/frame          ostatnia klatka (podgląd)
 //   (osobny serwer HTTPS na QWE_CAM_PORT dla telefonu — patrz camera.ts)
 //   WS     /ws?session=<id>|lobby
+import { ReplySettings } from "./reply.js";
 import { reconcileTasks } from "./reconcile.js";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -53,13 +54,14 @@ const log = (level: "info" | "warn" | "error", message: string) => console[level
 const store = new Store(cfg.dataDir);
 // wybór modeli z UI (settings "llm") nadpisuje env; agent dostaje go przy starcie i po każdej zmianie
 const llm = createLlm({ apiKey: cfg.anthropicKey, chatModel: cfg.chatModel, executorModel: cfg.executorModel, mock: cfg.mock, chatThinking: cfg.chatThinking, ollamaUrl: cfg.ollamaUrl, ollamaNumCtx: cfg.ollamaNumCtx, selection: store.getSetting<LlmSelection | null>(LLM_SETTING, null) });
+const reply = new ReplySettings(store, llm, { maxTokens: cfg.chatMaxTokens, thinking: cfg.chatThinking });
 const bots = new BotRegistry(cfg.agentsDir, cfg.defaultAgent, llm);
 const voiceCfg = voiceConfigFromEnv(process.env, cfg.mock);
 bots.setUser(store.getSetting<UserProfile>("me", DEFAULT_USER));
 // wspólna pamięć o userze (dla wszystkich simów) — w settings
 bots.setUserMemoryStore({ get: () => store.getSetting<string[]>("me.memory", []), set: (lines) => store.setSetting("me.memory", lines) });
 bots.setDataDir(cfg.dataDir);
-const hub = new SessionHub(store, llm, voiceCfg, bots, cfg.chatMaxTokens, cfg.mock, { url: cfg.agentUrl, mode: cfg.agentMode, port: cfg.agentPort, host: cfg.host, mock: cfg.mock, dev: DEV, log, llm: () => llm.selection() }, cfg.dataDir);
+const hub = new SessionHub(store, llm, voiceCfg, bots, () => reply.current(), cfg.mock, { url: cfg.agentUrl, mode: cfg.agentMode, port: cfg.agentPort, host: cfg.host, mock: cfg.mock, dev: DEV, log, llm: () => llm.selection() }, cfg.dataDir);
 
 const r = new Router();
 const bad = (res: Parameters<typeof json>[0], e: unknown, code = 400) => json(res, { error: (e as Error).message }, code);
@@ -186,7 +188,7 @@ r.delete("/api/workflows/:id", (q, res) => {
 
 // ───────── serwery MCP ─────────
 registerMcpRoutes(r, { dataDir: cfg.dataDir, bots, link: hub.link, log });
-registerModelRoutes(r, { llm, store, link: hub.link, hasAnthropicKey: !!cfg.anthropicKey, mock: cfg.mock, log });
+registerModelRoutes(r, { llm, store, link: hub.link, reply, hasAnthropicKey: !!cfg.anthropicKey, mock: cfg.mock, log });
 
 // ───────── agent ─────────
 r.get("/api/agent/status", async (_q, res) => {

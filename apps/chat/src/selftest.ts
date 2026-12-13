@@ -8,6 +8,7 @@ import { cleanRel, fileInfo, fileParts, listAll, listDir, makeDir, movePath, rea
 import { FilesWatch } from "./watch.js";
 import { createLlm, parseNativeBlock, type LlmAdapter } from "@qwe/core";
 import type { MessageRow } from "./store.js";
+import { ReplySettings, cutOf, usageView } from "./reply.js";
 import { INTERRUPTED, openTasks, reconcileTasks } from "./reconcile.js";
 import { mockUnderstanding, normalizeUnderstanding, runUnderstand, understandInput, understandingText, understandMaterial, UNDERSTAND } from "./understand.js";
 
@@ -99,6 +100,40 @@ await test("understand: mock sima woła <understand />, a po wyniku odpowiada in
   assert.match(await say(ready), /^Rozumiem tak: Chodzi o: przygotuj nową sekcję/);
   const ask = (await runUnderstand(llm, { name: "understand", args: { _: "" } }, () => understandInput({ ...base, messages: [msg("user", "Kacper", "zrób to")] }))).text;
   assert.match(await say(ask), /^Zanim zacznę: Co dokładnie mam zrobić/);
+});
+
+await test("limit odpowiedzi: env jako start, zmiana z UI działa od razu, null wraca do env, limit przycięty do modelu", () => {
+  const db = new Map<string, unknown>();
+  const store = { getSetting: <T,>(k: string, f: T) => (db.has(k) ? (db.get(k) as T) : f), setSetting: (k: string, v: unknown) => void db.set(k, v) };
+  const llm = createLlm({ chatModel: "claude-sonnet-5-5", executorModel: "x", mock: true, ollamaNumCtx: 16384 });
+  const r = new ReplySettings(store, llm, { maxTokens: 100_000, thinking: true });
+  assert.deepEqual(r.view(), { maxTokens: 100_000, thinking: true, cap: 124_000, reserve: 4000, env: { maxTokens: 100_000, thinking: true }, changed: false });
+  r.update({ maxTokens: 8000 });
+  assert.deepEqual(r.current(), { maxTokens: 8000, thinking: true });
+  r.update({ thinking: false });
+  assert.deepEqual([r.view().maxTokens, r.view().cap, r.view().changed], [8000, 128_000, true]);
+  assert.throws(() => r.update({ maxTokens: 5 }));
+  assert.throws(() => r.update({ maxTokens: 1.5 }));
+  assert.equal(r.update({ maxTokens: null, thinking: null }).changed, false);
+  llm.select({ chat: { provider: "ollama", model: "gemma3", ctx: 131_072 } });
+  assert.equal(llm.caps("chat").ctx, 16384, "kontekst Ollamy = num_ctx, nie maksimum modelu");
+  assert.deepEqual([r.view().maxTokens, r.current().maxTokens], [100_000, 16384], "ustawienie zostaje, do modelu idzie przycięte");
+  llm.select({ chat: { provider: "anthropic", model: "claude-opus-5-5", ctx: 200_000 } });
+  assert.deepEqual([llm.caps("chat").ctx, llm.caps("chat").thinking], [1_000_000, "always"], "stary zapisany wybór nie trzyma starych limitów");
+});
+
+await test("ucięta odpowiedź: limit albo kontekst (Ollama); zużycie z zapisem do cache jako nowe wejście; mock tnie na limicie", async () => {
+  const u = { input: 10, output: 50, cacheRead: 100, cacheWrite: 5 };
+  assert.deepEqual(usageView(u), { cache: 100, fresh: 15, output: 50 });
+  assert.equal(usageView({ input: 0, output: 0 }), undefined);
+  const local = { provider: "ollama" as const, model: "g", vision: false, thinking: "none" as const, mock: false };
+  assert.equal(cutOf("end_turn", u, 50), undefined);
+  assert.deepEqual(cutOf("max_tokens", u, 50), { limit: 50, reason: "limit" });
+  assert.deepEqual(cutOf("max_tokens", u, 4000, local), { limit: 4000, reason: "context" });
+  const llm = createLlm({ chatModel: "x", executorModel: "x", mock: true });
+  const r = await llm.stream("", [{ role: "user", content: "abc ".repeat(20) }], () => {}, { maxTokens: 5 });
+  assert.equal(r.stopReason, "max_tokens");
+  assert.equal(r.usage.output, 5);
 });
 
 await test("sprzątanie tasków: bez końca i nieznany agentowi → task.failed (przerwane); skończony w agencie → jego koniec; pracujący → zostaje", async () => {
