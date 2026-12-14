@@ -366,7 +366,7 @@ export class ChatSession {
   continueTools(bot: string) {
     if (!this.members.includes(bot)) return;
     const run = async () => {
-      this.d.store.addMessage(this.id, "tool", bot, "(user kliknął „Kontynuuj” — masz nowy budżet narzędzi, pracuj dalej od miejsca, w którym stanąłeś)");
+      this.d.store.addMessage(this.id, "tool", bot, prompt("turn/continue"));
       await this.runQueue([{ name: bot, action: "task", by: this.d.bots.getUser().slug, joined: false }], "typed");
     };
     this.busy = this.busy.then(run, run);

@@ -16,6 +16,7 @@ sources:
   - apps/chat/src/files.ts
   - apps/chat/src/camera.ts
   - apps/chat/src/prompts.ts
+  - apps/chat/src/messages.ts
 ---
 
 Serce aplikacji. Trzyma rozmowy i simy, rozmawia z modelem, prowadzi głos, zleca zadania agentowi i serwuje UI. Port `3100`.
@@ -60,11 +61,12 @@ flowchart TB
 | `ws.ts` | [WebSocket](/api/chat-ws/): mirror busa rozmowy, binarne audio, lobby. |
 | `events.ts` | `ChatEvents` — typowana mapa eventów in-process. |
 | `prompts.ts` | `prompt(slug, vars)`: czyta `prompts/<slug>.md` i podstawia `{{ZNACZNIKI}}`. Zob. [Prompty](#prompty). |
-| `prompts/*.md` | Wszystkie teksty pisane dla modelu. `prompts/system.md` to [kontrakt sima](/contracts/nativeapi/#prompt-systemowy). |
+| `messages.ts` | `msg` — krótkie teksty dla modelu składane z danych (wyniki lokalnych narzędzi, notki w historii). Zob. [Prompty](#prompty). |
+| `prompts/*.md` | Prompty: proza, która instruuje model. `prompts/system.md` to [kontrakt sima](/contracts/nativeapi/#prompt-systemowy). |
 
 ## Prompty
 
-Każdy tekst pisany dla modelu leży w `apps/chat/prompts/<slug>.md`; w kodzie zostaje tylko składanie. Slug to ścieżka pliku bez `.md` (`recap`, `turn/budget`). `prompt(slug, vars)` z `src/prompts.ts` czyta plik i podstawia znaczniki `{{WIELKIE_LITERY}}`:
+Teksty dla modelu są w dwóch miejscach, poza logiką: proza, która instruuje model, w `apps/chat/prompts/<slug>.md`, a krótkie teksty z parametrami w `src/messages.ts` (niżej). Slug to ścieżka pliku bez `.md` (`recap`, `turn/budget`). `prompt(slug, vars)` z `src/prompts.ts` czyta plik i podstawia znaczniki `{{WIELKIE_LITERY}}`:
 
 - plik jest czytany przy każdym wywołaniu — poprawka w `.md` działa od następnej tury, bez restartu (prompt systemowy sima jest dodatkowo trzymany w `BotRegistry` do przeładowania sima albo zmiany profilu usera);
 - podstawienie jest jednoprzebiegowe: wartość wstawiona do promptu (skill, pamięć, workflow) nie jest już skanowana;
@@ -81,6 +83,7 @@ Każdy tekst pisany dla modelu leży w `apps/chat/prompts/<slug>.md`; w kodzie z
 | `turn/mode-voice`, `turn/mode-text` | `BotRunner.respond()` | Tryb bieżącej wiadomości (ogon za punktem cache). |
 | `turn/summary` | `BotRunner.history()` | Opakowanie streszczenia starszej części rozmowy. |
 | `turn/budget` | `BotRunner.respond()` | Informacja dla sima, że budżet narzędzi się skończył. |
+| `turn/continue` | `ChatSession` | Informacja dla sima, że user kliknął „Kontynuuj” i jest nowy budżet. |
 | `understand` | `understand()` | Prompt fazy [understand](/capabilities/understand/). |
 | `understand/next-ready`, `understand/next-needs_clarification`, `understand/next-ambiguous` | `understandingText()` | Linia `DALEJ:` w wyniku `understand`, według statusu. |
 | `remember` | `BotRegistry.remember()` | Zbieranie faktów do [pamięci](/capabilities/memory/) po turze. |
@@ -89,7 +92,23 @@ Każdy tekst pisany dla modelu leży w `apps/chat/prompts/<slug>.md`; w kodzie z
 | `title` | `ChatSession.autoTitle()` | Tytuł rozmowy z pierwszej wiadomości. |
 | `sima` | `BotRegistry.reloadAll()` | Persona Simy — zapisywana do `persona.md`, gdy folder Simy jest zakładany. |
 
-Poza `prompts/` zostają: nagłówki sekcji, w które kod układa dane (materiał `understand`, raport `understand`, transkrypty), treść wyników narzędzi oraz dopisek trybu `@sim.task` (`MENTION_ACTIONS` w `@qwe/core`).
+### Messages
+
+Teksty, które kod składa z danych, są w jednym obiekcie `msg` (`src/messages.ts`). Każdy tekst to nazwana funkcja w przestrzeni nazw tematu, więc w logice zostaje wywołanie, a nie szablon z interpolacją: `msg.camera.off()`, `msg.shot.numbered(2, 4, id)`. Funkcje dostają gotowe wartości — `escapeXml`, przycinanie i wybór wariantu po stanie robi wołający.
+
+| Przestrzeń | Teksty |
+|---|---|
+| `msg.task` | Wynik zadania albo kroku planu, gdy agent nie oddał własnego tekstu: błąd, anulowanie, przerwanie, `EVALUATE: replan`. |
+| `msg.tool` | Nieznane narzędzie. |
+| `msg.scope` | Notka o `@[ścieżka]` przed plikami w historii. |
+| `msg.shot` | Numer obrazu z wyniku narzędzia („obraz 2 z 4”) i notka o klatce, której już nie ma. |
+| `msg.camera` | Wyniki `camera.look`. |
+| `msg.files` | Opis pliku, odnośniki i pliki w treści wiadomości, wyniki `files.list` / `files.read` / `files.look`. |
+| `msg.recall` | Wyniki `memory.search`. |
+| `msg.recap`, `msg.context`, `msg.memory` | Materiał (wiadomość usera) dla wywołań `recap`, `summarize`, `remember`; skrót starego wyniku narzędzia. |
+| `msg.understand` | Materiał dla modelu, raport dla sima, błąd. |
+
+Poza `prompts/` i `msg` zostają: teksty trybu `--mock`, komunikaty dla usera (błędy, logi, UI) oraz dopisek trybu `@sim.task` (`MENTION_ACTIONS` w `@qwe/core`).
 
 ## Prompt systemowy sima
 

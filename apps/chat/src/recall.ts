@@ -8,6 +8,7 @@
 //     i treści wiadomości — bez embeddingów i bez FTS (node:sqlite go nie ma): normalizacja polskich znaków + rdzenie słów
 //     (faktura/fakturę/faktury → „faktur”). Wyniki ocenia już sam sim — dostaje kilka najlepszych rozmów z fragmentami.
 import { escapeXml, nativeResult, type LlmAdapter, type NativeCall } from "@qwe/core";
+import { msg } from "./messages.js";
 import { prompt } from "./prompts.js";
 import type { Store } from "./store.js";
 
@@ -66,7 +67,7 @@ export interface FoundConversation {
 export function searchConversations(store: Store, query: string, excludeSession: string, userName: string): { text: string; found: FoundConversation[] } {
   const stems = queryStems(query);
   const sessions = store.recallSessions().filter((s) => s.id !== excludeSession);
-  if (!sessions.length) return { text: "Brak wcześniejszych rozmów.", found: [] };
+  if (!sessions.length) return { text: msg.recall.none(), found: [] };
   const msgs = store.recallMessages().filter((m) => m.session_id !== excludeSession);
   const bySession = new Map<string, typeof msgs>();
   for (const m of msgs) (bySession.get(m.session_id) ?? bySession.set(m.session_id, []).get(m.session_id)!).push(m);
@@ -103,7 +104,7 @@ export function searchConversations(store: Store, query: string, excludeSession:
   // bez słów kluczowych → po prostu ostatnie rozmowy
   const ranked = stems.length ? hits.filter((h) => h.matched > 0).sort((a, b) => b.score - a.score || (a.s.updated_at < b.s.updated_at ? 1 : -1)) : hits;
   const top = ranked.slice(0, RECALL.results);
-  if (!top.length) return { text: `Nic nie znalazłem we wcześniejszych rozmowach dla: ${escapeXml(query)}. Najnowsze rozmowy: ${sessions.slice(0, 5).map((s) => `„${s.title}” (${day(s.updated_at)})`).join(", ")}.`, found: [] };
+  if (!top.length) return { text: msg.recall.miss(escapeXml(query), sessions.slice(0, 5).map((s) => ({ title: s.title, day: day(s.updated_at) }))), found: [] };
   const found: FoundConversation[] = [];
   const text = top
     .map(({ s, snippets }) => {
@@ -113,9 +114,9 @@ export function searchConversations(store: Store, query: string, excludeSession:
       } catch {
         /* — */
       }
-      const about = s.recap || (s.summary ? s.summary.slice(0, 600) + (s.summary.length > 600 ? "…" : "") : "(bez podsumowania — tylko fragmenty)");
+      const about = s.recap || (s.summary ? s.summary.slice(0, 600) + (s.summary.length > 600 ? "…" : "")  : msg.recall.noRecap());
       found.push({ id: s.id, day: day(s.updated_at), title: s.title, members, about: s.recap || snippets[0] || "" });
-      return `<rozmowa data="${day(s.updated_at)}" tytul="${escapeXml(s.title)}" simy="${members.map((m) => `@${m}`).join(" ")}">\n${about}${snippets.length ? `\nFragmenty:\n${snippets.map((x) => `- ${x}`).join("\n")}` : ""}\n</rozmowa>`;
+      return msg.recall.conversation({ day: day(s.updated_at), title: escapeXml(s.title), sims: members, about, snippets });
     })
     .join("\n\n");
   return { text, found };
@@ -127,7 +128,7 @@ export function runLocalTool(store: Store, call: NativeCall, sessionId: string, 
     const r = searchConversations(store, call.args._ ?? "", sessionId, userName);
     return { text: nativeResult("memory.search", r.text, { ok: "true" }), found: r.found };
   }
-  return { text: nativeResult(call.name, `Nieznane narzędzie lokalne: ${call.name}`, { ok: "false" }) };
+  return { text: nativeResult(call.name, msg.tool.unknownLocal(call.name), { ok: "false" }) };
 }
 
 /** Ostatnie rozmowy do kontekstu sima (tytuł + data), bez bieżącej. */
@@ -208,7 +209,7 @@ export class RecapWriter {
       } else {
         const { value } = await this.llm.json<{ recap?: string; title?: string }>(
           prompt("recap"),
-          [{ role: "user", content: `TYTUŁ: ${title}\n\n${summary ? `NOTATKI ZE STARSZEJ CZĘŚCI:\n${summary}\n\n` : ""}ROZMOWA:\n${transcript}` }],
+          [{ role: "user", content: msg.recap.input(title, summary, transcript) }],
           { maxTokens: 500 },
         );
         recap = String(value.recap ?? "").trim();

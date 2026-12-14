@@ -13,6 +13,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { nativeResult, newId, type NativeCall } from "@qwe/core";
+import { msg } from "./messages.js";
 
 export const CAMERA_TOOLS = new Set(["camera.look"]);
 // Opis narzędzia dla sima: prompts/tools/camera.md (zawsze w prompcie systemowym); to, że kamera jest teraz włączona, mówi kontekst rozmowy (prompts/conversation/camera.md).
@@ -165,13 +166,13 @@ export const camera = new Camera();
 /** camera.look — lokalne narzędzie simów. `shots` = id klatki w <data>/screenshots (model zobaczy ją w następnym kroku). */
 export async function runCameraTool(call: NativeCall, o: { dataDir: string; vision: boolean }): Promise<{ text: string; shots?: string[] }> {
   const no = (why: string) => ({ text: nativeResult(call.name, why, { ok: "false" }) });
-  if (!o.vision) return no("Ten model nie widzi obrazów — do kamery potrzebny jest model z vision.");
-  if (!camera.on) return no("Kamera nie jest włączona. Poproś usera, żeby włączył ją w Simbocie (menu → Kamera z telefonu) i otworzył stronę kamery na telefonie.");
+  if (!o.vision) return no(msg.camera.noVision());
+  if (!camera.on) return no(msg.camera.off());
   const buf = await camera.fresh();
-  if (!buf) return no("Kamera jest włączona, ale telefon nie przysłał klatki. Poproś usera, żeby sprawdził stronę kamery na telefonie (otwarta karta, ekran nie uśpiony).");
+  if (!buf) return no(msg.camera.silent());
   const id = newId("shot");
   const dir = join(o.dataDir, "screenshots");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${id}.jpg`), buf);
-  return { text: nativeResult(call.name, `Klatka z kamery (${new Date().toLocaleTimeString("pl-PL")}) — poniżej.`, { ok: "true" }), shots: [id] };
+  return { text: nativeResult(call.name, msg.camera.frame(new Date().toLocaleTimeString("pl-PL")), { ok: "true" }), shots: [id] };
 }

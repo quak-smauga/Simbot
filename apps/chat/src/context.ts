@@ -6,6 +6,7 @@
 //   3. Stały początek historii (zmienia się tylko przy streszczaniu i raz na turę przy skracaniu narzędzi) → cache promptu
 //      obejmuje też historię, nie tylko prompt systemowy (patrz llm.stream: cache_control na ostatniej wiadomości).
 import type { LlmAdapter } from "@qwe/core";
+import { msg } from "./messages.js";
 import { prompt } from "./prompts.js";
 import type { SeqMessageRow, Store } from "./store.js";
 
@@ -27,8 +28,8 @@ export function compactToolResult(content: string): string {
   return blocks
     .map(([, name, attrs, body]) => {
       const sources = [...body.matchAll(/^\[(\d+)\] (.+)\n(https?:\/\/\S+)/gm)].map(([, n, title, url]) => `[${n}] ${title.trim()} — ${url}`);
-      const inner = sources.length ? `źródła:\n${sources.join("\n")}` : clip(body.trim(), CONTEXT.toolHead);
-      return `<nativeresult name="${name}"${attrs} skrot="tak">\n(wynik z wcześniejszej tury, skrócony — ważne rzeczy są w odpowiedzi po nim)\n${inner}\n</nativeresult>`;
+      const inner = sources.length ? msg.context.sources(sources) : clip(body.trim(), CONTEXT.toolHead);
+      return msg.context.compacted(name, attrs, inner);
     })
     .join("\n\n");
 }
@@ -51,7 +52,7 @@ function line(m: SeqMessageRow, userName: string): string {
     return t ? `@${m.author}: ${t}` : "";
   }
   const names = [...m.content.matchAll(/<nativeresult name="([^"]+)"/g)].map((x) => x[1]);
-  return `(@${m.author} użył narzędzi: ${[...new Set(names)].join(", ") || "narzędzie"})`;
+  return msg.context.usedTools(m.author, [...new Set(names)]);
 }
 const weight = (m: SeqMessageRow) => (m.role === "tool" ? 0 : m.role === "assistant" ? metaSpoken(m).length : m.content.length);
 
@@ -98,7 +99,7 @@ export class ContextKeeper {
       } else {
         const { value } = await this.llm.json<{ summary?: string }>(
           prompt("summarize"),
-          [{ role: "user", content: `DOTYCHCZASOWE NOTATKI:\n${summary || "(brak)"}\n\nKOLEJNY FRAGMENT ROZMOWY:\n${transcript}` }],
+          [{ role: "user", content: msg.context.summarizeInput(summary, transcript) }],
           { maxTokens: 2000 },
         );
         next = String(value.summary ?? "").trim();

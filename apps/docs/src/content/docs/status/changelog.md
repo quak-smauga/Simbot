@@ -9,7 +9,8 @@ Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: n
 
 ## 2026-12-14 — prompty czatu w `apps/chat/prompts/`
 
-- Wszystkie teksty pisane dla modelu wyszły z kodu czatu do `apps/chat/prompts/<slug>.md` (28 plików): opisy narzędzi chat servera, sekcje pamięci, kontekst rozmowy, tryb tury, streszczenie, budżet narzędzi, linie `DALEJ:` understand, pamięć po turze (`remember`), `recap`, `summarize`, `title`, persona Simy. Kod składa je przez `prompt(slug, vars)` z nowego `apps/chat/src/prompts.ts`. Lista slugów: [Chat server → Prompty](/components/chat/#prompty).
+- Wszystkie teksty pisane dla modelu wyszły z kodu czatu do `apps/chat/prompts/<slug>.md` (29 plików): opisy narzędzi chat servera, sekcje pamięci, kontekst rozmowy, tryb tury, streszczenie, budżet narzędzi, linie `DALEJ:` understand, notka po „Kontynuuj”, pamięć po turze (`remember`), `recap`, `summarize`, `title`, persona Simy. Kod składa je przez `prompt(slug, vars)` z nowego `apps/chat/src/prompts.ts`. Lista slugów: [Chat server → Prompty](/components/chat/#prompty).
+- Krótkie teksty dla modelu, które kod składa z danych (wyniki `files.*`, `camera.look`, `memory.search`, notki o plikach i obrazach w historii, materiał dla `recap` / `summarize` / `remember` / `understand`), są w obiekcie `msg` w nowym `apps/chat/src/messages.ts` — nazwane funkcje zamiast szablonów w logice. Treść bez zmian.
 - Pliki są czytane przy każdym wywołaniu — zmiana promptu działa od następnej tury. Znacznik bez wartości albo brak pliku to błąd.
 - Treść promptów bez zmian, z trzema wyjątkami: między kontraktem a personą jest jedna pusta linia mniej, prompt `understand` nie kończy się znakiem nowej linii, a `$&` / `{{…}}` w treści skilla, pamięci albo workflow nie są już interpretowane przy wstawianiu.
 - Znikają eksporty `UNDERSTAND_USAGE`, `MEMORY_SEARCH_USAGE`, `FILES_USAGE`, `CAMERA_USAGE`, `CAMERA_PROMPT`.

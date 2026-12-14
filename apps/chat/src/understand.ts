@@ -6,6 +6,7 @@
 //   Wynik: <nativeresult name="understand" status="…"> dla sima + `understanding` w tool.result dla karty w UI.
 import { nativeResult, type LlmAdapter, type NativeCall, type TaskUnderstanding, type UnderstandStatus } from "@qwe/core";
 import type { MemoryView } from "./bots.js";
+import { msg } from "./messages.js";
 import { prompt } from "./prompts.js";
 import type { MessageRow } from "./store.js";
 
@@ -63,17 +64,7 @@ export function understandInput(o: { messages: MessageRow[]; summary: string; hi
 }
 
 /** Materiał dla modelu — sekcje tylko, gdy niepuste. */
-export function understandMaterial(i: UnderstandInput): string {
-  const out: string[] = [`## Prośba (${i.user || "user"}, ostatnia wiadomość, w całości)\n${i.request || "(brak — sim woła understand bez nowej wiadomości)"}`];
-  if (i.hint) out.push(`## Podpowiedź sima @${i.sim}, na czym się skupić\n${i.hint}`);
-  if (i.summary) out.push(`## Wcześniej w rozmowie (streszczenie)\n${i.summary}`);
-  if (i.history.length) out.push(`## Ostatnie wiadomości przed prośbą\n${i.history.map((h) => `${h.who}: ${h.text}`).join("\n\n")}`);
-  if (i.memory.user.length) out.push(`## Co wiadomo o ${i.user || "userze"} (pamięć)\n${i.memory.user.map((m) => `- ${m}`).join("\n")}`);
-  if (i.memory.sim.length) out.push(`## Notatki z pracy @${i.sim}\n${i.memory.sim.map((m) => `- ${m}`).join("\n")}`);
-  if (i.skills.length) out.push(`## Umiejętności @${i.sim}\n${i.skills.map((s) => `- ${s.name}${s.description ? ` — ${s.description}` : ""}`).join("\n")}`);
-  if (i.files.length) out.push(`## Pliki rozmowy\n${i.files.map((f) => `- ${f}`).join("\n")}`);
-  return out.join("\n\n");
-}
+export const understandMaterial = (i: UnderstandInput): string => msg.understand.material(i);
 
 const STATUSES: UnderstandStatus[] = ["ready", "needs_clarification", "ambiguous"];
 const str = (v: unknown, n = 600) => (typeof v === "string" ? clip(v.replace(/\s+/g, " ").trim(), n) : "");
@@ -135,26 +126,7 @@ export async function understand(llm: LlmAdapter, i: UnderstandInput, signal?: A
 }
 
 /** Raport dla sima (treść <nativeresult name="understand">). */
-export function understandingText(u: TaskUnderstanding): string {
-  const sec = (title: string, xs: string[]) => (xs.length ? `${title}:\n${xs.map((x) => `- ${x}`).join("\n")}` : "");
-  return [
-    `STATUS: ${u.status}`,
-    `INTERPRETACJA: ${u.interpretation}`,
-    `INTENCJA: ${u.intent}`,
-    u.desiredOutcome ? `STAN DOCELOWY: ${u.desiredOutcome}` : "",
-    u.context ? `KONTEKST: ${u.context}` : "",
-    sec("OGRANICZENIA", u.constraints),
-    sec("PREFERENCJE", u.preferences),
-    sec("WYKLUCZENIA", u.exclusions),
-    sec("ZAŁOŻENIA (nie fakty)", u.assumptions),
-    sec("NIEPEWNE", u.uncertainties),
-    sec("PYTANIA DO USERA", u.questions),
-    u.sources.length ? `ŹRÓDŁA: ${u.sources.join(", ")}` : "",
-    prompt(`understand/next-${u.status}`),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
+export const understandingText = (u: TaskUnderstanding): string => msg.understand.report(u, prompt(`understand/next-${u.status}`));
 
 /** Lokalne narzędzie `understand` → <nativeresult> dla sima + `understanding` dla karty w UI. Błąd modelu nie blokuje sima. */
 export async function runUnderstand(llm: LlmAdapter, call: NativeCall, input: (hint: string) => UnderstandInput): Promise<{ text: string; understanding?: TaskUnderstanding; ok: boolean }> {
@@ -162,6 +134,6 @@ export async function runUnderstand(llm: LlmAdapter, call: NativeCall, input: (h
     const u = await understand(llm, input(call.args._ ?? ""));
     return { text: nativeResult("understand", understandingText(u), { ok: "true", status: u.status }), understanding: u, ok: true };
   } catch (e) {
-    return { text: nativeResult("understand", `Nie udało się ustalić znaczenia zadania (${(e as Error).message.slice(0, 160)}). Planuj z tego, co wiesz z rozmowy; jeśli czegoś kluczowego brakuje — zapytaj usera.`, { ok: "false" }), ok: false };
+    return { text: nativeResult("understand", msg.understand.failed((e as Error).message.slice(0, 160)), { ok: "false" }), ok: false };
   }
 }

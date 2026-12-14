@@ -16,6 +16,7 @@ import { fileParts, filesBudget } from "./files.js";
 import type { AgentLink } from "./agent-link.js";
 import type { ChatBus } from "./events.js";
 import { CONTEXT, compactToolResult } from "./context.js";
+import { msg } from "./messages.js";
 import { prompt } from "./prompts.js";
 import type { FoundConversation } from "./recall.js";
 import { cutOf, usageView, type ReplyConfig, type ReplyCut, type ReplyUsage } from "./reply.js";
@@ -121,8 +122,8 @@ export class BotRunner {
       if ((!names.length && !scope?.refs.length) || !this.o.filesDir || !caps) return [];
       const out: (string | Media)[] = [];
       if (scope?.refs.length) {
-        const what = scope.refs.map((r) => `@[${r.path}] (${r.type === "dir" ? `folder, ${r.count} pl.` : "plik"})`).join(", ");
-        out.push(inline ? `[user wskazał: ${what} — treść poniżej, w miarę budżetu]` : `[user wskazał wtedy: ${what}; zajrzyj przez files.list / files.read / files.look]`);
+        const refs = scope.refs.map((r) => msg.scope.ref(r.path, r.type, r.count)).join(", ");
+        out.push(inline ? msg.scope.now(refs) : msg.scope.earlier(refs));
       }
       const all = inline ? [...names, ...(scope?.files ?? []).filter((f) => !names.includes(f))] : names;
       if (all.length) out.push(...fileParts(this.o.filesDir(), all, caps, inline, filesBudget(caps), this.o.attachDir));
@@ -140,8 +141,8 @@ export class BotRunner {
       for (const id of ids) {
         const n = live.indexOf(id);
         const media = n >= 0 ? readShot(this.o.shotsDir, id) : null;
-        if (media) out.push(`[obraz ${n + 1} z ${live.length}${live.length > 1 ? (n === live.length - 1 ? " — najnowszy" : n === 0 ? " — najstarszy z widocznych" : "") : ""}: ${id}]`, media);
-        else if (i > lastUser || n >= 0) out.push(`[obraz z narzędzia: ${id} — ${n >= 0 ? "plik zniknął" : "starszy, już nie w kontekście"}]`);
+        if (media) out.push(msg.shot.numbered(n + 1, live.length, id), media);
+        else if (i > lastUser || n >= 0) out.push(msg.shot.missing(id, n >= 0 ? "gone" : "old"));
       }
       return out;
     };
@@ -249,14 +250,14 @@ export class BotRunner {
     } catch (e) {
       if (signal.aborted) return { block: null, text: "" };
       bus.emit("agent.error", { message: (e as Error).message, bot });
-      const msg = "Coś mi się urwało w głowie, powtórz.";
+      const sorry = "Coś mi się urwało w głowie, powtórz.";
       if (!sayId) {
         sayId = newId("say");
         bus.emit("say.start", { sayId, bot });
       }
-      bus.emit("say.text", { sayId, delta: msg, bot });
-      bus.emit("say.end", { sayId, text: spoken + msg, bot });
-      return { block: null, text: spoken + msg };
+      bus.emit("say.text", { sayId, delta: sorry, bot });
+      bus.emit("say.end", { sayId, text: spoken + sorry, bot });
+      return { block: null, text: spoken + sorry };
     }
     const block = parser.finish();
     const text = spoken.trim();
@@ -288,7 +289,7 @@ export class BotRunner {
     // plan z samych lokalnych narzędzi (np. kilka files.read) — kroki po kolei tutaj, agent server ich nie zna
     if (block.kind === "plan" && this.o.local && this.o.isLocal && block.steps.length && block.steps.every((s) => this.o.isLocal!(s.name))) {
       const rs: LocalResult[] = [];
-      for (const st of block.steps) rs.push((await this.o.local(st)) ?? { text: nativeResult(st.name, "nie wykonano", { ok: "false" }) });
+      for (const st of block.steps) rs.push((await this.o.local(st)) ?? { text: nativeResult(st.name, msg.task.notRun(), { ok: "false" }) });
       text = nativeResult("plan", rs.map((r, i) => `<step id="${block.steps[i].id}" name="${block.steps[i].name}" status="completed">\n${r.text}\n</step>`).join("\n\n"), { ok: "true" });
       const files = rs.flatMap((r) => r.files ?? []);
       const shots = rs.flatMap((r) => r.shots ?? []);
@@ -321,15 +322,15 @@ export class BotRunner {
       shots = r.parts.flatMap(shotsOf);
       const cancelled = r.state === "cancelled" ? { task: "cancelled_by_user" } : {};
       if (block.kind === "milestones") {
-        text = r.report ?? nativeResult("plan", `EVALUATE: replan — ${r.state === "cancelled" ? "anulowane, zanim plan cokolwiek oddał" : `błąd planu: ${escapeXml(r.error ?? r.state)}`}`, { ok: "false", eval: r.state === "cancelled" ? "cancelled" : "replan" });
+        text = r.report ?? nativeResult("plan", r.state === "cancelled" ? msg.task.planCancelled() : msg.task.planFailed(escapeXml(r.error ?? r.state)), { ok: "false", eval: r.state === "cancelled" ? "cancelled" : "replan" });
       } else if (block.kind === "direct") {
-        text = r.parts.length ? r.parts.map((p) => nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status, ...cancelled })).join("\n\n") : nativeResult(block.calls[0]?.name ?? "task", r.state === "cancelled" ? "STATUS: cancelled_by_user\nZadanie anulowane, zanim narzędzie cokolwiek oddało." : `Błąd: ${r.error ?? r.state}`, { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
+        text = r.parts.length ? r.parts.map((p) => nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status, ...cancelled })).join("\n\n") : nativeResult(block.calls[0]?.name ?? "task", r.state === "cancelled" ? msg.task.cancelledEarly() : msg.task.error(r.error ?? r.state), { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
       } else {
         const steps = r.parts.map((p) => `<step id="${p.stepId}" name="${p.name}" status="${p.status ?? (p.ok ? "completed" : "failed")}">\n${p.text}\n</step>`).join("\n\n");
-        text = nativeResult("plan", steps || `Błąd: ${r.error ?? r.state}`, { ok: String(r.ok), ...cancelled });
+        text = nativeResult("plan", steps || msg.task.error(r.error ?? r.state), { ok: String(r.ok), ...cancelled });
       }
     } catch (e) {
-      text = nativeResult("task", `Błąd: ${escapeXml((e as Error).message)}`);
+      text = nativeResult("task", msg.task.error(escapeXml((e as Error).message)));
     }
     bus.emit("tool.result", { callId, taskId: this.activeTaskId ?? undefined, ok, ms: Date.now() - t0, text, bot, shots });
     return { text, shots };
@@ -344,7 +345,7 @@ export class BotRunner {
     let allOk = true;
     for (const st of steps) {
       if (signal.aborted) {
-        out.push(`<step id="${st.id}" name="${st.name}" status="skipped">\nprzerwane przez usera\n</step>`);
+        out.push(`<step id="${st.id}" name="${st.name}" status="skipped">\n${msg.task.interrupted()}\n</step>`);
         allOk = false;
         continue;
       }
@@ -357,7 +358,7 @@ export class BotRunner {
       let mine: string[] = [];
       let taskId: string | undefined;
       if (this.o.isLocal!(st.name)) {
-        const r = (await this.o.local!(call)) ?? { text: nativeResult(st.name, "nie wykonano", { ok: "false" }) };
+        const r = (await this.o.local!(call)) ?? { text: nativeResult(st.name, msg.task.notRun(), { ok: "false" }) };
         text = r.text;
         ok = !/^<nativeresult[^>]*\bok="false"/.test(r.text);
         mine = r.shots ?? [];
@@ -370,10 +371,10 @@ export class BotRunner {
           }, { understanding: this.understanding });
           const p = r.parts[0];
           ok = r.ok;
-          text = p ? nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status }) : nativeResult(st.name, `Błąd: ${r.error ?? r.state}`, { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
+          text = p ? nativeResult(p.name, p.text, { ok: String(p.ok), status: p.status }) : nativeResult(st.name, msg.task.error(r.error ?? r.state), { ok: "false", status: r.state === "cancelled" ? "cancelled_by_user" : "failed" });
           mine = r.parts.flatMap(shotsOf);
         } catch (e) {
-          text = nativeResult(st.name, `Błąd: ${escapeXml((e as Error).message)}`, { ok: "false" });
+          text = nativeResult(st.name, msg.task.error(escapeXml((e as Error).message)), { ok: "false" });
         }
       }
       bus.emit("tool.result", { callId, taskId, ok, ms: Date.now() - t0, text, bot, shots: mine });

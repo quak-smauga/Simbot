@@ -25,6 +25,7 @@ import {
   type LlmAdapter,
   type Turn,
 } from "@qwe/core";
+import { msg } from "./messages.js";
 import { prompt } from "./prompts.js";
 import { TOOLS_DEFAULT } from "./store.js";
 
@@ -311,14 +312,13 @@ export class BotRegistry {
         [
           {
             role: "user",
-            content: [
-              `PAMIĘĆ USER:\n${userNow.map((l) => `- ${l}`).join("\n") || "(pusta)"}`,
-              `PAMIĘĆ SIM (@${name}):\n${simNow.map((l) => `- ${l}`).join("\n") || "(pusta)"}`,
-              summary ? `STRESZCZENIE ROZMOWY (kontekst):\n${summary.slice(0, 3000)}` : "",
-              `OSTATNIA WYMIANA:\n${exchange.map((t) => `${t.role === "user" ? who : `@${name}`}: ${t.content.replace(/<nativeapi>[\s\S]*$/, "").trim().slice(0, 1500)}`).join("\n")}`,
-            ]
-              .filter(Boolean)
-              .join("\n\n"),
+            content: msg.memory.input({
+              user: userNow,
+              sim: simNow,
+              bot: name,
+              summary: summary.slice(0, 3000),
+              exchange: exchange.map((t) => `${t.role === "user" ? who : `@${name}`}: ${t.content.replace(/<nativeapi>[\s\S]*$/, "").trim().slice(0, 1500)}`).join("\n"),
+            }),
           },
         ],
         { maxTokens: 400 },

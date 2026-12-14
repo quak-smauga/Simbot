@@ -11,6 +11,7 @@
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { escapeXml, nativeResult, type Media, type ModelCaps, type NativeCall } from "@qwe/core";
+import { msg } from "./messages.js";
 
 export type FileKind = "image" | "pdf" | "text" | "other";
 export interface FileInfo {
@@ -356,22 +357,16 @@ export function removeDir(dataDir: string, sessionId: string) {
   rmSync(join(dataDir, "sessions", sessionId.replace(/[^\w-]/g, "")), { recursive: true, force: true });
 }
 
-const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-export function describe(f: FileInfo): string {
-  if (f.kind === "image") return `obraz${f.w ? ` ${f.w}×${f.h}` : ""}, ${kb(f.size)}`;
-  if (f.kind === "pdf") return `PDF, ${f.pages} str., ${kb(f.size)}`;
-  if (f.kind === "text") return `tekst${f.lines ? `, ${f.lines} linii` : ""}, ${kb(f.size)}`;
-  return `plik, ${kb(f.size)}`;
-}
+export const describe = (f: FileInfo): string => msg.files.describe(f);
 
 /** Jak zajrzeć do pliku (dla modelu). */
 function howToOpen(f: FileInfo, caps: ModelCaps): string {
-  if (f.kind === "image") return caps.vision ? `zajrzyj: <files.look>${f.name}</files.look>` : "ten model nie widzi obrazów";
-  if (f.kind === "pdf") return caps.provider === "anthropic" ? `zajrzyj: <files.look>${f.name}</files.look>` : "ten model nie czyta PDF";
-  if (f.kind === "text") return `przeczytaj: <files.read>${f.name}</files.read>`;
-  return "tego formatu nie umiesz otworzyć";
+  if (f.kind === "image") return caps.vision ? msg.files.open.look(f.name) : msg.files.open.noVision();
+  if (f.kind === "pdf") return caps.provider === "anthropic" ? msg.files.open.look(f.name) : msg.files.open.noPdf();
+  if (f.kind === "text") return msg.files.open.read(f.name);
+  return msg.files.open.unknown();
 }
-export const refLine = (f: FileInfo, caps: ModelCaps) => `[plik: ${f.name} — ${describe(f)}; ${howToOpen(f, caps)}]`;
+export const refLine = (f: FileInfo, caps: ModelCaps) => msg.files.ref(f.name, describe(f), howToOpen(f, caps));
 
 /** Szacowany koszt pliku w tokenach dla danego modelu (Infinity = model tego nie przyjmie). */
 function cost(f: FileInfo, caps: ModelCaps): number {
@@ -418,12 +413,12 @@ export function fileParts(dir: string, names: string[], caps: ModelCaps, inline:
     }
     left -= c;
     const data = readFile(from.get(f.name) ?? dir, f.name)!;
-    if (f.kind === "image") out.push(`[obraz: ${f.name}]`, { kind: "image", data, mime: f.mime, name: f.name });
-    else if (f.kind === "pdf") out.push(`[PDF: ${f.name}]`, { kind: "pdf", data, mime: f.mime, name: f.name });
-    else out.push(`<plik name="${escapeXml(f.name)}"${f.lines ? ` lines="${f.lines}"` : ""}>\n${data.toString("utf8").slice(0, READ_CHARS)}${f.size > READ_CHARS ? "\n… (ucięte — resztę przeczytaj przez files.read z lines)" : ""}\n</plik>`);
+    if (f.kind === "image") out.push(msg.files.image(f.name), { kind: "image", data, mime: f.mime, name: f.name });
+    else if (f.kind === "pdf") out.push(msg.files.pdf(f.name), { kind: "pdf", data, mime: f.mime, name: f.name });
+    else out.push(msg.files.content(escapeXml(f.name), f.lines, data.toString("utf8").slice(0, READ_CHARS), f.size > READ_CHARS));
   }
-  if (refs.length) out.push((inline ? "Załączone pliki, które nie zmieściły się w tej wiadomości (sięgnij po nie narzędziami, jeśli są potrzebne):\n" : "Załączone pliki:\n") + refs.join("\n"));
-  if (missing.length) out.push(`[nie ma już w plikach rozmowy: ${missing.join(", ")}]`);
+  if (refs.length) out.push(inline ? msg.files.overflow(refs) : msg.files.attached(refs));
+  if (missing.length) out.push(msg.files.gone(missing));
   return out;
 }
 
@@ -432,26 +427,26 @@ export function runFileTool(dir: string, call: NativeCall, caps: ModelCaps): { t
   const name = (call.args._ ?? call.args.name ?? "").trim();
   if (call.name === "files.list") {
     const sub = cleanRel(name);
-    if (sub && !listDir(dir, sub)) return { text: nativeResult("files.list", `Nie ma folderu „${escapeXml(sub)}”. Sprawdź <files.list></files.list>.`, { ok: "false" }) };
+    if (sub && !listDir(dir, sub)) return { text: nativeResult("files.list", msg.files.list.noFolder(escapeXml(sub)), { ok: "false" }) };
     const all = listAll(dir, sub, 400);
     const lines = all.map((e) => {
-      if (e.type === "dir") return `- ${e.path}/ (folder, ${e.items} el.)`;
+      if (e.type === "dir") return msg.files.list.dir(e.path, e.items);
       const f = fileInfo(dir, e.path);
-      return f ? `- ${f.name} — ${describe(f)}` : `- ${e.path}`;
+      return f ? msg.files.list.file(f.name, describe(f)) : msg.files.list.bare(e.path);
     });
-    return { text: nativeResult("files.list", lines.length ? lines.join("\n") : sub ? `Folder ${sub} jest pusty.` : "W plikach rozmowy nic jeszcze nie ma.", { ok: "true", count: String(all.filter((e) => e.type === "file").length) }) };
+    return { text: nativeResult("files.list", lines.length ? lines.join("\n") : sub ? msg.files.list.emptyFolder(sub) : msg.files.list.empty(), { ok: "true", count: String(all.filter((e) => e.type === "file").length) }) };
   }
   const f = name ? fileInfo(dir, name) : null;
-  if (!f) return { text: nativeResult(call.name, `Nie ma pliku „${escapeXml(name)}” w plikach rozmowy. Sprawdź <files.list></files.list>.`, { ok: "false" }) };
+  if (!f) return { text: nativeResult(call.name, msg.files.noFile(escapeXml(name)), { ok: "false" }) };
   if (call.name === "files.look") {
     if (f.kind === "text") return runFileTool(dir, { ...call, name: "files.read" }, caps);
-    if (f.kind === "image" && !caps.vision) return { text: nativeResult("files.look", `${f.name}: ten model nie widzi obrazów. Powiedz userowi, że do obrazów potrzebny jest model z vision.`, { ok: "false" }) };
-    if (f.kind === "pdf" && caps.provider !== "anthropic") return { text: nativeResult("files.look", `${f.name}: ten model nie czyta PDF.`, { ok: "false" }) };
-    if (f.kind === "other") return { text: nativeResult("files.look", `${f.name}: nie umiesz otworzyć tego formatu (${describe(f)}).`, { ok: "false" }) };
-    return { text: nativeResult("files.look", `${f.name} (${describe(f)}) — poniżej.`, { ok: "true" }), files: [f.name] };
+    if (f.kind === "image" && !caps.vision) return { text: nativeResult("files.look", msg.files.look.noVision(f.name), { ok: "false" }) };
+    if (f.kind === "pdf" && caps.provider !== "anthropic") return { text: nativeResult("files.look", msg.files.look.noPdf(f.name), { ok: "false" }) };
+    if (f.kind === "other") return { text: nativeResult("files.look", msg.files.look.unknownFormat(f.name, describe(f)), { ok: "false" }) };
+    return { text: nativeResult("files.look", msg.files.look.below(f.name, describe(f)), { ok: "true" }), files: [f.name] };
   }
   if (call.name === "files.read") {
-    if (f.kind !== "text") return f.kind === "other" ? { text: nativeResult("files.read", `${f.name}: to nie jest plik tekstowy (${describe(f)}).`, { ok: "false" }) } : runFileTool(dir, { ...call, name: "files.look" }, caps);
+    if (f.kind !== "text") return f.kind === "other" ? { text: nativeResult("files.read", msg.files.read.notText(f.name, describe(f)), { ok: "false" }) } : runFileTool(dir, { ...call, name: "files.look" }, caps);
     const all = readFile(dir, f.name)!.toString("utf8").split("\n");
     const m = /^(\d+)\s*-\s*(\d+)?$/.exec((call.args.lines ?? "").trim());
     const from = m ? Math.max(1, Number(m[1])) : 1;
@@ -461,8 +456,8 @@ export function runFileTool(dir: string, call: NativeCall, caps: ModelCaps): { t
       body = body.slice(0, READ_CHARS);
       to = from + body.split("\n").length - 1;
     }
-    const more = to < all.length ? `\n… linie ${from}–${to} z ${all.length}. Dalej: <files.read lines="${to + 1}-${Math.min(all.length, to + 400)}">${f.name}</files.read>` : "";
+    const more = to < all.length ? `\n${msg.files.read.more({ from, to, total: all.length, nextTo: Math.min(all.length, to + 400), name: f.name })}` : "";
     return { text: nativeResult("files.read", `${body}${more}`, { ok: "true", file: f.name, lines: `${from}-${to}` }) };
   }
-  return { text: nativeResult(call.name, `Nieznane narzędzie: ${call.name}`, { ok: "false" }) };
+  return { text: nativeResult(call.name, msg.tool.unknown(call.name), { ok: "false" }) };
 }

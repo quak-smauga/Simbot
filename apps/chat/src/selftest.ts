@@ -11,6 +11,7 @@ import type { MessageRow } from "./store.js";
 import { ReplySettings, cutOf, usageView } from "./reply.js";
 import { INTERRUPTED, openTasks, reconcileTasks } from "./reconcile.js";
 import { prompt } from "./prompts.js";
+import { msg as texts } from "./messages.js";
 import { buildSystemPrompt, conversationPrompt, memoryPrompt, DEFAULT_USER } from "./bots.js";
 import { mockUnderstanding, normalizeUnderstanding, runUnderstand, understandInput, understandingText, understandMaterial, UNDERSTAND } from "./understand.js";
 
@@ -128,6 +129,16 @@ await test("understand: mock sima woła <understand />, a po wyniku odpowiada in
   assert.match(await say(ready), /^Rozumiem tak: Chodzi o: przygotuj nową sekcję/);
   const ask = (await runUnderstand(llm, { name: "understand", args: { _: "" } }, () => understandInput({ ...base, messages: [msg("user", "Kacper", "zrób to")] }))).text;
   assert.match(await say(ask), /^Zanim zacznę: Co dokładnie mam zrobić/);
+});
+
+await test("messages: numer klatki (najnowsza / najstarsza tylko przy kilku), brakująca klatka, opis pliku, wskazany folder", () => {
+  assert.equal(texts.shot.numbered(1, 1, "s1"), "[obraz 1 z 1: s1]");
+  assert.deepEqual([1, 2, 3].map((n) => texts.shot.numbered(n, 3, "s")), ["[obraz 1 z 3 — najstarszy z widocznych: s]", "[obraz 2 z 3: s]", "[obraz 3 z 3 — najnowszy: s]"]);
+  assert.equal(texts.shot.missing("s1", "gone"), "[obraz z narzędzia: s1 — plik zniknął]");
+  assert.equal(texts.shot.missing("s1", "old"), "[obraz z narzędzia: s1 — starszy, już nie w kontekście]");
+  assert.equal(texts.files.describe({ kind: "image", size: 2048, w: 64, h: 32 }), "obraz 64×32, 2 KB");
+  assert.equal(texts.files.describe({ kind: "text", size: 3 * 1024 * 1024, lines: 10 }), "tekst, 10 linii, 3.0 MB");
+  assert.equal(texts.scope.now([texts.scope.ref("szkice", "dir", 3), texts.scope.ref("plan.md", "file", 1)].join(", ")), "[user wskazał: @[szkice] (folder, 3 pl.), @[plan.md] (plik) — treść poniżej, w miarę budżetu]");
 });
 
 await test("limit odpowiedzi: env jako start, zmiana z UI działa od razu, null wraca do env, limit przycięty do modelu", () => {
