@@ -1,7 +1,7 @@
 // SELFTEST chatu — bez API i bez serwera. Pliki rozmowy (wspólny korzeń, watcher) oraz faza understand (wejście z zapisu rozmowy, normalizacja odpowiedzi modelu,
 // raport dla sima, tryb mock, błąd modelu) i to, że <understand /> parsuje się jako wywołanie lokalnego narzędzia.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanRel, fileInfo, fileParts, listAll, listDir, makeDir, movePath, readFile, removePaths, saveFile } from "./files.js";
@@ -10,6 +10,8 @@ import { createLlm, parseNativeBlock, type LlmAdapter } from "@qwe/core";
 import type { MessageRow } from "./store.js";
 import { ReplySettings, cutOf, usageView } from "./reply.js";
 import { INTERRUPTED, openTasks, reconcileTasks } from "./reconcile.js";
+import { prompt } from "./prompts.js";
+import { buildSystemPrompt, conversationPrompt, memoryPrompt, DEFAULT_USER } from "./bots.js";
 import { mockUnderstanding, normalizeUnderstanding, runUnderstand, understandInput, understandingText, understandMaterial, UNDERSTAND } from "./understand.js";
 
 let passed = 0;
@@ -22,6 +24,32 @@ const msg = (role: MessageRow["role"], author: string, content: string, meta?: o
 const base = { summary: "", hint: "", user: "Kacper", sim: "sima", memory: { user: [], sim: [] }, skills: [], files: [] };
 
 console.log("chat:");
+
+await test("prompty: każdy plik z prompts/ składa się bez pustych znaczników; brak wartości albo pliku to błąd", () => {
+  const user = { ...DEFAULT_USER, name: "Kacper", slug: "kacper" };
+  const spec = { manifest: { name: "sima" }, capabilities: [], skills: [{ name: "deploy", description: "", body: "kosztuje $1 i {{COŚ}}" }], persona: "# Sima" };
+  const sys = buildSystemPrompt(spec as never, user);
+  assert.match(sys, /Jesteś simem o nazwie @sima/);
+  assert.match(sys, /- <understand \/>[\s\S]*- <memory\.search>[\s\S]*- <files\.list>[\s\S]*- <camera\.look>/);
+  assert.match(sys, /kosztuje \$1 i \{\{COŚ\}\}/); // wartość wstawiona do promptu nie jest już skanowana
+  assert.deepEqual(sys.match(/\{\{[A-Z_]+\}\}/g), ["{{MEMORY}}"]);
+  assert.equal(memoryPrompt("sima", "Kacper", { user: ["a"], sim: ["b"] }), "## Co wiesz o Kacper\nWspólna pamięć wszystkich simów — fakty zebrane z wcześniejszych rozmów.\n- a\n\n## Twoje notatki z pracy (tylko @sima)\n- b");
+  const members = [{ name: "sima", description: "" }, { name: "ksiegowy", description: "faktury" }];
+  const solo = conversationPrompt({ bot: "sima", members: [members[0]], user });
+  assert.equal(solo.split("\n").length, 4);
+  assert.match(solo, /Rozmawiasz z Kacper \(@kacper\)\. Jesteś jedynym simem w tej rozmowie\./);
+  const room = conversationPrompt({ bot: "sima", members, user, camera: true, workflow: { name: "Faktury", body: "Krok 1\n\nKrok 2\n" }, recent: [{ title: "x", day: "2026-12-01" }] });
+  assert.match(room, /W rozmowie są też inne simy: @ksiegowy \(faktury\)\.\nWiadomości w tej rozmowie widzisz jako <msg/);
+  assert.match(room, /Kamera jest włączona[^\n]*\n## Workflow tej rozmowy: Faktury\nKrok 1\n\nKrok 2\n## Ostatnie wcześniejsze rozmowy[^\n]*\n- 2026-12-01 · x$/);
+  // reszta plików: każdy da się złożyć, gdy dostanie swoje wartości
+  const vars = { USER: "Kacper", USER_CALL: "Kacper", USER_SLUG: "kacper", BOT: "sima", ROLE: "", LINES: "- a", SKILLS: "s", MEMBERS: "", ROOM: "", OTHERS: "@x", NAME: "n", BODY: "b", SUMMARY: "s", BUDGET: 6, TOOLS: "t", MAX_HOPS: 6, MEMORY: "m" };
+  const dir = join(import.meta.dirname, "..", "prompts");
+  const slugs = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3).split("\\").join("/"));
+  assert.ok(slugs.length >= 28, `plików: ${slugs.length}`);
+  for (const s of slugs) assert.ok(prompt(s, vars).trim(), s);
+  assert.throws(() => prompt("turn/budget"), /brak wartości dla \{\{BUDGET\}\}/);
+  assert.throws(() => prompt("nie-ma-takiego"), /brak promptu: prompts\/nie-ma-takiego\.md/);
+});
 
 await test("understand: prośba = ostatnia wiadomość usera w całości; historia przed nią bez wyników narzędzi, sim bez bloku <nativeapi>", () => {
   const long = "Zaktualizuj slider na stronie. ".repeat(100);

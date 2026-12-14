@@ -15,6 +15,7 @@ sources:
   - apps/chat/src/reply.ts
   - apps/chat/src/files.ts
   - apps/chat/src/camera.ts
+  - apps/chat/src/prompts.ts
 ---
 
 Serce aplikacji. Trzyma rozmowy i simy, rozmawia z modelem, prowadzi głos, zleca zadania agentowi i serwuje UI. Port `3100`.
@@ -58,14 +59,44 @@ flowchart TB
 | `store.ts` | SQLite: schemat, migracje, zapytania. Zob. [Dane](/architecture/data/). |
 | `ws.ts` | [WebSocket](/api/chat-ws/): mirror busa rozmowy, binarne audio, lobby. |
 | `events.ts` | `ChatEvents` — typowana mapa eventów in-process. |
-| `prompts/system.md` | [Kontrakt sima](/contracts/nativeapi/#prompt-systemowy) z placeholderami `{{BOT}}`, `{{USER}}`, `{{TOOLS}}`. |
+| `prompts.ts` | `prompt(slug, vars)`: czyta `prompts/<slug>.md` i podstawia `{{ZNACZNIKI}}`. Zob. [Prompty](#prompty). |
+| `prompts/*.md` | Wszystkie teksty pisane dla modelu. `prompts/system.md` to [kontrakt sima](/contracts/nativeapi/#prompt-systemowy). |
+
+## Prompty
+
+Każdy tekst pisany dla modelu leży w `apps/chat/prompts/<slug>.md`; w kodzie zostaje tylko składanie. Slug to ścieżka pliku bez `.md` (`recap`, `turn/budget`). `prompt(slug, vars)` z `src/prompts.ts` czyta plik i podstawia znaczniki `{{WIELKIE_LITERY}}`:
+
+- plik jest czytany przy każdym wywołaniu — poprawka w `.md` działa od następnej tury, bez restartu (prompt systemowy sima jest dodatkowo trzymany w `BotRegistry` do przeładowania sima albo zmiany profilu usera);
+- podstawienie jest jednoprzebiegowe: wartość wstawiona do promptu (skill, pamięć, workflow) nie jest już skanowana;
+- znacznik bez wartości i brak pliku to błąd (`prompt turn/budget: brak wartości dla {{BUDGET}}`), a nie dziura w prompcie;
+- końcowe puste linie pliku są obcinane.
+
+| Slug | Składa | Do czego |
+|---|---|---|
+| `system` | `buildSystemPrompt()` | Kontrakt sima. Znaczniki: `{{BOT}}`, `{{USER}}`, `{{USER_SLUG}}`, `{{TOOLS}}`, `{{MAX_HOPS}}`, `{{SKILLS}}`, `{{MEMORY}}`. |
+| `tools/understand`, `tools/memory-search`, `tools/files`, `tools/camera` | `buildSystemPrompt()` | Opisy narzędzi chat servera, które ma każdy sim — dopisywane do `{{TOOLS}}`. |
+| `system/skills` | `buildSystemPrompt()` | Sekcja umiejętności (`{{SKILLS}}`). |
+| `system/memory-user`, `system/memory-sim` | `memoryPrompt()` | Sekcje pamięci wstawiane w `{{MEMORY}}`. |
+| `conversation`, `conversation/members`, `conversation/solo`, `conversation/room`, `conversation/camera`, `conversation/workflow`, `conversation/recent` | `conversationPrompt()` | Kontekst rozmowy: kto w niej jest, zasady pokoju z kilkoma simami, kamera, workflow, ostatnie rozmowy. |
+| `turn/mode-voice`, `turn/mode-text` | `BotRunner.respond()` | Tryb bieżącej wiadomości (ogon za punktem cache). |
+| `turn/summary` | `BotRunner.history()` | Opakowanie streszczenia starszej części rozmowy. |
+| `turn/budget` | `BotRunner.respond()` | Informacja dla sima, że budżet narzędzi się skończył. |
+| `understand` | `understand()` | Prompt fazy [understand](/capabilities/understand/). |
+| `understand/next-ready`, `understand/next-needs_clarification`, `understand/next-ambiguous` | `understandingText()` | Linia `DALEJ:` w wyniku `understand`, według statusu. |
+| `remember` | `BotRegistry.remember()` | Zbieranie faktów do [pamięci](/capabilities/memory/) po turze. |
+| `recap` | `RecapWriter.write()` | Podsumowanie rozmowy i propozycja tytułu. |
+| `summarize` | `ContextKeeper.maybeSummarize()` | Kroczące streszczenie rozmowy. |
+| `title` | `ChatSession.autoTitle()` | Tytuł rozmowy z pierwszej wiadomości. |
+| `sima` | `BotRegistry.reloadAll()` | Persona Simy — zapisywana do `persona.md`, gdy folder Simy jest zakładany. |
+
+Poza `prompts/` zostają: nagłówki sekcji, w które kod układa dane (materiał `understand`, raport `understand`, transkrypty), treść wyników narzędzi oraz dopisek trybu `@sim.task` (`MENTION_ACTIONS` w `@qwe/core`).
 
 ## Prompt systemowy sima
 
 Składany w `BotRegistry.systemPrompt()`:
 
 1. `prompts/system.md` — kontrakt: jak mówić (głos vs tekst), `@`, narzędzia i `<nativeapi>`.
-2. `{{TOOLS}}` — `toolsPrompt()` z deskryptorów capability, które sim ma w manifeście, plus `understand`, `memory.search` i `files.*`.
+2. `{{TOOLS}}` — `toolsPrompt()` z deskryptorów capability, które sim ma w manifeście, plus `understand`, `memory.search`, `files.*` i `camera.look` (`prompts/tools/*.md`).
 3. Skille sima (`skills/*.md`).
 4. `persona.md`.
 5. Migawka pamięci (fakty o userze + notatki sima) i lista ostatnich rozmów.

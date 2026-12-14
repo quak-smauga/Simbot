@@ -214,7 +214,7 @@ Runtime opakowuje wynik i oddaje go modelowi jako wiadomość `user`; model odpo
 
 ## Prompt systemowy
 
-`apps/chat/prompts/system.md` — kontrakt sima. Placeholdery: `{{BOT}}`, `{{USER}}`, `{{USER_SLUG}}`, `{{TOOLS}}` (z deskryptorów capability). Najważniejsze reguły dla modelu:
+`apps/chat/prompts/system.md` — kontrakt sima. Placeholdery: `{{BOT}}`, `{{USER}}`, `{{USER_SLUG}}`, `{{TOOLS}}` (z deskryptorów capability i `prompts/tools/*.md`), `{{MAX_HOPS}}`, `{{SKILLS}}`, `{{MEMORY}}`. Jak czat trzyma i składa prompty: [Chat server → Prompty](/components/chat/#prompty). Najważniejsze reguły dla modelu:
 
 1. Najpierw jedno krótkie zdanie, co robisz („Spoko, zaraz sprawdzę.”), potem blok, i **koniec odpowiedzi**.
 2. Głos: 1–3 zdania, zero markdownu; tekst: markdown GFM, gdy porządkuje odpowiedź.

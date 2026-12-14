@@ -15,13 +15,7 @@ import { join } from "node:path";
 import { nativeResult, newId, type NativeCall } from "@qwe/core";
 
 export const CAMERA_TOOLS = new Set(["camera.look"]);
-/** Opis narzędzia w prompcie systemowym (zawsze, jak files.*) — czy kamera jest teraz włączona, mówi kontekst rozmowy. */
-export const CAMERA_USAGE = {
-  usage: "<camera.look></camera.look> — spójrz przez kamerę telefonu usera: aktualna klatka trafi do Ciebie w następnym kroku",
-  notes: "Działa tylko wtedy, gdy user włączył kamerę z telefonu (kontekst rozmowy mówi wtedy „Kamera jest włączona”). Każde spojrzenie to nowa, świeża klatka — patrz, gdy obraz jest potrzebny, nie zgaduj z pamięci.",
-};
-/** Linijka do kontekstu rozmowy — tylko gdy kamera jest włączona. */
-export const CAMERA_PROMPT = "Kamera jest włączona: telefon usera nadaje obraz, możesz patrzeć narzędziem camera.look.";
+// Opis narzędzia dla sima: prompts/tools/camera.md (zawsze w prompcie systemowym); to, że kamera jest teraz włączona, mówi kontekst rozmowy (prompts/conversation/camera.md).
 
 const FRAME_MAX = 3 * 1024 * 1024;
 /** Klatka starsza niż tyle = telefon przestał nadawać (uśpiony ekran, zamknięta karta). */

@@ -8,6 +8,7 @@
 //     i treści wiadomości — bez embeddingów i bez FTS (node:sqlite go nie ma): normalizacja polskich znaków + rdzenie słów
 //     (faktura/fakturę/faktury → „faktur”). Wyniki ocenia już sam sim — dostaje kilka najlepszych rozmów z fragmentami.
 import { escapeXml, nativeResult, type LlmAdapter, type NativeCall } from "@qwe/core";
+import { prompt } from "./prompts.js";
 import type { Store } from "./store.js";
 
 export const RECALL = {
@@ -24,12 +25,6 @@ export const RECALL = {
 
 /** Narzędzia wykonywane lokalnie w chat serverze (nie idą do agent servera). */
 export const LOCAL_TOOLS = new Set(["memory.search"]);
-
-export const MEMORY_SEARCH_USAGE = {
-  usage: '<memory.search>czego szukasz, np. faktura Kowalski</memory.search> — przeszukuje Wasze POPRZEDNIE rozmowy (wszystkich simów): podsumowania i fragmenty',
-  notes:
-    "Użyj, gdy user nawiązuje do wcześniejszych rozmów („jak ostatnio”, „ta firma, o której mówiliśmy”, „co ustaliliśmy w sprawie…”) albo gdy odpowiedź pewnie padła już kiedyś. Pytaj konkretnymi słowami (nazwy, firmy, tematy), nie całym zdaniem. Pusta treść = ostatnie rozmowy. Tylko jako pojedyncze wywołanie, nie w planie.",
-};
 
 const norm = (s: string) =>
   s
@@ -144,14 +139,6 @@ export function recentConversations(store: Store, excludeSession: string): { tit
     .map((s) => ({ title: s.title, day: day(s.updated_at) }));
 }
 
-const RECAP_SYSTEM = [
-  "Piszesz krótkie podsumowanie rozmowy użytkownika z simami (asystentami AI) — do archiwum, żeby za tydzień czy miesiąc dało się ją odnaleźć i zrozumieć bez czytania całości.",
-  "2–5 zdań po polsku: o czym była rozmowa, co ustalono lub zrobiono, z jakim wynikiem. Zachowaj konkrety dokładnie: nazwy firm i osób, kwoty, daty, miejsca, linki, numery dokumentów — to po nich będzie się szukać.",
-  "Bez wstępów typu „W tej rozmowie…”. Pomiń small talk. Jeśli rozmowa to tylko powitanie bez treści — zwróć pusty recap.",
-  "Tytuł: dostajesz obecny tytuł (nadany z pierwszej wiadomości). Jeśli nadal oddaje główny temat — zwróć pusty title. Jeśli rozmowa poszła gdzie indziej albo tytuł jest mylący — zaproponuj nowy: jedno emoji + 2–5 słów po polsku, bez kropki, o głównym temacie całej rozmowy.",
-  'Zwróć TYLKO JSON: {"recap":"…","title":""}',
-].join("\n");
-
 /** Recapy rozmów: debounce po ostatniej turze, potem jedno wywołanie taniego modelu. */
 export class RecapWriter {
   private timers = new Map<string, NodeJS.Timeout>();
@@ -220,7 +207,7 @@ export class RecapWriter {
         if (users.length >= 3) newTitle = `🗂️ ${users[users.length - 1].content.replace(/[^\p{L}\p{N}\s]/gu, "").trim().split(/\s+/).slice(0, 4).join(" ")}`;
       } else {
         const { value } = await this.llm.json<{ recap?: string; title?: string }>(
-          RECAP_SYSTEM,
+          prompt("recap"),
           [{ role: "user", content: `TYTUŁ: ${title}\n\n${summary ? `NOTATKI ZE STARSZEJ CZĘŚCI:\n${summary}\n\n` : ""}ROZMOWA:\n${transcript}` }],
           { maxTokens: 500 },
         );

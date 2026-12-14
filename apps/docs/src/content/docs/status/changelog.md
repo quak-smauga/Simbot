@@ -7,6 +7,13 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-14 — prompty czatu w `apps/chat/prompts/`
+
+- Wszystkie teksty pisane dla modelu wyszły z kodu czatu do `apps/chat/prompts/<slug>.md` (28 plików): opisy narzędzi chat servera, sekcje pamięci, kontekst rozmowy, tryb tury, streszczenie, budżet narzędzi, linie `DALEJ:` understand, pamięć po turze (`remember`), `recap`, `summarize`, `title`, persona Simy. Kod składa je przez `prompt(slug, vars)` z nowego `apps/chat/src/prompts.ts`. Lista slugów: [Chat server → Prompty](/components/chat/#prompty).
+- Pliki są czytane przy każdym wywołaniu — zmiana promptu działa od następnej tury. Znacznik bez wartości albo brak pliku to błąd.
+- Treść promptów bez zmian, z trzema wyjątkami: między kontraktem a personą jest jedna pusta linia mniej, prompt `understand` nie kończy się znakiem nowej linii, a `$&` / `{{…}}` w treści skilla, pamięci albo workflow nie są już interpretowane przy wstawianiu.
+- Znikają eksporty `UNDERSTAND_USAGE`, `MEMORY_SEARCH_USAGE`, `FILES_USAGE`, `CAMERA_USAGE`, `CAMERA_PROMPT`.
+
 ## 2026-12-13 — limit odpowiedzi i myślenie z UI, licznik tokenów
 
 - `QWE_CHAT_MAX_TOKENS` i `QWE_CHAT_THINKING` to teraz wartości startowe. Zmiana w menu tokenów (`tokens.js`) → `PUT /api/llm/reply` → `settings["reply"]`; działa od następnej odpowiedzi we wszystkich rozmowach, bez restartu. `BotRunner` / `ChatSession` / `SessionHub` dostają `reply()` zamiast stałego `maxTokens`; `StreamOptions.thinking` nadpisuje ustawienie adaptera.

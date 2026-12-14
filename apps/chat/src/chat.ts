@@ -16,6 +16,7 @@ import { fileParts, filesBudget } from "./files.js";
 import type { AgentLink } from "./agent-link.js";
 import type { ChatBus } from "./events.js";
 import { CONTEXT, compactToolResult } from "./context.js";
+import { prompt } from "./prompts.js";
 import type { FoundConversation } from "./recall.js";
 import { cutOf, usageView, type ReplyConfig, type ReplyCut, type ReplyUsage } from "./reply.js";
 
@@ -144,7 +145,7 @@ export class BotRunner {
       }
       return out;
     };
-    if (summary) push("user", `<streszczenie_rozmowy>\nTo notatki ze starszej części tej rozmowy (pełne wiadomości już nie mieszczą się w kontekście). Traktuj je jak to, co pamiętasz z wcześniej.\n\n${summary}\n</streszczenie_rozmowy>`);
+    if (summary) push("user", prompt("turn/summary", { SUMMARY: summary }));
     // w pokoju z kilkoma simami cudze wiadomości idą w <msg from to>: kto mówi i kogo naprawdę zawołał (routing aplikacji,
     // nie zgadywanie po gołym @). Jeden sim + user → zwykły tekst usera, jak dawniej.
     const room = this.o.room?.() ?? null;
@@ -180,7 +181,7 @@ export class BotRunner {
     this.understanding = undefined;
     bus.emit("agent.thinking", { turn: this.turn, bot });
     bus.emit("agent.state", { state: "thinking", bot });
-    const mode = source === "stt" ? "[tryb: GŁOS — odpowiadaj krótko, tylko mówione słowa, bez markdownu]" : "[tryb: TEKST — czat; markdown renderuje się (listy, **pogrubienia**, tabele, kod) — używaj, gdy porządkuje odpowiedź]";
+    const mode = prompt(source === "stt" ? "turn/mode-voice" : "turn/mode-text");
     // kontekst rozmowy (skład, workflow) zmienia się rzadko → przed historią; tryb i akcja zmieniają się co turę → na końcu,
     // za punktem cache (inaczej każda zmiana trybu unieważniałaby cache całej historii)
     const systemExtra = this.o.context();
@@ -199,7 +200,7 @@ export class BotRunner {
         }
         if (hop === budget) {
           // budżet wyczerpany: sim mówi, na czym stanął; user może dać nowy budżet („Kontynuuj”)
-          this.pushTool(`(budżet narzędzi na tę wypowiedź się skończył: ${budget}. Nie wołaj teraz narzędzia — napisz krótko, co jest zrobione i co zostało; user może kliknąć „Kontynuuj”)`);
+          this.pushTool(prompt("turn/budget", { BUDGET: budget }));
           const end = await this.streamOnce(signal, systemExtra, tail);
           last = end.text || last;
           if (!signal.aborted) bus.emit("tools.limit", { bot, limit: budget });

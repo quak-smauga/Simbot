@@ -4,10 +4,9 @@
 //   i jednym wywołaniem modelu (slot „tools”, JSON) ustala ZNACZENIE zadania: co ma zaistnieć, w jakich warunkach, co jest
 //   założeniem, a czego nie wiadomo. To nie planner: nie wybiera narzędzi ani kroków. Drogę układa sim w następnym kroku.
 //   Wynik: <nativeresult name="understand" status="…"> dla sima + `understanding` w tool.result dla karty w UI.
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { nativeResult, type LlmAdapter, type NativeCall, type TaskUnderstanding, type UnderstandStatus } from "@qwe/core";
 import type { MemoryView } from "./bots.js";
+import { prompt } from "./prompts.js";
 import type { MessageRow } from "./store.js";
 
 export const UNDERSTAND = {
@@ -21,12 +20,6 @@ export const UNDERSTAND = {
 };
 
 export const UNDERSTAND_TOOLS = new Set(["understand"]);
-
-export const UNDERSTAND_USAGE = {
-  usage: "<understand /> — ustala, CO właściwie zostało zlecone: stan docelowy, ograniczenia, założenia, niejasności (z rozmowy, pamięci i plików). Treść tagu = opcjonalna podpowiedź, na czym się skupić",
-  notes:
-    "Użyj NAJPIERW, zanim zaplanujesz większe zadanie: kilka narzędzi, przeglądarka/komputer, zmiana czegoś u usera, długa albo zagmatwana prośba. Pomiń przy prostym pytaniu i jednym wywołaniu („ile kosztuje bilet”). Zawsze jako pojedyncze wywołanie, nie w planie. Wynik: STATUS ready → planuj, a STAN DOCELOWY to cel planu; needs_clarification → nie planuj, zadaj userowi PYTANIA; ambiguous → zapytaj, jeśli pomyłka byłaby kosztowna, inaczej działaj wg INTERPRETACJI i powiedz jednym zdaniem, jak to zrozumiałeś. Wynik sam trafia do wykonawców w tej turze (computer.run, web) jako kontekst „zlecenie usera” — nie przepisuj go w context=\"…\"; tam dawaj tylko to, czego understand nie wie.",
-};
 
 export interface UnderstandInput {
   /** Ostatnia wiadomość usera — w całości. */
@@ -134,21 +127,12 @@ export function mockUnderstanding(i: UnderstandInput): TaskUnderstanding {
   };
 }
 
-let SYSTEM: string | null = null;
-const system = () => (SYSTEM ??= readFileSync(resolve(import.meta.dirname, "..", "prompts", "understand.md"), "utf8"));
-
 /** Jedno wywołanie modelu (slot tools). Rzuca, gdy model nie odda JSON-a. */
 export async function understand(llm: LlmAdapter, i: UnderstandInput, signal?: AbortSignal): Promise<TaskUnderstanding> {
   if (llm.mock) return mockUnderstanding(i);
-  const { value } = await llm.json<unknown>(system(), [{ role: "user", content: understandMaterial(i) }], { maxTokens: UNDERSTAND.maxTokens, signal });
+  const { value } = await llm.json<unknown>(prompt("understand"), [{ role: "user", content: understandMaterial(i) }], { maxTokens: UNDERSTAND.maxTokens, signal });
   return normalizeUnderstanding(value, i);
 }
-
-const NEXT: Record<UnderstandStatus, string> = {
-  ready: "DALEJ: jeśli do STANU DOCELOWEGO wystarczy Twoja wiedza i materiał od usera (rozmowa, pliki) — odpowiadaj od razu, bez narzędzi. Inaczej zaplanuj na tej podstawie — STAN DOCELOWY to cel planu, OGRANICZENIA i WYKLUCZENIA są twarde. Istotne ZAŁOŻENIA powiedz userowi jednym zdaniem.",
-  needs_clarification: "DALEJ: NIE planuj i nie wołaj narzędzi. Zadaj userowi PYTANIA (krótko, naturalnie) i poczekaj na odpowiedź.",
-  ambiguous: "DALEJ: jeśli pomyłka byłaby kosztowna albo nieodwracalna — zadaj PYTANIA. Inaczej działaj według INTERPRETACJI i powiedz userowi jednym zdaniem, jak to zrozumiałeś.",
-};
 
 /** Raport dla sima (treść <nativeresult name="understand">). */
 export function understandingText(u: TaskUnderstanding): string {
@@ -166,7 +150,7 @@ export function understandingText(u: TaskUnderstanding): string {
     sec("NIEPEWNE", u.uncertainties),
     sec("PYTANIA DO USERA", u.questions),
     u.sources.length ? `ŹRÓDŁA: ${u.sources.join(", ")}` : "",
-    NEXT[u.status],
+    prompt(`understand/next-${u.status}`),
   ]
     .filter(Boolean)
     .join("\n");

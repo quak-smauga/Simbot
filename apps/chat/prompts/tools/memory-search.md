@@ -1,0 +1,2 @@
+- <memory.search>czego szukasz, np. faktura Kowalski</memory.search> — przeszukuje Wasze POPRZEDNIE rozmowy (wszystkich simów): podsumowania i fragmenty
+  Użyj, gdy user nawiązuje do wcześniejszych rozmów („jak ostatnio”, „ta firma, o której mówiliśmy”, „co ustaliliśmy w sprawie…”) albo gdy odpowiedź pewnie padła już kiedyś. Pytaj konkretnymi słowami (nazwy, firmy, tematy), nie całym zdaniem. Pusta treść = ostatnie rozmowy. Tylko jako pojedyncze wywołanie, nie w planie.

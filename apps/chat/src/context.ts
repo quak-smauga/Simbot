@@ -6,6 +6,7 @@
 //   3. Stały początek historii (zmienia się tylko przy streszczaniu i raz na turę przy skracaniu narzędzi) → cache promptu
 //      obejmuje też historię, nie tylko prompt systemowy (patrz llm.stream: cache_control na ostatniej wiadomości).
 import type { LlmAdapter } from "@qwe/core";
+import { prompt } from "./prompts.js";
 import type { SeqMessageRow, Store } from "./store.js";
 
 export const CONTEXT = {
@@ -54,20 +55,6 @@ function line(m: SeqMessageRow, userName: string): string {
 }
 const weight = (m: SeqMessageRow) => (m.role === "tool" ? 0 : m.role === "assistant" ? metaSpoken(m).length : m.content.length);
 
-const SUMMARY_SYSTEM = [
-  "Prowadzisz notatki z rozmowy użytkownika z simami (asystentami AI). Notatki zastępują simom starszą część rozmowy, więc muszą wystarczyć do dalszej pracy bez czytania oryginału.",
-  "Dostajesz dotychczasowe notatki (mogą być puste) i kolejny fragment rozmowy. Zwracasz NOWE, kompletne notatki: scal stare z nowym fragmentem, zaktualizuj to, co się zmieniło, usuń to, co nieaktualne.",
-  "Format — markdown, po polsku, zwięźle, tylko sekcje, które mają treść:",
-  "## Cel — o co chodzi w tej rozmowie (1–2 zdania)",
-  "## Ustalenia i decyzje — co zostało postanowione, wybrane, zatwierdzone",
-  "## Konkrety — dane, które mogą się przydać dosłownie: nazwy, kwoty, daty, adresy, numery, linki, wyniki wyszukiwań",
-  "## Zrobione — co simy już wykonały (zadania na komputerze, wyszukiwania) i z jakim skutkiem",
-  "## Otwarte — na co czekamy, co jest do zrobienia, o co user prosił, a nie zostało jeszcze zrobione",
-  "## Kto co — tylko jeśli w rozmowie jest kilka simów: za co odpowiada który",
-  "Zachowuj konkrety dokładnie (liczby, nazwy własne, linki). Nie dopisuj nic, czego nie było. Pomijaj small talk.",
-  'Zwróć TYLKO JSON: {"summary":"…markdown…"}',
-].join("\n");
-
 /** Kroczące streszczenie rozmów: jedno na rozmowę, wspólne dla wszystkich simów. */
 export class ContextKeeper {
   private running = new Set<string>();
@@ -110,7 +97,7 @@ export class ContextKeeper {
         next = `${summary ? summary + "\n" : ""}## Konkrety (mock)\n${chunk.filter((m) => m.role !== "tool").map((m) => `- ${line(m, who).slice(0, 90)}`).join("\n")}`.slice(-6000);
       } else {
         const { value } = await this.llm.json<{ summary?: string }>(
-          SUMMARY_SYSTEM,
+          prompt("summarize"),
           [{ role: "user", content: `DOTYCHCZASOWE NOTATKI:\n${summary || "(brak)"}\n\nKOLEJNY FRAGMENT ROZMOWY:\n${transcript}` }],
           { maxTokens: 2000 },
         );

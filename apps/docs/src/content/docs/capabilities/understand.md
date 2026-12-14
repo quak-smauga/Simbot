@@ -7,6 +7,7 @@ status: implemented
 sources:
   - apps/chat/src/understand.ts
   - apps/chat/prompts/understand.md
+  - apps/chat/prompts/tools/understand.md
   - packages/core/src/loop.ts
   - apps/chat/src/session.ts
   - apps/chat/src/chat.ts
@@ -29,7 +30,7 @@ Dobra, najpierw ogarnę, o co dokładnie chodzi.
 
 Treść tagu to opcjonalna podpowiedź, na czym się skupić: `<understand>chodzi o slider na głównej</understand>`. Parser traktuje to jak zwykłe wywołanie narzędzia (`kind: "direct"`, nazwa `understand`).
 
-Opis w `{{TOOLS}}` (`UNDERSTAND_USAGE`) mówi simowi, kiedy go używać:
+Opis w `{{TOOLS}}` (`prompts/tools/understand.md`) mówi simowi, kiedy go używać:
 
 - **Używaj** przed większym zadaniem: kilka narzędzi, przeglądarka albo komputer, zmiana czegoś u usera, długa albo zagmatwana prośba.
 - **Pomijaj** przy prostym pytaniu i jednym wywołaniu („ile kosztuje bilet”).

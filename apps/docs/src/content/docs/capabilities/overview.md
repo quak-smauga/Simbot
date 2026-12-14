@@ -28,7 +28,7 @@ sources:
 flowchart LR
   m["AgentManifest.yaml<br/>capabilities.builtin: [web, computer, skills]"] --> p["BotRegistry.systemPrompt()"]
   y["capability.yaml<br/>tools[].usage / notes"] --> tp["toolsPrompt()"] --> p
-  l["memory.search, understand<br/>(MEMORY_SEARCH_USAGE, UNDERSTAND_USAGE)"] --> p
+  l["memory.search, understand<br/>(prompts/tools/*.md)"] --> p
   p --> prompt["{{TOOLS}} w prompcie sima"]
 ```
 

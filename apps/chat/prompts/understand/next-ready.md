@@ -1,0 +1,1 @@
+DALEJ: jeśli do STANU DOCELOWEGO wystarczy Twoja wiedza i materiał od usera (rozmowa, pliki) — odpowiadaj od razu, bez narzędzi. Inaczej zaplanuj na tej podstawie — STAN DOCELOWY to cel planu, OGRANICZENIA i WYKLUCZENIA są twarde. Istotne ZAŁOŻENIA powiedz userowi jednym zdaniem.

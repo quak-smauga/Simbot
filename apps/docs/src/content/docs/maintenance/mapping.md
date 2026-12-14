@@ -31,6 +31,7 @@ sidebar:
 | `apps/chat/src/models.ts`, `apps/chat/src/reply.ts`, `public/ui/models.js`, `public/ui/tokens.js` | [REST](/api/chat-rest/), [UI](/components/ui/), [Konfiguracja](/development/configuration/) |
 | `apps/chat/src/agent-link.ts` | [Procesy i komunikacja](/architecture/system/) |
 | `apps/chat/prompts/system.md` | [nativeapi → prompt systemowy](/contracts/nativeapi/#prompt-systemowy) |
+| `apps/chat/src/prompts.ts`, `apps/chat/prompts/**` | [Chat server → Prompty](/components/chat/#prompty) |
 | `apps/chat/public/ui/*` | [UI](/components/ui/), [Desktop → widget](/components/desktop/#widget) |
 | `apps/sandbox/src/*`, `packages/cli/src/sandbox.ts`, `docker/sandbox.Dockerfile`, `docker/sandbox-run.sh` | [Piaskownica](/components/sandbox/), [Procesy i komunikacja](/architecture/system/), [CLI](/components/cli/), [Konfiguracja](/development/configuration/#piaskownica), [Testy](/development/testing/) |
 | `apps/agent/src/*` | [Agent server](/components/agent/), [Agent API](/api/agent/) |

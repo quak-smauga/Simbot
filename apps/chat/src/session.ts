@@ -16,6 +16,7 @@ import { CAMERA_TOOLS, camera, runCameraTool } from "./camera.js";
 import { viewPlace } from "@qwe/sandbox";
 import { FILE_TOOLS, SCOPE_RE, fileKind, filesDir, listAll, resolveScope, runFileTool } from "./files.js";
 import { UNDERSTAND_TOOLS, runUnderstand, understandInput } from "./understand.js";
+import { prompt } from "./prompts.js";
 import type { ReplyConfig } from "./reply.js";
 import type { AgentState, ChatBus, ChatEvents } from "./events.js";
 import { CHAIN_DEFAULT, TOOLS_DEFAULT, TOOLS_TASK, type Store } from "./store.js";
@@ -417,7 +418,7 @@ export class ChatSession {
         title = words.charAt(0).toUpperCase() + words.slice(1);
       } else {
         const { value } = await this.d.llm.json<{ emoji?: string; title?: string }>(
-          'Nadajesz tytuł rozmowie na podstawie pierwszej wiadomości użytkownika. Zwróć TYLKO JSON: {"emoji":"jedno emoji pasujące do tematu","title":"2–5 słów po polsku, bez kropki, bez cudzysłowów"}.',
+          prompt("title"),
           [{ role: "user", content: clean.slice(0, 600) }],
           { maxTokens: 80 },
         );

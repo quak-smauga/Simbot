@@ -25,14 +25,9 @@ import {
   type LlmAdapter,
   type Turn,
 } from "@qwe/core";
-import { readFileSync } from "node:fs";
-import { MEMORY_SEARCH_USAGE } from "./recall.js";
-import { UNDERSTAND_USAGE } from "./understand.js";
-import { FILES_USAGE } from "./files.js";
-import { CAMERA_PROMPT, CAMERA_USAGE } from "./camera.js";
-import { resolve } from "node:path";
-
+import { prompt } from "./prompts.js";
 import { TOOLS_DEFAULT } from "./store.js";
+
 /** Wspólna pamięć o userze — maks. linii (najstarsze wypadają). */
 const USER_MEMORY_MAX = 150;
 
@@ -42,7 +37,7 @@ const SIMA_SPEC = {
   description: "domyślna — szybka rozmowa o czymkolwiek",
   // wygląd = preset „Sima” z UI (avatar.js)
   look: { color: "#E8453C", voice: "", avatar: { shape: "head", eyes: "lash", mouth: "smile", acc: ["bun"], pattern: "shade", idle: "sway" } },
-  persona: "# Sima\n\nJesteś Sima — domyślna towarzyszka w tej aplikacji. Mówisz po polsku, ciepło, krótko i konkretnie. Pomagasz we wszystkim od ręki: odpowiadasz, szukasz w sieci, bierzesz komputer. Gdy sprawa wymaga specjalisty, możesz zasugerować dodanie innego sima do rozmowy.",
+  // persona: prompts/sima.md (czytana, gdy folder Simy trzeba dopiero założyć)
 };
 
 /** Profil usera (jedna osoba na instancję): imię + awatar jak u simów. */
@@ -58,7 +53,11 @@ export interface MemoryView {
   user: string[];
   sim: string[];
 }
+/** Znacznik pamięci w prompcie systemowym — zostaje po buildSystemPrompt, wypełnia go systemPrompt(name, mem). */
 const MEMORY_MARK = "{{MEMORY}}";
+/** Narzędzia chat servera, które ma każdy sim — opisy w prompts/tools/<nazwa>.md. */
+const CHAT_TOOLS = ["understand", "memory-search", "files", "camera"];
+const bullets = (lines: string[]) => lines.map((l) => `- ${l}`).join("\n");
 
 export interface MemoryDiff {
   added: string[];
@@ -67,28 +66,19 @@ export interface MemoryDiff {
 
 export function memoryPrompt(bot: string, who: string, mem: MemoryView): string {
   const out: string[] = [];
-  if (mem.user.length) out.push(`## Co wiesz o ${who}\nWspólna pamięć wszystkich simów — fakty zebrane z wcześniejszych rozmów.\n` + mem.user.map((m) => `- ${m}`).join("\n"));
-  if (mem.sim.length) out.push(`## Twoje notatki z pracy (tylko @${bot})\n` + mem.sim.map((m) => `- ${m}`).join("\n"));
+  if (mem.user.length) out.push(prompt("system/memory-user", { USER: who, LINES: bullets(mem.user) }));
+  if (mem.sim.length) out.push(prompt("system/memory-sim", { BOT: bot, LINES: bullets(mem.sim) }));
   return out.join("\n\n");
 }
 
 /** Prompt systemowy sima bez pamięci (zostaje znacznik {{MEMORY}} — wstawia go systemPrompt(name, mem)). */
 export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""): string {
-  const tpl = readFileSync(resolve(import.meta.dirname, "..", "prompts", "system.md"), "utf8");
   // + narzędzia chat servera, które ma każdy sim (pamięć poprzednich rozmów) + serwery MCP tego sima (z katalogu na dysku)
-  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor)), `- ${UNDERSTAND_USAGE.usage}\n  ${UNDERSTAND_USAGE.notes}`, `- ${MEMORY_SEARCH_USAGE.usage}\n  ${MEMORY_SEARCH_USAGE.notes}`, `- ${FILES_USAGE.usage}\n  ${FILES_USAGE.notes}`, `- ${CAMERA_USAGE.usage}\n  ${CAMERA_USAGE.notes}`, mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
-  const skills = spec.skills.length
-    ? "## Umiejętności (jak podchodzić do zadań)\n" + spec.skills.map((s) => `### ${s.name}${s.description ? ` — ${s.description}` : ""}\n${s.body}`).join("\n\n")
-    : "";
+  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor)), ...CHAT_TOOLS.map((t) => prompt(`tools/${t}`)), mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
+  const skills = spec.skills.length ? prompt("system/skills", { SKILLS: spec.skills.map((s) => `### ${s.name}${s.description ? ` — ${s.description}` : ""}\n${s.body}`).join("\n\n") }) : "";
   const who = user.name || "użytkownik";
   return [
-    tpl
-      .replaceAll("{{USER}}", who)
-      .replaceAll("{{USER_SLUG}}", user.slug)
-      .replaceAll("{{BOT}}", spec.manifest.name)
-      .replace("{{TOOLS}}", tools || "(brak narzędzi)")
-      .replace("{{MAX_HOPS}}", String(TOOLS_DEFAULT))
-      .replace("{{SKILLS}}", skills),
+    prompt("system", { USER: who, USER_SLUG: user.slug, BOT: spec.manifest.name, TOOLS: tools || "(brak narzędzi)", MAX_HOPS: TOOLS_DEFAULT, SKILLS: skills, MEMORY: MEMORY_MARK }),
     spec.persona,
   ]
     .filter(Boolean)
@@ -98,20 +88,20 @@ export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""):
 /** Kontekst tej konkretnej rozmowy (zmienny, poza cache'owanym promptem): kto jest w rozmowie, workflow. */
 export function conversationPrompt(o: { bot: string; members: { name: string; description: string }[]; user: UserProfile; workflow?: { name: string; body: string } | null; /** kamera z telefonu włączona → sim dostaje camera.look */ camera?: boolean; recent?: { title: string; day: string }[] }): string {
   const others = o.members.filter((m) => m.name !== o.bot);
-  const lines = [
-    `## Ta rozmowa`,
-    `Jesteś @${o.bot}. Rozmawiasz z ${o.user.name || "użytkownikiem"} (@${o.user.slug}).` +
-      (others.length ? ` W rozmowie są też inne simy: ${others.map((m) => `@${m.name}${m.description ? ` (${m.description})` : ""}`).join(", ")}.` : " Jesteś jedynym simem w tej rozmowie."),
-    others.length
-      ? `Wiadomości w tej rozmowie widzisz jako <msg from="kto" to="kogo wołał">…</msg>. Atrybut to ustala aplikacja: u usera to simy, które mają odpowiedzieć (zawołani przez @ albo prowadzący, gdy @ nie było), u sima — kogo zawołał. To jest jedyne źródło prawdy, do kogo mówiono; @ w kodzie, cytacie czy cudzysłowie nikogo nie woła. Sam piszesz zwykły tekst, bez znaczników <msg>. Żeby zawołać innego sima (odpowie zaraz po Tobie), ZACZNIJ zdanie albo linię od @nazwa: „@ksiegowy, sprawdź sumy.” — rób to tylko wtedy, gdy naprawdę ma teraz coś zrobić albo odpowiedzieć. @nazwa w środku zdania to tylko wzmianka i nikogo nie woła; gdy o kimś mówisz, najlepiej pisz nazwę bez @ („księgowy się tym zajmie”). Nie powtarzaj cudzej roboty, nie odpowiadaj za innych. Jak user zwrócił się do kogoś innego, a nie do Ciebie — nie wtrącasz się.`
-      : "",
-    `Żeby zawołać ${o.user.name || "usera"} (np. potrzebujesz potwierdzenia albo decyzji), napisz @${o.user.slug} w wypowiedzi — dostanie powiadomienie.`,
-    `Wzmianki w cudzych wiadomościach aplikacja oznacza: <mention sim="nazwa"> (sim; z atrybutem ref = tylko wspomniany, nie zawołany), <mention user="…"> (user), <mention file="ścieżka"> i <mention folder="ścieżka"> (plik / folder z folderu rozmowy — czytasz je przez files.read / files.list). Goły „@coś” bez znacznika to zwykły tekst. Sam piszesz naturalnie: @nazwa, @[ścieżka] — bez znaczników.`,
-  ];
-  if (o.camera) lines.push(CAMERA_PROMPT);
-  if (o.workflow) lines.push("", `## Workflow tej rozmowy: ${o.workflow.name}`, o.workflow.body.trim());
-  if (o.recent?.length) lines.push("", `## Ostatnie wcześniejsze rozmowy (szczegóły: memory.search)`, ...o.recent.map((r) => `- ${r.day} · ${r.title}`));
-  return lines.filter((l) => l !== "").join("\n");
+  const base = prompt("conversation", {
+    BOT: o.bot,
+    USER: o.user.name || "użytkownikiem",
+    USER_CALL: o.user.name || "usera",
+    USER_SLUG: o.user.slug,
+    MEMBERS: " " + (others.length ? prompt("conversation/members", { OTHERS: others.map((m) => `@${m.name}${m.description ? ` (${m.description})` : ""}`).join(", ") }) : prompt("conversation/solo")),
+    ROOM: others.length ? prompt("conversation/room") : "",
+  });
+  // szablon ma linię {{ROOM}} także w rozmowie 1:1 — pusta wypada
+  const lines = base.split("\n").filter((l) => l !== "");
+  if (o.camera) lines.push(prompt("conversation/camera"));
+  if (o.workflow) lines.push(prompt("conversation/workflow", { NAME: o.workflow.name, BODY: o.workflow.body.trim() }));
+  if (o.recent?.length) lines.push(prompt("conversation/recent", { LINES: bullets(o.recent.map((r) => `${r.day} · ${r.title}`)) }));
+  return lines.join("\n");
 }
 
 /** Lekki widok bota dla UI (bez treści skilli — te osobno). */
@@ -181,7 +171,7 @@ export class BotRegistry {
   reloadAll() {
     this.specs.clear();
     this.prompts.clear();
-    if (!existsSync(join(this.root, SIMA, "AgentManifest.yaml"))) createAgent(this.root, SIMA, SIMA_SPEC as Parameters<typeof createAgent>[2]);
+    if (!existsSync(join(this.root, SIMA, "AgentManifest.yaml"))) createAgent(this.root, SIMA, { ...SIMA_SPEC, persona: prompt("sima") } as Parameters<typeof createAgent>[2]);
     for (const s of listAgents(this.root)) this.specs.set(s.manifest.name, s);
   }
   reload(name: string) {
@@ -228,7 +218,7 @@ export class BotRegistry {
       this.prompts.set(name, p);
     }
     const m = mem ?? this.memoryView(name);
-    return p.replace(MEMORY_MARK, memoryPrompt(name, this.user.name || "użytkowniku", m));
+    return p.replace(MEMORY_MARK, () => memoryPrompt(name, this.user.name || "użytkowniku", m));
   }
 
   // ── pamięć wspólna „o userze” (settings) ──
@@ -317,17 +307,7 @@ export class BotRegistry {
       raw = !u || exists ? {} : aboutUser ? { user: { add: [fact] } } : { sim: { add: [fact] } };
     } else {
       const { value } = await this.llm.json<typeof raw>(
-        [
-          `Jesteś pamięcią simów (asystentów AI) użytkownika ${who}. Z ostatniej wymiany wyciągasz TRWAŁE fakty, które przydadzą się w przyszłych rozmowach, i przydzielasz każdy do jednej z dwóch pamięci:`,
-          `USER — wspólna dla wszystkich simów: kim jest ${who} i jak wygląda jego świat (imię, rodzina, miejsce, firma i jej dane, stałe kontakty i kontrahenci, z jakich usług/kont korzysta, preferencje, jak lubi, żeby coś robić, ważne terminy).`,
-          `SIM — notatki tylko @${name}${spec.manifest.description ? ` (rola: ${spec.manifest.description})` : ""}: wiedza o tym, jak wykonywać zadania tej roli, której inne simy nie potrzebują (kroki procesu, ustalenia co do jego pracy, co działa, a co nie).`,
-          `Gdy fakt dotyczy ${who} albo jego spraw ogólnie → USER. Gdy dotyczy sposobu wykonywania pracy tej roli → SIM. Nie zapisuj tego samego w obu.`,
-          'Nauczka z pracy narzędziem ma w zdaniu ZAKRES, w którym się wydarzyła: przeglądarka wbudowana (computer.run) to co innego niż cały komputer (computer.run target="desktop") — zacznij od „W przeglądarce wbudowanej…” albo „Na komputerze (desktop)…”. Kłopot z jednego trybu nie jest regułą dla drugiego; pojedynczy błąd narzędzia to nie trwały fakt.',
-          'Raport computer.run rozdziela to, co zrobiła STRONA, od potknięć WYKONAWCY: sekcja „NIE ZADZIAŁAŁO” (pętle, nietrafione kliknięcia, powtórzenia) i wymagania z „✗”/„?” opisują ten jeden przebieg narzędzia, nie stronę. NIE zapisuj z nich nauczek typu „strona X się zacina”, „reklam na X nie da się zamknąć”, „link Y nie działa” — następnym razem wykonawca może to zrobić bez kłopotu, a taka notatka trafi do kolejnego zlecenia i zasugeruje mu porażkę. Nauczka o stronie jest uprawniona tylko wtedy, gdy raport mówi wprost o przeszkodzie po stronie serwisu: logowanie, captcha, „(nie da się)” przy wymaganiu, treść płatna albo niedostępna.',
-          "NIE zapisujesz: jednorazowych pytań i chwilowych tematów, rzeczy wynikających tylko z tej jednej rozmowy, treści stron, haseł, numerów kart i kont bankowych, danych wrażliwych (zdrowie, finanse osobiste), własnych odpowiedzi simów.",
-          `Każdy fakt: jedno krótkie zdanie po polsku, w 3. osobie („${who}…”), samodzielnie zrozumiałe (bez „ten”, „tamten”). Jeśli fakt już jest w pamięci — pomiń. Jeśli nowy fakt zmienia stary — podaj stary (dokładny tekst) w remove.`,
-          'Zwróć TYLKO JSON: {"user":{"add":[],"remove":[]},"sim":{"add":[],"remove":[]}}. Zwykle wszystko jest puste albo 1–2 pozycje.',
-        ].join("\n"),
+        prompt("remember", { USER: who, BOT: name, ROLE: spec.manifest.description ? ` (rola: ${spec.manifest.description})` : "" }),
         [
           {
             role: "user",

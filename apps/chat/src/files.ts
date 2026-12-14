@@ -28,16 +28,6 @@ export interface FileInfo {
 /** Narzędzia plików — wykonywane w chat serverze (mają folder rozmowy), nie w agencie. */
 export const FILE_TOOLS = new Set(["files.list", "files.read", "files.look"]);
 
-export const FILES_USAGE = {
-  usage: [
-    "<files.list></files.list> — pliki w folderze tej rozmowy, z podfolderami (ścieżka, typ, rozmiar); <files.list>szkice</files.list> — tylko ten podfolder",
-    '<files.read lines="1-200">szkice/plan.md</files.read> — treść pliku tekstowego (lines opcjonalnie: zakres linii)',
-    "<files.look>zdjecia/kot.png</files.look> — obejrzyj obraz albo PDF (trafi do Ciebie w następnym kroku)",
-  ].join("\n- "),
-  notes:
-    "Rozmowa ma jedno miejsce z plikami: domyślnie własny folder rozmowy (pliki upuszczone i wklejone przez usera), a gdy user wskaże swój folder — ten folder. To samo miejsce terminal widzi jako /workspace, więc ścieżki w files.* i w poleceniach są te same. Plik z bieżącej wiadomości zwykle widzisz od razu; starsze są tylko odnośnikami — jak potrzebujesz ich treści, zajrzyj. @[ścieżka] w wiadomości usera to wskazany plik albo folder: jego pliki dostajesz w tej turze. Spis pomija zawartość node_modules, .git i podobnych. Nie zgaduj zawartości pliku, którego nie widziałeś.",
-};
-
 const TEXT_EXT = new Set("txt md markdown csv tsv json jsonl yaml yml xml html htm css js mjs cjs ts tsx jsx py rb go rs java kt swift c h cpp hpp cs php sh zsh bash sql log ini toml conf cfg env gitignore dockerfile makefile svg tex srt vtt".split(" "));
 const IMAGE_MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 const MAX_UPLOAD = 25 * 1024 * 1024;
