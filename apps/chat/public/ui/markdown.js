@@ -9,8 +9,9 @@
 //   • niedomknięty link [tekst](… → czeka na „)”
 //   • niedomknięte **, ~~, ` → domykamy tymczasowo (pogrubienie widać od razu, bez gwiazdek)
 //   • samotny znacznik na końcu („-”, „1.”, „#”, „>”) → czeka na treść
-//   • otwarty blok ``` → renderuje się jako kod od razu (kod „pisze się” w ramce)
+//   • otwarty blok ``` → renderuje się jako kod od razu (kod „pisze się” w ramce, kolory linia po linii)
 import { mentions } from './dom.js';
+import { highlight } from './highlight.js';
 import { icon } from './icons.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -156,7 +157,7 @@ function table(headLine, sepLine, rowLines, opts) {
 }
 
 function codeBlock(lang, code, open) {
-  return `<div class="md-code${open ? ' open' : ''}"><div class="md-code__bar"><span>${esc(lang || 'kod')}</span><button class="md-code__copy" type="button" title="Kopiuj kod" data-copy-code>${icon('copy', 14)}<span>kopiuj</span></button></div><pre><code>${esc(code.replace(/\n+$/, ''))}</code></pre></div>`;
+  return `<div class="md-code${open ? ' open' : ''}"><div class="md-code__bar"><span>${esc(lang || 'kod')}</span><button class="md-code__copy" type="button" title="Kopiuj kod" data-copy-code>${icon('copy', 14)}<span>kopiuj</span></button></div><pre><code>${highlight(open ? code : code.replace(/\n+$/, ''), lang, { live: open })}</code></pre></div>`;
 }
 
 // ───────── inline ─────────

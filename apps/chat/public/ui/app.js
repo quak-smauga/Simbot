@@ -108,10 +108,10 @@ app.cards = createCards({
   previewUrl: () => (terminal && terminal.preview) || '',
   onControl: (op, taskId) => app.net && app.net.control(op, taskId),
   onFocus(card, user) {
-    $('workTitle').textContent = app.cards.kindOf(card);
+    $('workTitle').innerHTML = app.cards.panelHead(card);
     keepScroll($('workBody'), app.cards.panelHtml(card));
     app.cards.stickTerms($('workBody'));
-    const av = $('workBody').querySelector('.flow__av'); if (av && card.bot) { const a = avatarOf(card.bot, 36, ['running', 'queued', 'pending'].includes(card.state) ? 'working' : card.state === 'waiting_user' ? 'confused' : card.state === 'failed' ? 'error' : 'idle'); if (a) av.append(a); }
+    const av = $('workTitle').querySelector('.flow__av'); if (av && card.bot) { const a = avatarOf(card.bot, 36, ['running', 'queued', 'pending'].includes(card.state) ? 'working' : card.state === 'waiting_user' ? 'confused' : card.state === 'failed' ? 'error' : 'idle'); if (a) av.append(a); }
     if (isDesktop() && user) work.open(true);
   },
 });

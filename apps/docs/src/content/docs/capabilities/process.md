@@ -111,6 +111,7 @@ Polecenie, które nie skończy się w czasie `wait` (serwer, długi build), dzia
 
 Jedno polecenie = jedna karta. Karta samego terminala żyje **w wątku, pod wiadomościami** — także na desktopie nie otwiera panelu obok (`isTerm()` w `cards.js`, klasa `task--term`). Na żywo rozwija się, gdy polecenie rusza albo czeka na zgodę; po kodzie 0 zwija się sama, błąd i odmowa zostają otwarte; ręczny klik w wiersz wyłącza ten automat. Wiersz: `terminal · <polecenie>`, stan, czas. W rozwinięciu blok terminala: pasek (miejsce pracy, czas, stan, „Stop”), polecenie po `$`, wyjście na żywo z kursorem, stopka „zmienione:” z plikami (w folderze rozmowy klik otwiera plik w panelu plików) i „cały log”.
 
+- Polecenie (także w pytaniu o zgodę) ma kolory składni: bash, a treść heredoca w swoim języku (`highlight.js` → `shell()`). Wyjście zostaje bez kolorów.
 - Wyjście na żywo niesie `process.output`; UI trzyma do 200 tys. znaków na polecenie.
 - Po przeładowaniu strony karta ma wycinek wyjścia z `process.exited`; pełny log daje `GET /api/sessions/:id/runs/:run/log`.
 - Polecenie w tle po końcu zadania: karta co 2 s doczytuje log i stan tym samym endpointem.

@@ -1,9 +1,12 @@
 // CARDS — zadania w chacie. W timeline: kompaktowy wiersz (.trow) + rozwijane szczegóły (mobile).
 // Na desktopie szczegóły idą do panelu obok (work) — `onFocus(card)` dostaje tę samą pełną treść (.full).
 // Model karty budowany z eventów agent servera: task.* · plan.* · step.* · tool.* · web.* · computer.*
+import { shell } from './highlight.js';
 import { icon } from './icons.js';
 import { keepScroll, scrollBox, stepList } from './steps.js';
 const esc = s => String(s ?? '').replace(/\x1b\[[0-9;]*m/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** polecenie terminala z kolorami (bez kodów ANSI, jak esc) */
+const cmdHtml = s => `<span class="cmd">${shell(String(s ?? '').replace(/\x1b\[[0-9;]*m/g, ''))}</span>`;
 /** czas: 820ms · 2,4 s · 1:09 · 1:02:05 (powyżej minuty zegar, nie „69431,2 s”) */
 const ms = n => { if (n == null) return ''; if (n < 1000) return `${n}ms`; if (n < 60000) return `${(n / 1000).toFixed(1).replace('.', ',')} s`; const s = Math.floor(n / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
 /** czas zdarzenia: `at` z eventu (historia), inaczej teraz */
@@ -35,6 +38,9 @@ const LOCAL = new Set(['memory.search', 'understand']);
 // understand: znaczenie zadania przed planem — status po polsku i kolor kropki na karcie
 const UND_PL = { ready: 'jasne', needs_clarification: 'trzeba dopytać', ambiguous: 'niejednoznaczne' };
 const isUnd = card => !!(card.calls[0] && card.calls[0].name === 'understand');
+
+/** Eventy rozmowy, nie zadania: w historii mają task_id trwającego zadania, ale to nie jego narzędzia (inaczej terminal miałby „2 kroki” i otwierał panel). */
+const CHAT_EVENT = /^(files|memory|tools|user)\./;
 
 export const skeleton = ({ lines = 3, block = false } = {}) =>
   `<div class="sk-stack">${block ? '<span class="sk sk--block"></span>' : ''}${Array.from({ length: lines }, (_, i) => `<span class="sk sk--line ${['sk--w80', 'sk--w60', 'sk--w40'][i % 3]}"></span>`).join('')}</div>`;
@@ -107,6 +113,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   }
 
   function handle(type, e) {
+    if (CHAT_EVENT.test(type)) return false;
     let card = e.taskId ? cards.get(e.taskId) : null;
     if (type === 'tool.call' && e.block) {
       pending = newCard();
@@ -392,7 +399,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     const p = w.place || {};
     const where = p.mode === 'folder' ? `folderze <b>${esc(p.path)}${w.cwd ? '/' + esc(w.cwd) : ''}</b>` : 'folderze rozmowy';
     return `<div class="needs needs--term"><div class="needs__title">Uruchomić to polecenie?</div><div class="needs__msg">${card.bot ? `@${esc(card.bot)}` : 'Sim'} chce je wykonać w ${where}.${w.danger ? ' <b class="needs__danger">Usuwa albo nadpisuje pliki — tego nie da się cofnąć.</b>' : ''}</div>` +
-      `<div class="term"><div class="term__body"><span class="ps">$ </span><span class="cmd">${esc(w.code)}</span></div></div>` +
+      `<div class="term"><div class="term__body"><span class="ps">$ </span>${cmdHtml(w.code)}</div></div>` +
       `<div class="btns"><button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">Zezwól</button><button class="btn" data-op="deny" data-task="${card.taskId}">Odrzuć</button><label class="needs__noask"><input type="checkbox" data-noask> nie pytaj więcej w tej rozmowie</label></div></div>`;
   }
   const PROC_PL = { running: 'działa', completed: 'kod 0', failed: 'kod', timed_out: 'limit czasu', cancelled: 'przerwane', lost: 'przepadło', denied: 'odrzucone' };
@@ -412,7 +419,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     const pages = pv && r.changed ? r.changed.filter(f => /\.html?$/i.test(f)).slice(0, 3) : [];
     const foot = [r.changed && r.changed.length ? `<span>zmienione:</span> ${r.changed.slice(0, 12).map(f => `<button class="tchip" data-term-file="${esc(f)}" title="Pokaż w panelu plików">${esc(f)}</button>`).join(' ')}${r.changed.length > 12 ? ` <span>+${r.changed.length - 12}</span>` : ''}` : '', pages.map(f => `<a class="tlink" href="${esc(pv + f.split('/').map(encodeURIComponent).join('/'))}" target="_blank" rel="noopener" title="Otwórz ${esc(f)} w przeglądarce">podgląd ${esc(f.split('/').pop())} ↗</a>`).join(' '), log && !live && r.out ? `<span class="term__sp"></span><a href="${log}" target="_blank" rel="noopener">cały log</a>` : ''].filter(Boolean).join('');
     return `<div class="term" data-run="${esc(r.id)}"><div class="term__bar"><span class="term__where" title="${esc(p.path || '')}">${icon(PLACE_IC[p.mode] || 'folder', 13)} ${esc(p.name || '')}${r.cwd ? ` <span class="d">/ ${esc(r.cwd)}</span>` : ''}</span><span class="term__sp"></span>${time}<span class="term__st ${cls}">${st}</span>${live ? `<button class="term__btn" data-run-stop="${esc(r.id)}">Stop</button>` : ''}</div>` +
-      `<div class="term__body" data-keep="term:${esc(r.id)}"${live ? ' data-live' : ''}>${r.command ? `<span class="ps">$ </span><span class="cmd">${esc(r.command)}</span>\n` : ''}${body}</div>${foot ? `<div class="term__foot">${foot}</div>` : ''}</div>`;
+      `<div class="term__body" data-keep="term:${esc(r.id)}"${live ? ' data-live' : ''}>${r.command ? `<span class="ps">$ </span>${cmdHtml(r.command)}\n` : ''}${body}</div>${foot ? `<div class="term__foot">${foot}</div>` : ''}</div>`;
   }
   function procHtml(t, card) {
     if (t.unavailable) return `<div class="tbanner"><i></i><span>${t.unavailable.code === 'docker_down' ? 'Docker nie działa — terminal jest wyłączony.' : t.unavailable.code === 'image_missing' ? 'Terminal wymaga jednorazowego przygotowania.' : 'Terminal jest niedostępny.'}<small>${t.unavailable.code === 'docker_down' ? 'Uruchom Docker Desktop albo OrbStack. Rozmowa działa dalej bez terminala.' : t.unavailable.code === 'image_missing' ? 'W terminalu systemu: qwe sandbox build (ok. 2 min).' : esc(t.unavailable.message || '')}</small></span></div>`;
@@ -522,32 +529,40 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   const webList = (t, card, target) => stepList(webItems(t, card), { scope: `${card.taskId || card.callId}:${t.key}`, target, shimmer });
 
   // ── panel work (desktop): cały przebieg zadania, nie tylko ostatnie 5 akcji ──
-  function panelHtml(card) {
-    const t = mainTool(card);
+  /** Nagłówek panelu obok (na pasku z ×): awatar, tytuł w jednej linii, pod nim stan, czas i sim. */
+  function panelHead(card) {
     const live = ['queued', 'running', 'paused', 'pending'].includes(card.state);
     const elapsed = card.ms != null ? ms(card.ms) : live ? ms(Date.now() - card.startedAt) : '';
+    const title = card.kind === 'plan' ? 'plan' : kindOf(card);
+    const n = card.steps.length;
+    const sub = [`<span class="chip" data-s="${card.state}"><i></i>${STATE_PL[card.state] || card.state}</span>`, elapsed && `<span class="mono">${elapsed}</span>`, card.kind === 'plan' && `<span>${n} ${plural(n)}</span>`, card.bot && `<span class="flow__by">@${esc(card.bot)}</span>`].filter(Boolean).join('<span>·</span>');
+    return `<span class="flow__av"></span><div class="flow__txt"><div class="flow__title" title="${esc(title)}">${esc(title)}</div><div class="flow__sub">${sub}</div></div>`;
+  }
+  function panelHtml(card) {
+    const live = ['queued', 'running', 'paused', 'pending'].includes(card.state);
     const steps = card.kind === 'plan' ? card.steps : (card.calls.length ? card.calls : [...card.tools.values()].map(t => ({ name: t.name, args: t.args }))).map((c, i) => ({ id: null, name: c.name, args: c.args, status: toolStatus(card, c.name), idx: i }));
-    let h = `<div class="flow"><div class="flow__head"><span class="flow__av"></span><div style="min-width:0;flex:1"><div class="flow__title">${esc(kindOf(card))}${card.bot ? ` <span style="color:var(--ink-3);font-weight:400">· @${esc(card.bot)}</span>` : ''}</div>
-      <div class="flow__sub"><span class="chip" data-s="${card.state}"><i></i>${STATE_PL[card.state] || card.state}</span>${elapsed ? `<span>·</span><span class="mono">${elapsed}</span>` : ''}${card.kind === 'plan' ? `<span>·</span><span>${card.steps.length} kroków</span>` : ''}</div></div></div>`;
+    const solo = card.kind !== 'plan' && steps.length === 1; // jedno narzędzie: nazwa i stan są już w nagłówku
+    let h = '<div class="flow">';
     if (card.waiting) h += needsHtml(card);
-    h += `<div class="flow__steps">${steps.length ? steps.map(st => renderFlowStep(card, st)).join('') : card.state === 'pending' ? `<div class="flow__empty">budzę agenta…</div>` : ''}</div>`;
+    h += `<div class="flow__steps">${steps.length ? steps.map(st => renderFlowStep(card, st, solo)).join('') : card.state === 'pending' ? `<div class="flow__empty">budzę agenta…</div>` : ''}</div>`;
     h += shotsHtml(card);
     if (card.error && card.state === 'failed') h += `<div class="result bad">${esc(card.error)}</div>`;
     if (live && card.taskId) h += `<div class="btns">${card.state === 'paused' ? `<button class="btn btn--primary" data-op="resume" data-task="${card.taskId}">Wznów</button>` : `<button class="btn" data-op="pause" data-task="${card.taskId}">Pauza</button>`}<button class="btn btn--danger" data-op="cancel" data-task="${card.taskId}">Anuluj</button></div>`;
     return h + '</div>';
   }
-  function renderFlowStep(card, s) {
+  function renderFlowStep(card, s, solo = false) {
     const t = s.id ? card.tools.get(s.id) : [...card.tools.values()].find(t => t.name === s.name);
     const status = t && t.status !== 'running' ? t.status : s.status;
     const arg = goalText(s.args && (s.args._ || s.args.query || s.args.task)) || (t && (t.goal || t.query)) || '';
     const part = card.parts && card.parts.find(p => (s.id ? p.stepId === s.id : p.name === s.name));
-    let inner = `<div class="fstep__name"><b>${esc(kindName(s.name, s.args, t))}</b><small>${esc(s.name)}${s.id ? ` #${esc(s.id)}` : ''}${s.after && s.after.length ? ` ← ${s.after.map(esc).join(', ')}` : ''}${s.ms ? ` · ${ms(s.ms)}` : ''}</small></div>`;
+    const meta = [s.id && `#${esc(s.id)}${s.after && s.after.length ? ` ← ${s.after.map(esc).join(', ')}` : ''}`, s.ms && ms(s.ms)].filter(Boolean).join(' · ');
+    let inner = solo ? '' : `<div class="fstep__name"><b>${esc(kindName(s.name, s.args, t))}</b>${meta ? `<small>${meta}</small>` : ''}</div>`;
     if (arg && !s.name.startsWith('process.')) inner += `<div class="fstep__arg">${esc(arg)}</div>`;
     if (t) inner += renderToolFull(t, status, card);
     else if (status === 'running' || status === 'pending') inner += skeleton({ lines: 2 });
     if (status === 'skipped' && s.error) inner += `<div class="step__line">${esc(s.error)}</div>`;
     if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 1200))}${part.text.length > 1200 ? '…' : ''}</div>`;
-    return `<div class="fstep" data-s="${status}"><div class="fstep__dot">${STEP_PL[status] || '·'}</div><div>${inner}</div></div>`;
+    return `<div class="fstep${solo ? ' fstep--solo' : ''}" data-s="${status}">${solo ? '' : `<div class="fstep__dot">${STEP_PL[status] || '·'}</div>`}<div>${inner}</div></div>`;
   }
   function renderToolFull(t, status, card) {
     let h = '';
@@ -577,6 +592,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   return {
     handle,
     fullHtml,
+    panelHead,
     panelHtml,
     kindOf,
     stickTerms,

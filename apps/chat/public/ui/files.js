@@ -9,6 +9,7 @@
 //     wiersz → do pola wiadomości = @[ścieżka] (sim dostaje ten plik albo cały folder w tej turze),
 //   • menu kontekstowe, szukanie (w całym folderze rozmowy), pasek stanu (ile elementów, zaznaczone, rozmiar).
 import { $, api, confirmBox, esc, toast } from './dom.js';
+import { highlight, langOf } from './highlight.js';
 import { icon } from './icons.js';
 import { fileUrl, isImageName, shrink } from './attach.js';
 
@@ -240,7 +241,7 @@ export function initFiles({ root, toggleBtn, session, onMention, onOpenChange })
         <div class="ql__body">${e.kind === 'image' ? `<img src="${url}?v=${encodeURIComponent(e.mtime)}" alt="${esc(e.name)}" />` : e.kind === 'pdf' ? `<iframe src="${url}" title="${esc(e.name)}"></iframe>` : e.kind === 'text' ? '<pre class="ql__txt">…</pre>' : `<div class="fp__empty">${icon('file', 34)}<b>Brak podglądu</b><span>Otwórz w Finderze.</span></div>`}</div>
         ${files.length > 1 ? `<button class="ql__nav l" data-q="prev" title="Poprzedni (←)">${icon('chevron-left', 20)}</button><button class="ql__nav r" data-q="next" title="Następny (→)">${icon('chevron-right', 20)}</button>` : ''}</div>`;
       if (e.kind === 'text') {
-        try { const t = await (await fetch(url)).text(); const pre = ql && ql.querySelector('.ql__txt'); if (pre && files[i] === e) pre.textContent = t.length > 200000 ? t.slice(0, 200000) + '\n… (dalej w pliku)' : t; } catch { /* zostaje „…” */ }
+        try { const t = await (await fetch(url)).text(); const pre = ql && ql.querySelector('.ql__txt'); if (pre && files[i] === e) pre.innerHTML = highlight(t.length > 200000 ? t.slice(0, 200000) + '\n… (dalej w pliku)' : t, langOf(e.name)); } catch { /* zostaje „…” */ }
       }
     };
     ql.onclick = ev => {

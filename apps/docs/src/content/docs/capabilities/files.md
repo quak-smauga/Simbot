@@ -41,7 +41,7 @@ Przełącznik w nagłówku rozmowy (ikona folderu obok ⋮, licznik plików, ⇧
 | Nawigacja | dwuklik / Enter = wejście; ‹ › (⌘[ ⌘]) = wstecz / dalej; okruszki; ⌘↑ = folder wyżej. Przejście w głąb wjeżdża z prawej, w górę — z lewej |
 | Widoki | lista (nazwa · rozmiar · data; klik w nagłówek kolumny sortuje) albo siatka z miniaturami; wybór zapamiętany |
 | Zaznaczanie | klik, ⌘klik, ⇧klik (zakres), ⌘A, strzałki (w siatce też ← →), Esc |
-| Podgląd | Spacja: obraz, PDF, tekst; ← → między plikami, Esc zamyka |
+| Podgląd | Spacja: obraz, PDF, tekst (kod z kolorami składni według rozszerzenia); ← → między plikami, Esc zamyka |
 | Zmiana nazwy | F2 albo klik w nazwę zaznaczonego; zaznacza nazwę bez rozszerzenia. Nowy folder (⇧⌘N) startuje w tym trybie |
 | Przeciąganie | pliki z systemu → bieżący folder albo folder pod kursorem (bez zasłony drop-zone); wiersz → folder / okruszek = przeniesienie; wiersz → pole wiadomości = `@[ścieżka]` |
 | Menu kontekstowe | Podgląd, Wspomnij w wiadomości (`@`), Zmień nazwę, Pobierz, Pokaż w Finderze, Usuń (⌫, z potwierdzeniem — trwale, nie do kosza) |

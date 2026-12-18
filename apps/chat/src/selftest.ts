@@ -283,4 +283,30 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 
+await test("kolorowanie: treść co do znaku ta sama, HTML bezpieczny, heredok w języku pliku, nieznany język bez kolorów", async () => {
+  const url = new URL("../public/ui/highlight.js", import.meta.url).href;
+  const { highlight, shell, langOf } = (await import(url)) as { highlight(code: string, lang: string, o?: { live?: boolean }): string; shell(command: string): string; langOf(name: string): string };
+  const text = (html: string) => html.replace(/<\/?span[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+  const evil = 'const a = "<img src=x onerror=alert(1)>"; // &lt; </span><script>';
+  for (const lang of ["js", "rust", "zig", "python", "html", "dockerfile", "toml", "", "brak-takiego"]) for (const live of [false, true]) {
+    const code = `${evil}\nfn main() {}\n  x = 'ą'`;
+    const html = highlight(code, lang, { live });
+    assert.equal(text(html), code);
+    assert.doesNotMatch(html, /<(?!\/?span)/);
+  }
+  assert.equal(highlight("let a = 1 < 2", "brak-takiego"), "let a = 1 &lt; 2");
+  assert.match(highlight("pub fn main() !void {}", "zig"), /hljs-keyword">pub<.*title function_">main</);
+
+  const commands = [
+    "cat > gmo.py <<'PY'\nimport math\n\ndef prof(t):\n    return '<b>'\nPY\npython3 gmo.py && ls -l | head",
+    "cat <<A > a.js; cat <<-B > b.html\nconst x = 1\nA\n\t<p>hej</p>\n\tB\necho ok",
+    "python3 - <<EOF\nEOF", "echo $((1<<x))\necho 2", "cat <<EOF\nurwane", "grep x <<< \"$y\"", "",
+  ];
+  for (const c of commands) { assert.equal(text(shell(c)), c); assert.doesNotMatch(shell(c), /<(?!\/?span)/); }
+  assert.match(shell(commands[0]!), /hljs-keyword">def</);
+  assert.match(shell(commands[1]!), /hljs-keyword">const<[^]*hljs-name">p</);
+  assert.match(shell("cd app && python3 - <<EOF\nimport os\nEOF"), /hljs-keyword">import</);
+  assert.deepEqual(["src/a.TS", "Dockerfile", ".env.local", "Makefile", "rysunek.svg", "LICENSE", "a.xyz"].map(langOf), ["ts", "dockerfile", "ini", "makefile", "svg", "", ""]);
+});
+
 console.log(`chat: ${passed} testów OK`);
