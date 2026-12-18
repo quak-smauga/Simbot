@@ -75,18 +75,17 @@ export async function create(ctx: CapabilityContext): Promise<ToolMap> {
 | `taskId`, `sessionId`, `stepId`, `planId` | kontekst wywołania |
 | `agent` | sim, który wywołał (folder: `${agentsDir}/${agent}`) |
 | `signal` | `AbortSignal` — anulowanie |
-| `priorResults` | wyniki wcześniejszych kroków planu (id → `ToolResult`); w planie z milestone'ami — dane z `data-in` (id danych → `{ ok: true, text }`); w direct puste |
-| `unit` | tylko w planie z milestone'ami: `{ id, kind, milestone, reqs, dataIn, dataOut }` — wymagania do udowodnienia i sloty danych do oddania |
-| `understanding` | wynik [fazy understand](/capabilities/understand/) z tej tury (`TaskUnderstanding`), jeśli sim go wołał — w direct, starym planie i milestone'ach |
+| `priorResults` | wyniki wcześniejszych kroków planu (id → `ToolResult`); w direct puste |
+| `understanding` | wynik [fazy understand](/capabilities/understand/) z tej tury (`TaskUnderstanding`), jeśli sim go wołał — w direct i w planie |
 | `emit(type, data)` | event do streamu; koperta dostaje `taskId/sessionId/stepId` automatycznie |
 | `checkpoint()` | między krokami: czeka przy pauzie, rzuca przy anulowaniu |
 | `waitForUser(reason, message, meta?)` | human-in-the-loop: task → `waiting_user` do „Wznów” (albo anulowanie → throw). `meta.code` → UI pokazuje polecenie w bloku terminala (`process.exec` dokłada `danger`, `place`, `cwd`). `meta.deny: true` → UI pokazuje „Odrzuć”, a promise odrzuca się błędem `UserDenied` (eksport `@qwe/core`) — task biegnie dalej, narzędzie decyduje, co z odmową. `meta.code` → tekst pokazany w całości czcionką stałej szerokości; `meta.details` → wiersze etykieta / wartość |
 | `screenshots.put(buf, mime?)` | zapis obrazu → id dla UI (`/api/screenshots/:id`) |
 
-Pomocnicy dla subagentów (`@qwe/core`, `milestones.ts`):
+Pomocnicy dla subagentów (`@qwe/core`, `subagent.ts`):
 
-- `splitRunGoal(raw, tag)` — run wołany jako direct call: `<req>`, `<done_when>` i `<data id>` z treści tagu → `{ goal, reqs, dataOut }` (wymaganie bez `id` dostaje wolne `rN`). W milestonie to samo jest w `call.unit`.
-- `subagentContext({ own, understanding, dataIn, prior })` — kontekst wykonawcy z podpisanych źródeł: `context="…"` od sima, faza understand (`understandingBrief()`), dane z `data-in`, wyniki starego `<plan>` (bez dubli z `data-in`), każde przycięte do 1500 znaków.
+- `splitRunGoal(raw, tag)` — `<req>`, `<done_when>` i `<data id>` z treści tagu → `{ goal, reqs, dataOut }` (wymaganie bez `id` dostaje wolne `rN`).
+- `subagentContext({ own, understanding, prior })` — kontekst wykonawcy z podpisanych źródeł: `context="…"` od sima, faza understand (`understandingBrief()`), wyniki wcześniejszych kroków `<plan>`, każde przycięte do 1500 znaków.
 
 `WaitReason`: `LOGIN_REQUIRED` · `CONFIRM_ACTION` · `CAPTCHA` · `USER_CONTROL` · `OTHER`.
 
@@ -101,8 +100,8 @@ interface ToolResult {
   ok: boolean;
   text: string;      // co wraca do modelu (runtime opakuje w <nativeresult>)
   data?: unknown;    // lekki strukturalny wynik dla UI / kolejnych kroków (bez pełnych treści)
-  status?: string;   // dokładniejszy status → <nativeresult status=…>; "partial" = unit częściowy w milestonie
-  out?: Record<string, DataValue>; // subagent: wartości slotów <data id>; brak = każdy slot dostaje `text`
+  status?: string;   // dokładniejszy status → <nativeresult status=…>; "partial" = wynik częściowy
+  out?: Record<string, DataValue>; // subagent: wartości slotów <data id>
   reqs?: ReqVerdict[];             // subagent: werdykty wymagań <req> (met · unconfirmed · unmet · blocked) z dowodem
 }
 ```

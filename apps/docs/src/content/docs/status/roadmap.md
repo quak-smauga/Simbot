@@ -15,8 +15,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Simy jako foldery, CRUD w UI i REST, Sima domyślna i nieusuwalna | `apps/chat/src/bots.ts`, `packages/core/src/manifest.ts` |
 | Workflowy rozmów | `apps/chat/src/store.ts`, `bots.ts` (`conversationPrompt`) |
 | Serwery MCP: wiele serwerów (stdio i HTTP) jako narzędzia simów, dostęp per sim, UI | `packages/mcp`, `packages/core/src/mcp.ts`, `apps/chat/src/mcp.ts` |
-| Kontrakt `<nativeapi>`: direct + plan z `after`, równoległość, skip, anulowanie | `packages/core/src/nativeapi.ts`, `plan.ts` |
-| Plan z milestone'ami: lexer, `data-in`, `<req>`, `run-if`, walidacja, executor z observe i evaluate (kod), raport dla sima — sim jeszcze o nim nie wie (prompt) | `packages/core/src/milestones.ts`, `loop.ts`, `lexer.ts`, `apps/agent/src/runtime.ts` |
+| Kontrakt `<nativeapi>`: direct + plan jako DAG z `after`, równoległość, skip, anulowanie | `packages/core/src/nativeapi.ts`, `plan.ts` |
 | Agent server: taski, pause/resume/cancel, SSE, screenshoty, dashboard | `apps/agent/src/*` |
 | Leniwy start agenta, tryby `spawn` / `url` | `apps/chat/src/agent-link.ts` |
 | `web.query` z łańcuchem providerów | `plugins/web` |
@@ -51,8 +50,7 @@ Zasada tej strony: **„Działa” = jest w kodzie i ma ścieżkę wywołania.**
 | Koordynaty 0..1 z vision jako fallback na desktopie | computer (desktop) |
 | **Pakowanie**: electron-builder, **Chromium Playwrighta w paczce** (nie zakładamy Chrome'a u usera), bundle id (np. `pl.quak.simbot`), podpis Developer ID i notaryzacja (konto Apple Developer) | desktop |
 | MCP: OAuth dla zdalnych serwerów, stary transport HTTP+SSE, sampling / elicitation (serwer → model / user), subskrypcje zasobów | [Serwery MCP](/capabilities/mcp/#klient-qwemcp) |
-| **Sima sama prowadzi pętlę** (kierunek z 2026-12-11): evale na prawdziwym modelu z nagranymi narzędziami (`pnpm eval`); web i przeglądarka jako proste narzędzia zamiast subagentów `<web>` / `<browser>`; plan jako lista kontrolna sima zamiast wykonywanego grafu milestone'ów; subagent = kolejny sim; `<understand />` do przerobienia. Potem terminal jako narzędzie sima na gotowej piaskownicy (`apps/sandbox`), polityka zgód, instalacja paczek z siecią w osobnym kroku, i repo | core, chat, plugins |
-| Alternatywny backend planu jako DAG (kontrakt `PlanStep[]` → `StepResult[]` już jest) | core |
+| **Sima sama prowadzi pętlę** (kierunek z 2026-12-11): evale na prawdziwym modelu z nagranymi narzędziami (`pnpm eval`); web i przeglądarka jako proste narzędzia zamiast subagentów `<web>` / `<browser>`; lista kontrolna jako narzędzia sima; subagent = kolejny sim; `<understand />` do przerobienia. Potem terminal jako narzędzie sima na gotowej piaskownicy (`apps/sandbox`), polityka zgód, instalacja paczek z siecią w osobnym kroku, i repo | core, chat, plugins |
 | Streaming STT, barge-in (`user.interrupt` → `voice.abort` już jest w eventach) | głos |
 | Dashboard agenta w nowym wyglądzie (tokeny chatu, awatary simów) | agent |
 | Architecture Explorer w tym portalu: graf modułów → docs → interfejsy → kod | docs |

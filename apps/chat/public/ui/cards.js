@@ -1,6 +1,5 @@
 // CARDS — zadania w chacie. W timeline: kompaktowy wiersz (.trow) + rozwijane szczegóły (mobile).
 // Na desktopie szczegóły idą do panelu obok (work) — `onFocus(card)` dostaje tę samą pełną treść (.full).
-// Wyjątek: plan z milestone'ami żyje w całości w wątku (planHtml): zwinięty = bieżący krok, rozwinięty = etapy → kroki; bez panelu obok.
 // Model karty budowany z eventów agent servera: task.* · plan.* · step.* · tool.* · web.* · computer.*
 import { icon } from './icons.js';
 import { keepScroll, scrollBox, stepList } from './steps.js';
@@ -36,15 +35,6 @@ const LOCAL = new Set(['memory.search', 'understand']);
 // understand: znaczenie zadania przed planem — status po polsku i kolor kropki na karcie
 const UND_PL = { ready: 'jasne', needs_clarification: 'trzeba dopytać', ambiguous: 'niejednoznaczne' };
 const isUnd = card => !!(card.calls[0] && card.calls[0].name === 'understand');
-// plan z milestone'ami: etapy (stan świata do osiągnięcia), wymagania z werdyktem, sloty danych
-const EVAL_PL = { replan: 'Do poprawki — sim dostał, czego brakuje.', clarify: 'Trzeba dopytać — coś jest zablokowane.' };
-// plan z etapami (.pl): bez ptaszków — znak dostaje tylko wyjątek (do poprawy, błąd, czeka na usera); krok ma ikonę swojego rodzaju
-const MS_NOTE = { partial: 'do poprawy', failed: 'nie wyszło', blocked: 'zablokowany', not_needed: 'pominięty' };
-const TERM_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 10 3 2-3 2M13 15h4"/></svg>';
-const etapy = n => (n === 1 ? 'etapu' : 'etapów');
-/** Etapy z plan.started / bloku: { id, title, after, runIf, units, reqs: [{ id, text, kind, unit?, status }] }. */
-const toMilestones = (ms, units) => (ms || []).map(m => ({ id: m.id, title: m.title || m.id, after: m.after || [], runIf: m.runIf, units: m.units || [], status: 'pending', reason: null,
-  reqs: [...(units || []).filter(u => u.milestone === m.id).flatMap(u => (u.reqs || []).map(r => ({ ...r, unit: u.id }))), ...(m.reqs || [])].map(r => ({ ...r, status: 'pending' })) }));
 
 export const skeleton = ({ lines = 3, block = false } = {}) =>
   `<div class="sk-stack">${block ? '<span class="sk sk--block"></span>' : ''}${Array.from({ length: lines }, (_, i) => `<span class="sk sk--line ${['sk--w80', 'sk--w60', 'sk--w40'][i % 3]}"></span>`).join('')}</div>`;
@@ -71,19 +61,6 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     }
     const stop = e.target.closest('[data-run-stop]');
     if (stop) { e.preventDefault(); stop.disabled = true; fetch(`/api/sessions/${encodeURIComponent(sessionId())}/runs/${stop.dataset.runStop}/stop`, { method: 'POST' }).then(() => pollRuns()); return; }
-    // plan z etapami: klik w bieżący krok / nagłówek rozwija i zwija plan, w tytuł etapu — wymagania, w krok — to, co zostawił
-    const pt = e.target.closest('[data-pt]');
-    if (pt) {
-      const el = pt.closest('.task');
-      const card = [...cards.values(), ...locals].find(c => c.el === el) || (pending && pending.el === el ? pending : null);
-      if (!card) return;
-      const ui = ptUi(card), k = pt.dataset.pt;
-      if (k === 'plan') ui.plan = pt.getAttribute('aria-expanded') !== 'true';
-      else ui.open.set(k, pt.getAttribute('aria-expanded') !== 'true');
-      // user rozwija sam: treść ma iść w dół, a kliknięty wiersz zostać pod myszką — wątek nie dokleja się wtedy do dołu
-      document.dispatchEvent(new CustomEvent('qwe:user-expand'));
-      render(card); return;
-    }
     const row = e.target.closest('.tsteps');
     if (row) {
       const card = [...cards.values(), ...locals].find(c => c.el === row.parentElement) || (pending && pending.el === row.parentElement ? pending : null);
@@ -95,9 +72,6 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   });
 
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('tsteps')) { e.preventDefault(); e.target.click(); } });
-  /** Co user rozwinął / zwinął w drzewie planu (przerysowanie innerHTML tego nie pamięta) i które wiersze już weszły (animacja raz). */
-  const ptUi = card => card.ptUi || (card.ptUi = { plan: null, open: new Map(), seen: new Set() });
-
   function newCard() {
     const el = document.createElement('div');
     el.className = 'task';
@@ -115,7 +89,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   const procRun = (t, id) => t.runs.find(r => r.id === id) || (t.runs.push({ id, out: '', next: 0, status: 'running', at: Date.now() }), t.runs.at(-1));
   const OUT_MAX = 200000;
   /** Karta samego terminala żyje w wątku, pod wiadomościami — nie w panelu obok. */
-  const isTerm = card => !card.local && card.kind !== 'plan' && !card.mstones && (card.calls.length > 0 || card.tools.size > 0) && card.calls.every(c => c.name.startsWith('process.')) && [...card.tools.values()].every(t => t.runs || t.unavailable || t.name.startsWith('process.'));
+  const isTerm = card => !card.local && card.kind !== 'plan' && (card.calls.length > 0 || card.tools.size > 0) && card.calls.every(c => c.name.startsWith('process.')) && [...card.tools.values()].every(t => t.runs || t.unavailable || t.name.startsWith('process.'));
   const fresh = e => Date.now() - ts(e) < 8000;
   /** Na żywo: polecenie rusza → karta się rozwija (strumień); kod 0 → zwija się sama; błąd zostaje otwarty. Ręczny klik wyłącza automat. */
   const termOpen = (card, e) => { if (fresh(e) && !card.touched && !card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } };
@@ -126,8 +100,8 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   };
   const webTool = (card, e) => { const nm = e.name === 'web' ? 'web' : 'web.query'; return toolFor(card, key({ ...e, name: nm }), nm); };
   function focus(card, user = false) {
-    // plan z etapami i karta terminala pokazują wszystko w wątku — nie przejmują też panelu otwartego przez wcześniejszą kartę
-    if (card.mstones || isTerm(card)) return;
+    // karta terminala pokazuje wszystko w wątku — nie przejmuje też panelu otwartego przez wcześniejszą kartę
+    if (isTerm(card)) return;
     focused = card;
     onFocus && onFocus(card, user);
   }
@@ -138,8 +112,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
       pending = newCard();
       pending.callId = e.callId; pending.kind = e.block.kind; pending.bot = e.bot || null;
       if (e.block.kind === 'direct') pending.calls = e.block.calls.map(c => ({ ...c, name: toolName(c.name) }));
-      else pending.steps = (e.block.steps || e.block.units || []).map(s => ({ ...s, name: toolName(s.name), status: 'pending' }));
-      if (e.block.kind === 'milestones') { pending.kind = 'plan'; pending.mstones = toMilestones(e.block.milestones, e.block.units); pending.data = {}; }
+      else pending.steps = (e.block.steps || []).map(s => ({ ...s, name: toolName(s.name), status: 'pending' }));
       pending.local = pending.calls.length > 0 && pending.calls.every(c => LOCAL.has(c.name));
       if (pending.local) { pending.state = 'running'; pending.el.classList.add('local'); locals.push(pending); render(pending); return true; }
       locals.push(pending);
@@ -171,29 +144,15 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     if (!card) { card = newCard(); card.taskId = e.taskId; cards.set(e.taskId, card); }
     switch (type) {
       case 'task.started': card.state = 'running'; card.startedAt = e.at ? Date.parse(e.at) : Date.now(); break;
-      case 'task.waiting': card.state = 'waiting_user'; card.waiting = { reason: e.reason, message: e.message, screenshotId: e.screenshotId, url: e.url, action: e.action, details: e.details, deny: e.deny === true, code: e.code, danger: e.danger === true, place: e.place, cwd: e.cwd }; if (!card.mstones && !card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } if (!isTerm(card)) focus(card, 'ask'); break;
+      case 'task.waiting': card.state = 'waiting_user'; card.waiting = { reason: e.reason, message: e.message, screenshotId: e.screenshotId, url: e.url, action: e.action, details: e.details, deny: e.deny === true, code: e.code, danger: e.danger === true, place: e.place, cwd: e.cwd }; if (!card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } if (!isTerm(card)) focus(card, 'ask'); break;
       case 'task.resumed': card.state = 'running'; card.waiting = null; if (card.autoOpen) { card.el.classList.remove('open'); card.autoOpen = false; } break;
       case 'task.paused': card.state = 'paused'; break;
       // partial = narzędzie oddało wynik, ale nie wszystko się udało (computer.run: niespełnione wymagania) — to nie „błąd”
-      case 'task.succeeded': { const bad = (e.parts || []).filter(p => !p.ok); card.state = e.ok !== false ? 'succeeded' : bad.length && bad.every(p => p.status === 'partial') ? 'partial' : 'failed'; } card.parts = e.parts || []; card.waiting = null; card.ms = ts(e) - card.startedAt; termSettle(card); if (card.mstones && card.eval && card.eval !== 'done' && card.eval !== 'cancelled') card.state = 'partial'; break;
+      case 'task.succeeded': { const bad = (e.parts || []).filter(p => !p.ok); card.state = e.ok !== false ? 'succeeded' : bad.length && bad.every(p => p.status === 'partial') ? 'partial' : 'failed'; } card.parts = e.parts || []; card.waiting = null; card.ms = ts(e) - card.startedAt; termSettle(card); break;
       case 'task.failed': card.state = 'failed'; card.error = e.error; card.waiting = null; termSettle(card); break;
       case 'task.cancelled': card.state = 'cancelled'; card.waiting = null; break;
-      case 'plan.started': card.kind = 'plan'; card.steps = (e.steps || []).map(s => { const u = (e.units || []).find(x => x.id === s.id) || {}; return { ...s, name: toolName(s.name), status: 'pending', args: (card.steps.find(x => x.id === s.id) || {}).args, dataIn: u.dataIn, dataOut: u.dataOut, ...(e.kind === 'milestones' ? { after: (u.dataIn || []).map(d => `dane ${d}`) } : {}) }; });
-        if (e.kind === 'milestones') { card.mstones = toMilestones(e.milestones, e.units); card.data = card.data || {}; card.eval = null; }
-        break;
-      case 'plan.completed': case 'plan.failed': if (e.kind === 'milestones') { card.eval = e.eval; card.unconfirmed = e.unconfirmed || []; } break;
-      case 'plan.invalid': card.planError = e.error; break;
-      case 'milestone.started': case 'milestone.achieved': case 'milestone.skipped': case 'milestone.failed': {
-        const m = card.mstones && card.mstones.find(x => x.id === e.id); if (!m) break;
-        m.status = type === 'milestone.started' ? 'active' : e.status || (type === 'milestone.achieved' ? 'achieved' : type === 'milestone.skipped' ? 'not_needed' : 'failed'); m.reason = e.reason || null; m.at = m.at || ts(e); if (type !== 'milestone.started') m.end = ts(e);
-        break;
-      }
-      case 'req.verdict': { const m = card.mstones && card.mstones.find(x => x.id === e.milestone); const r = m && m.reqs.find(x => x.id === e.id); if (r) Object.assign(r, { status: e.status, evidence: e.evidence, why: e.why }); break; }
-      case 'data.produced': if (card.data) card.data[e.id] = { by: e.by, empty: !!e.empty, preview: e.preview || '', items: e.items }; break;
+      case 'plan.started': card.kind = 'plan'; card.steps = (e.steps || []).map(s => ({ ...s, name: toolName(s.name), status: 'pending', args: (card.steps.find(x => x.id === s.id) || {}).args })); break;
       case 'step.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
-      // plan z milestone'ami: unity to kroki karty (pełne karty milestone'ów — F5)
-      case 'unit.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
-      case 'unit.completed': case 'unit.failed': case 'unit.skipped': { const s = card.steps.find(x => x.id === e.stepId); if (s) { s.status = type === 'unit.completed' ? (e.status === 'partial' ? 'partial' : 'completed') : type.split('.')[1]; s.ms = e.ms; s.error = e.error || e.why; } break; }
       case 'step.completed': case 'step.failed': case 'step.skipped': { const s = card.steps.find(x => x.id === e.stepId); if (s) { s.status = type.split('.')[1]; s.ms = e.ms; s.error = e.error; } break; }
       case 'tool.call': { const t = toolFor(card, key({ ...e, name: toolName(e.name) }), toolName(e.name)); t.args = e.args; t.status = 'running'; t.at = ts(e); break; }
       case 'tool.result': { const t = toolFor(card, key({ ...e, name: toolName(e.name) }), toolName(e.name)); t.status = e.ok ? 'completed' : 'failed'; t.ok = e.ok; t.ms = e.ms; if (e.error) t.log.push({ err: e.error }); break; }
@@ -256,7 +215,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
       case 'process.denied': { termOpen(card, e); const t = procTool(card, e); t.runs.push({ id: `denied-${t.runs.length}`, command: e.command, cwd: e.cwd, place: e.place, status: 'denied', out: '', next: 0 }); t.ok = false; t.result = 'odrzucone'; break; }
       case 'process.unavailable': { termOpen(card, e); const t = procTool(card, e); t.unavailable = { code: e.code, message: e.message }; t.ok = false; t.result = 'terminal niedostępny'; break; }
       default:
-        if (type.startsWith('plan.')) break;
+        if (/^(plan|milestone|unit|req|data)\./.test(type)) break; // także eventy usuniętych planów z milestone'ami w zapisanych rozmowach
         { const t = toolFor(card, key({ ...e, name: e.name || type.split('.')[0] + '.*' }), e.name || type); t.log.push({ label: `${type}` }); }
     }
     render(card);
@@ -266,7 +225,6 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   // ── widoki ──
   function mainTool(card) { return [...card.tools.values()].find(t => t.name === 'computer.run') || [...card.tools.values()][0] || null; }
   function kindOf(card) {
-    if (card.mstones) return `plan · ${card.mstones.length} ${card.mstones.length === 1 ? 'etap' : card.mstones.length < 5 ? 'etapy' : 'etapów'}`;
     if (card.kind === 'plan') return `plan · ${card.steps.length}`;
     const tools = [...card.tools.values()];
     const names = card.calls.length ? card.calls.map(c => kindName(c.name, c.args, tools.find(t => t.name === c.name))) : tools.map(t => kindName(t.name, t.args, t));
@@ -366,8 +324,6 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   function render(card) {
     card.el.dataset.s = card.state;
     card.el.classList.toggle('task--term', isTerm(card));
-    card.el.classList.toggle('task--plan', !!card.mstones);
-    if (card.mstones) { keepScroll(card.el, planHtml(card)); stickTerms(card.el); return; }
     keepScroll(card.el, `<div class="tsteps" role="button" tabindex="0" title="szczegóły">${stepsHtml(card)}</div><div class="tdet"><div><div class="full">${fullHtml(card)}</div></div></div>`);
     stickTerms(card.el);
     if (focused === card) onFocus && onFocus(card, false);
@@ -392,132 +348,6 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
       list('pytania do Ciebie', u.questions, 'und__q') + list('ograniczenia', u.constraints) + list('wykluczone', u.exclusions) +
       list('preferencje', u.preferences) + list('założenia', u.assumptions) + list('niepewne', u.uncertainties) +
       (u.sources && u.sources.length ? `<div class="und__src">źródła: ${u.sources.map(esc).join(' · ')}</div>` : '') + '</div>';
-  }
-
-  // ── plan z milestone'ami w wątku: zwinięty = jedna linia (bieżący krok), rozwinięty = „Plan” → etapy → kroki ──
-  const plFresh = (card, k) => { const ui = ptUi(card); if (ui.seen.has(k)) return ''; ui.seen.add(k); return ' pl--in'; };
-  const plChev = `<span class="pl__chev">${icon('chevron-right', 14)}</span>`;
-  /** Bieżący krok: tekst z błyskiem w treści wiersza, licznik czasu w kolumnie meta. */
-  const ptShim = (label, from) => ({ html: `<span class="shim" style="animation-delay:-${Date.now() % SHIM_MS}ms">${esc(String(label || '').replace(/[.…\s]+$/, ''))}…</span>`, meta: `<span data-since="${from || Date.now()}">${since(Date.now() - (from || Date.now()))}</span>` });
-  const plNote = (text, cls = '') => `<div class="pl__note${cls ? ' ' + cls : ''}">${text}</div>`;
-  const unitIcon = (s, t) => (s.name.startsWith('process.') ? TERM_IC : icon(s.name === 'computer.run' ? (isDesktop(s.args, t) ? 'monitor' : 'app-window') : s.name === 'web' ? 'globe' : s.name === 'web.query' ? 'search' : s.name.startsWith('files.') ? 'file-text' : s.name.startsWith('camera.') ? 'camera' : s.name.startsWith('memory.') ? 'brain' : 'wrench', 14));
-  const unitOf = (card, id) => card.steps.find(x => x.id === id);
-  const unitStatus = (card, s) => { const t = card.tools.get(s.id); return s.status === 'partial' ? 'partial' : s.status === 'running' && t && t.status !== 'running' ? t.status : s.status || 'pending'; };
-  /** Krótka nazwa kroku: „przeglądarka: otwórz stronę…”. */
-  function unitLabel(card, s) {
-    const t = card.tools.get(s.id);
-    const arg = argOf(s.args) || (t && (t.goal || t.query)) || '';
-    return `${kindName(s.name, s.args, t)}${arg ? `: ${arg}` : ''}`;
-  }
-  /** Co krok robi w tej chwili (ostatnia akcja przeglądarki, bieżący krok subagenta) — tekst pod shimmer. */
-  function unitNow(card, s) {
-    const t = card.tools.get(s.id);
-    if (t && t.name === 'computer.run' && t.log.length) { const a = t.log.at(-1); return { label: a.err || a.label, at: a.at || t.at }; }
-    if (t && t.name === 'web') { const cur = webItems(t, card).at(-1); if (cur) return { label: cur.label, at: cur.at || t.at }; }
-    if (t && t.runs && t.runs.length) { const r = t.runs.at(-1); return { label: `terminal: ${r.command || ''}`, at: r.at }; }
-    return { label: unitLabel(card, s), at: (t && t.at) || card.startedAt };
-  }
-  /** To, co krok zostawił: zrzut, wyniki, terminal, dane. */
-  function unitBody(card, s, st) {
-    const t = card.tools.get(s.id);
-    const part = card.parts && card.parts.find(p => p.stepId === s.id);
-    // subagent <web> pokazuje swoje dane sam (webList) — nie dublujemy
-    const slots = t && t.name === 'web' ? [] : (s.dataOut || []).filter(d => card.data && card.data[d.id]);
-    let d = t ? renderTool(t, st, card) : '';
-    if (st === 'skipped' && s.error) d += `<div class="step__line">${esc(s.error)}</div>`;
-    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) d += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 500))}${part.text.length > 500 ? '…' : ''}</div>`;
-    for (const x of slots) { const v = card.data[x.id]; d += `<div class="pl__data"><span>${esc(x.id)}</span><p>${v.empty ? 'pusto' : `${v.items != null ? `${v.items} poz. · ` : ''}${esc(v.preview)}`}</p></div>`; }
-    return d ? `<div class="pl__body">${d}</div>` : '';
-  }
-  /** Krok. Bieżący: ikona, tekst i czas z shimmerem; przy zwiniętym planie klik rozwija plan (`asHead`), przy rozwiniętym — pokazuje, co krok robi. */
-  function unitRow(card, s, asHead) {
-    const ui = ptUi(card), key = `u:${s.id}`;
-    const st = unitStatus(card, s), t = card.tools.get(s.id);
-    const ask = card.state === 'waiting_user' && card.waiting;
-    const run = st === 'running';
-    const now = run && !ask && card.state !== 'paused' ? unitNow(card, s) : null;
-    const sh = now ? ptShim(now.label, now.at) : null;
-    const meta = sh ? sh.meta.replace('<span ', '<span class="shim" ') : run ? (ask ? 'czeka' : 'pauza') : st === 'failed' ? 'błąd' : st === 'partial' ? 'częściowo' : st === 'skipped' ? 'pominięty' : s.ms ? ms(s.ms) : '';
-    const open = !asHead && ui.open.get(key) === true;
-    const body = open ? unitBody(card, s, st) : '';
-    let h = `<button class="pl__ex${run ? (ask ? ' pl__ex--ask' : ' pl__ex--now') : ''}${st === 'failed' ? ' pl__ex--bad' : st === 'partial' ? ' pl__ex--warn' : st === 'skipped' ? ' pl__ex--skip' : ''}${plFresh(card, key)}" data-pt="${asHead ? 'steps' : esc(key)}" aria-expanded="${asHead ? false : open}">${unitIcon(s, t)}<span class="pl__t">${sh ? sh.html : esc(unitLabel(card, s))}</span><span class="pl__m">${meta}${asHead ? plChev : ''}</span></button>${body}`;
-    // zgoda zawsze na wierzchu: tuż pod krokiem, który na nią czeka — także przy zwiniętym planie
-    if (run && ask) h += needsHtml(card);
-    return h;
-  }
-  /** Etap na liście planu: znak stanu (✓ zrobiony, kropka — trwa, ! do poprawy, ✗ błąd, – pominięty; numer, gdy jeszcze czeka) · tytuł · czas. Klik w tytuł pogrubia go i pokazuje wymagania. */
-  function stageHtml(card, m, n) {
-    const ui = ptUi(card), key = `m:${m.id}`;
-    const active = m.status === 'active';
-    const ask = card.state === 'waiting_user' && card.waiting, paused = card.state === 'paused';
-    const bad = m.reqs.some(r => r.status === 'unmet' || r.status === 'blocked');
-    const reason = m.reason && m.status !== 'achieved' ? m.reason : '';
-    const has = m.reqs.length > 0 || !!reason;
-    // wymagania same się otwierają tylko wtedy, gdy etap nie wyszedł w całości
-    const ro = has && (ui.open.has(key) ? ui.open.get(key) : bad || ['partial', 'failed', 'blocked'].includes(m.status));
-    const fail = m.status === 'failed' || m.status === 'blocked';
-    const sign = active ? `<span class="pl__dot${ask ? ' pl__dot--ask' : paused ? ' pl__dot--off' : ''}"></span>` : m.status === 'achieved' ? '<span class="ok">✓</span>' : m.status === 'not_needed' ? '–' : m.status === 'partial' ? '!' : fail ? '✗' : n;
-    const meta = m.status === 'achieved' ? (m.at && m.end > m.at ? ms(m.end - m.at) : '') : MS_NOTE[m.status] || '';
-    const cls = `pl__st${active ? ' pl__st--now' : m.status === 'pending' || m.status === 'not_needed' ? ' pl__st--todo' : m.status === 'partial' ? ' pl__st--warn' : fail ? ' pl__st--bad' : ''}${ro ? ' pl__st--open' : ''}`;
-    const inner = `<span class="pl__n">${sign}</span><span class="pl__t">${active && !ask && !paused ? `<span class="shim" style="animation-delay:-${Date.now() % SHIM_MS}ms">${esc(m.title)}</span>` : esc(m.title)}</span><span class="pl__m">${meta}</span>`;
-    let h = has ? `<button class="${cls}" data-pt="${esc(key)}" aria-expanded="${!!ro}">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
-    if (ro) {
-      h += '<div class="pl__reqs">';
-      if (reason) h += `<div class="pl__rq pl__rq--why"><span>${esc(reason)}</span></div>`;
-      h += m.reqs.map(r => `<div class="pl__rq${r.status === 'unmet' || r.status === 'blocked' ? ' pl__rq--bad' : r.status === 'unconfirmed' ? ' pl__rq--unk' : ''}"><span>${esc(r.text || r.id)}${r.status === 'met' && r.evidence ? ` <small>— ${esc(r.evidence)}</small>` : r.status !== 'met' && r.why ? ` <small>— ${esc(r.why)}</small>` : ''}</span></div>`).join('');
-      h += '</div>';
-    }
-    return h;
-  }
-  /** Cały plan — jedna karta: nagłówek, lista etapów, a na dole wiersz kroków (bieżący krok z shimmerem).
-   *  Klik w wiersz kroków rozwija je pod nim, w dół — wiersz zostaje w miejscu, więc drugi klik bez ruszania myszką zwija.
-   *  Po końcu karta zwija się do nagłówka. */
-  function planHtml(card) {
-    const ui = ptUi(card);
-    const M = card.mstones;
-    const ended = ['succeeded', 'partial', 'failed', 'cancelled'].includes(card.state) || !!card.planError;
-    const open = ui.plan ?? !ended;
-    const stepsOpen = ui.open.get('steps') === true;
-    const ok = M.filter(m => m.status === 'achieved' || m.status === 'not_needed').length;
-    const cur = M.findIndex(m => m.status === 'active');
-    const full = card.state === 'succeeded' && (!card.eval || card.eval === 'done');
-    const ask = card.state === 'waiting_user' && card.waiting;
-    const started = card.steps.filter(u => (u.status || 'pending') !== 'pending');
-    const running = card.steps.filter(u => u.status === 'running');
-    const title = !ended ? (card.state === 'paused' ? 'Plan — pauza' : 'Plan') : card.planError ? 'Plan odrzucony' : card.state === 'cancelled' ? 'Plan anulowany' : card.state === 'failed' ? 'Plan przerwany' : full ? 'Plan wykonany' : card.eval === 'clarify' ? 'Plan zatrzymany — trzeba dopytać' : 'Plan wykonany częściowo';
-    const sign = !ended ? '' : card.planError || card.state === 'failed' ? '<span class="bad">✗</span>' : full ? '<span class="ok">✓</span>' : card.state === 'cancelled' ? '–' : '<span class="warn">!</span>';
-    const meta = card.planError ? '' : ended ? `${ok} z ${M.length} ${etapy(M.length)}${card.ms != null ? ` · ${ms(card.ms)}` : ''}` : card.state === 'pending' ? 'budzę agenta…' : card.state === 'queued' ? 'w kolejce…' : `etap ${Math.min(M.length, (cur >= 0 ? cur : ok) + 1)} z ${M.length}`;
-    let h = `<button class="pl__st pl__st--head" data-pt="plan" aria-expanded="${open}"><span class="pl__n">${sign}</span><span class="pl__t">${title}</span><span class="pl__m">${meta}${plChev}</span></button>`;
-    if (open) {
-      if (card.planError) h += plNote(esc(card.planError), 'pl--bad');
-      h += M.map((m, i) => stageHtml(card, m, i + 1)).join('');
-      if (ended && card.eval && EVAL_PL[card.eval]) h += plNote(`${EVAL_PL[card.eval]}${card.unconfirmed && card.unconfirmed.length ? ` Niepotwierdzone: ${card.unconfirmed.map(esc).join(', ')}.` : ''}`);
-      if (card.error && card.state === 'failed') h += plNote(esc(card.error), 'pl--bad');
-      // wiersz kroków: zawsze w tym samym miejscu (pod listą etapów); treść rozwija się pod nim
-      if (started.length || !ended) {
-        h += '<div class="pl__sep"></div>';
-        if (stepsOpen) h += `<button class="pl__head" data-pt="steps" aria-expanded="true">Kroki${plChev}</button>`;
-        else if (ended) h += `<button class="pl__ex" data-pt="steps" aria-expanded="false">${icon('list', 14)}<span class="pl__t">${started.length} ${plural(started.length)}</span><span class="pl__m">${plChev}</span></button>`;
-        else if (running.length) h += unitRow(card, running[0], true);
-        else {
-          // nic jeszcze nie działa (kolejka, budzenie agenta, przerwa między krokami)
-          const label = card.state === 'pending' ? 'budzę agenta' : card.state === 'queued' ? 'w kolejce' : card.state === 'paused' ? 'pauza' : cur >= 0 ? M[cur].title : 'plan';
-          const live = !ask && card.state !== 'paused';
-          h += `<button class="pl__ex${ask ? ' pl__ex--ask' : live ? ' pl__ex--now' : ''}" data-pt="steps" aria-expanded="false">${icon('list', 14)}<span class="pl__t">${live ? ptShim(label, card.startedAt).html : esc(label)}</span><span class="pl__m">${ask ? 'czeka' : ''}${plChev}</span></button>`;
-        }
-        if (stepsOpen) {
-          for (const m of M) {
-            if (m.status === 'not_needed') continue;
-            const us = m.units.map(id => unitOf(card, id)).filter(u => u && (u.status || 'pending') !== 'pending');
-            if (us.length) h += `<div class="pl__stage">${esc(m.title)}</div>${us.map(u => unitRow(card, u, false)).join('')}`;
-          }
-        }
-        // zgoda, której nie da się przypiąć do działającego kroku
-        if (ask && !running.length) h += needsHtml(card);
-        if (['queued', 'running', 'paused'].includes(card.state) && card.taskId && stepsOpen) h += `<div class="pl__ctl">${card.state === 'paused' ? `<button data-op="resume" data-task="${card.taskId}">Wznów</button>` : `<button data-op="pause" data-task="${card.taskId}">Pauza</button>`}<button data-op="cancel" data-task="${card.taskId}">Anuluj</button></div>`;
-      }
-    }
-    return `<div class="pl"><div class="pl__card">${h}</div></div>${shotsHtml(card)}`;
   }
 
   /** Obrazy z wyniku narzędzia (camera.look, MCP) — w rozwinięciu karty i w panelu obok. */
@@ -618,7 +448,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   }
   function renderStep(card, s) {
     const t = s.id ? card.tools.get(s.id) : [...card.tools.values()].find(t => t.name === s.name);
-    const status = s.status === 'partial' ? 'partial' : t && t.status !== 'running' ? t.status : s.status;
+    const status = t && t.status !== 'running' ? t.status : s.status;
     const arg = goalText(s.args && (s.args._ || s.args.query || s.args.task)) || (t && (t.goal || t.query)) || '';
     const part = card.parts && card.parts.find(p => (s.id ? p.stepId === s.id : p.name === s.name));
     let inner = `<div class="step__name"><b>${esc(s.name)}</b>${s.id ? `<span>#${esc(s.id)}</span>` : ''}${s.after && s.after.length ? `<span>← ${s.after.map(esc).join(', ')}</span>` : ''}${s.ms ? `<span>${ms(s.ms)}</span>` : ''}</div>`;
@@ -708,7 +538,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   }
   function renderFlowStep(card, s) {
     const t = s.id ? card.tools.get(s.id) : [...card.tools.values()].find(t => t.name === s.name);
-    const status = s.status === 'partial' ? 'partial' : t && t.status !== 'running' ? t.status : s.status;
+    const status = t && t.status !== 'running' ? t.status : s.status;
     const arg = goalText(s.args && (s.args._ || s.args.query || s.args.task)) || (t && (t.goal || t.query)) || '';
     const part = card.parts && card.parts.find(p => (s.id ? p.stepId === s.id : p.name === s.name));
     let inner = `<div class="fstep__name"><b>${esc(kindName(s.name, s.args, t))}</b><small>${esc(s.name)}${s.id ? ` #${esc(s.id)}` : ''}${s.after && s.after.length ? ` ← ${s.after.map(esc).join(', ')}` : ''}${s.ms ? ` · ${ms(s.ms)}` : ''}</small></div>`;

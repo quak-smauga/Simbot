@@ -321,8 +321,6 @@ function renderMeMenu() {
 let stick = true;
 timeline.addEventListener('scroll', () => { stick = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 200; $('jumpBtn').hidden = stick; document.body.toggleAttribute('data-scrolled', timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight > 8); }, { passive: true });
 new ResizeObserver(() => stick && (timeline.scrollTop = timeline.scrollHeight)).observe(tl);
-// ręczne rozwinięcie karty (plan z etapami): nie doklejaj wątku do dołu, dopóki user sam nie wróci na dół
-document.addEventListener('qwe:user-expand', () => { stick = false; });
 function scrollDown(force) { if (force) stick = true; if (stick) timeline.scrollTop = timeline.scrollHeight; }
 $('jumpBtn').onclick = () => { timeline.scrollTo({ top: timeline.scrollHeight, behavior: 'smooth' }); stick = true; };
 const clearEmpty = () => $('empty')?.remove();

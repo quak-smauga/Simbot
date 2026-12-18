@@ -12,7 +12,7 @@ sources:
   - plugins/computer/src/browser.ts
   - plugins/computer/src/desktop.ts
   - plugins/computer/capability.yaml
-  - packages/core/src/milestones.ts
+  - packages/core/src/subagent.ts
 ---
 
 Agent opisuje **cel i oczekiwany rezultat**, nie kliknięcia. Executor ma własną pętlę na tańszym modelu (`QWE_EXECUTOR_MODEL`).
@@ -154,7 +154,7 @@ Statusy (`ToolResult.status`): `ok` (w przeglądarce: wszystkie wymagania potwie
 
 ## Run `<browser>`
 
-To samo, co `computer.run` w przeglądarce, ale na kontrakcie **runu** (jak [`<web>`](/capabilities/web/#subagent-web)) — do planu z milestone'ami i do wywołania z wymaganiami i danymi. Narzędzie `browser` jest w `capability.yaml`, więc sim widzi je w `{{TOOLS}}`: opis mówi, że to wybór do planu z milestone'ami i do sprawdzenia czegoś na stronie z danymi dla następnego kroku, a zwykłe zadanie w przeglądarce i desktop zostają przy `computer.run` (`<browser>` nie ma trybu desktop).
+To samo, co `computer.run` w przeglądarce, ale na kontrakcie **runu** (jak [`<web>`](/capabilities/web/#subagent-web)) — do planu i do wywołania z wymaganiami i danymi. Narzędzie `browser` jest w `capability.yaml`, więc sim widzi je w `{{TOOLS}}`: opis mówi, że to wybór do planu i do sprawdzenia czegoś na stronie z danymi dla następnego kroku, a zwykłe zadanie w przeglądarce i desktop zostają przy `computer.run` (`<browser>` nie ma trybu desktop).
 
 ```xml
 <browser>Otwórz quak.com.pl i odczytaj video osadzone w sliderze.
@@ -163,9 +163,9 @@ To samo, co `computer.run` w przeglądarce, ale na kontrakcie **runu** (jak [`<w
 </browser>
 ```
 
-- **Wymagania**: `<req>` (i `<done_when>`) z treści albo z `call.unit.reqs` → `required` executora, czyli etapy z dowodem jak wyżej. Na koniec etap z `req = N` daje werdykt `N`-tego wymagania (`stageVerdicts`): `done` → `met` (dowód = `by`), `unconfirmed` → `unconfirmed`, reszta → `unmet` albo `blocked`; wymaganie bez etapu → `unconfirmed`.
+- **Wymagania**: `<req>` (i `<done_when>`) z treści tagu → `required` executora, czyli etapy z dowodem jak wyżej. Na koniec etap z `req = N` daje werdykt `N`-tego wymagania (`stageVerdicts`): `done` → `met` (dowód = `by`), `unconfirmed` → `unconfirmed`, reszta → `unmet` albo `blocked`; wymaganie bez etapu → `unconfirmed`.
 - **Dane**: sloty `<data id>` idą do decydenta jako `DANE DO ODDANIA`; wartości oddaje w `"done".data` (`{"site-video":"…"}`), listy jako tablicę JSON (`[]` = nic nie ma, reguła `DATA_RULE`); `ToolResult.out[id]` dostaje wtedy `json` (`dataValue()`). Executor bierze tylko sloty z kontraktu, raport dostaje sekcję `DANE`, a `ToolResult.out[id] = { text, shots: [ostatni zrzut] }`. Pusty slot = nie znaleziono.
-- **Kontekst**: `subagentContext()` — `context="…"` od sima, [faza understand](/capabilities/understand/) tej tury (`call.understanding`), dane z `data-in`, wyniki starego `<plan>`.
+- **Kontekst**: `subagentContext()` — `context="…"` od sima, [faza understand](/capabilities/understand/) tej tury (`call.understanding`), wyniki wcześniejszych kroków `<plan>`.
 - W UI to ta sama karta przeglądarki (eventy `computer.*`; nazwa `browser` jest aliasem `computer.run`).
 
 ## Przeglądarka

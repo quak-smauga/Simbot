@@ -68,13 +68,13 @@ export function create(ctx: CapabilityContext): ToolMap {
 
   return {
     // subagent (run) <browser>: to samo co computer.run w przeglądarce, ale na kontrakcie runu — <req> → etapy z dowodem
-    // (werdykty w `reqs`), <data id> → sloty, które decydent oddaje w "done".data (wartości w `out`). W milestonie wymagania
-    // i sloty są w call.unit; jako direct call — w treści tagu. Kontekst: context="…", faza understand, data-in.
+    // (werdykty w `reqs`), <data id> → sloty, które decydent oddaje w "done".data (wartości w `out`). Wymagania
+    // i sloty siedzą w treści tagu. Kontekst: context="…", faza understand, wyniki wcześniejszych kroków planu.
     browser: async (args, call): Promise<ToolResult> => {
-      const own = call.unit ? { goal: (args._ ?? "").trim(), reqs: call.unit.reqs, dataOut: call.unit.dataOut } : splitRunGoal(args._ ?? "", "browser");
+      const own = splitRunGoal(args._ ?? "", "browser");
       // <done_when> w celu też działa (splitRunGoal traktuje je jak <req>)
       if (!own.goal) return { ok: false, text: "Pusty cel dla <browser>." };
-      const context = subagentContext({ own: args.context, understanding: call.understanding, dataIn: call.unit?.dataIn, prior: call.priorResults });
+      const context = subagentContext({ own: args.context, understanding: call.understanding, prior: call.priorResults });
       const r = await browser.withLock(() => runComputerTask({ goal: own.goal, context, maxSteps, browser, decider, planner, mode: "browser", required: own.reqs.map((q) => q.text), dataOut: own.dataOut, call, log: ctx.log }));
       const d = (r.data ?? {}) as { requirements?: StageRow[]; slots?: Record<string, string>; shot?: string; url?: string };
       const reqs = stageVerdicts(own.reqs, d.requirements ?? []);
@@ -91,8 +91,8 @@ export function create(ctx: CapabilityContext): ToolMap {
       if (!goal) return { ok: false, text: "Pusty cel dla computer.run." };
       // kontekst z wcześniejszych kroków planu (np. wyniki web.query) — przycięty, to podpowiedź, nie instrukcja
       // + kontekst podany przez sima wprost (atrybut context="…": co user powiedział, co już wiadomo) — też tylko podpowiedź
-      // + faza understand tej tury (co user właściwie zlecił) i dane z data-in, gdy computer.run stoi w milestonie
-      const context = subagentContext({ own: args.context, understanding: call.understanding, dataIn: call.unit?.dataIn, prior: call.priorResults });
+      // + faza understand tej tury (co user właściwie zlecił) i wyniki wcześniejszych kroków planu
+      const context = subagentContext({ own: args.context, understanding: call.understanding, prior: call.priorResults });
       if ((args.target ?? "").trim().toLowerCase() === "desktop") {
         // desktop widać tylko na zrzucie — model zadań bez vision byłby ślepy
         const tools = ctx.llm.caps?.("tools");

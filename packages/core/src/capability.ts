@@ -9,7 +9,7 @@
 
 import type { AgentEvent } from "./events.js";
 import type { LlmAdapter } from "./llm.js";
-import type { DataValue, ReqVerdict, TaskUnderstanding, UnitContext } from "./loop.js";
+import type { DataValue, ReqVerdict, TaskUnderstanding } from "./loop.js";
 
 export interface ToolSpec {
   /** Tag w <nativeapi>, np. "web.query". */
@@ -38,7 +38,7 @@ export interface ToolResult {
   data?: unknown;
   /** Dokładniejszy status niż ok (np. computer: ok · partial · cancelled_by_user · failed) — idzie do <nativeresult status=…>. */
   status?: string;
-  /** Subagent (run w milestonie): wartości zadeklarowanych slotów <data id>. Brak pola = narzędzie bez kontraktu runu — każdy slot dostaje `text`. */
+  /** Subagent (run): wartości zadeklarowanych slotów <data id>. */
   out?: Record<string, DataValue>;
   /** Subagent: werdykty wymagań <req> (z dowodem). Bez nich wymagania zostają „niepotwierdzone”. */
   reqs?: ReqVerdict[];
@@ -62,10 +62,8 @@ export interface ToolCallContext {
   stepId?: string;
   planId?: string;
   signal: AbortSignal;
-  /** Wyniki wcześniejszych kroków planu (id → tekst wyniku); w milestone'ach — dane z data-in (id danych → wartość). Dla direct call — puste. */
+  /** Wyniki wcześniejszych kroków planu (id → wynik). Dla direct call — puste. */
   priorResults: Record<string, ToolResult>;
-  /** Unit planu z milestone'ami: wymagania, dane wejściowe i sloty do oddania. Dla direct call i starego <plan> — brak. */
-  unit?: UnitContext;
   /** Faza understand tej tury (chat → task): co user właściwie zlecił. Subagenci dokładają to do kontekstu (`subagentContext`). */
   understanding?: TaskUnderstanding;
   /** Emituj zdarzenie do event streamu (koperta dostaje taskId/sessionId/stepId automatycznie). */

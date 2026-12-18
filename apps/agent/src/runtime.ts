@@ -6,15 +6,9 @@ import { join } from "node:path";
 import {
   MemoryEventStore,
   UserDenied,
-  executeMilestones,
   executePlan,
-  milestoneReport,
   newId,
-  validateMilestonePlan,
   type AgentEvent,
-  type DataValue,
-  type ExecutionState,
-  type MilestonePlan,
   type CapabilityDescriptor,
   type LoadedCapability,
   type NativeBlock,
@@ -23,8 +17,6 @@ import {
   type ToolCallContext,
   type ToolResult,
   type TaskUnderstanding,
-  type UnitContext,
-  nativeResult,
   type WaitReason,
 } from "@qwe/core";
 
@@ -54,8 +46,7 @@ export interface Task {
   /** Faza understand z chatu (ta tura) — trafia do każdego narzędzia jako call.understanding. */
   understanding?: TaskUnderstanding;
   waiting?: { reason: WaitReason; message: string; meta?: Record<string, unknown>; since: string };
-  /** state + report tylko dla planu z milestone'ami: stan po observe i gotowy <nativeresult> dla sima. */
-  result?: { ok: boolean; parts: ResultPart[]; state?: ExecutionState; report?: string };
+  result?: { ok: boolean; parts: ResultPart[] };
   error?: string;
 }
 
@@ -163,7 +154,7 @@ export class AgentRuntime {
     };
     this.tasks.set(task.id, task);
     this.controls.set(task.id, { abort: new AbortController(), paused: false, waiters: [] });
-    this.emit(task, "task.enqueued", { kind: block.kind, agent: task.agent, calls: block.kind === "direct" ? block.calls.map((c) => c.name) : block.kind === "plan" ? block.steps.map((s) => `${s.id}:${s.name}`) : block.units.map((u) => `${u.milestone}/${u.id}:${u.name}`) });
+    this.emit(task, "task.enqueued", { kind: block.kind, agent: task.agent, calls: block.kind === "direct" ? block.calls.map((c) => c.name) : block.steps.map((s) => `${s.id}:${s.name}`) });
     queueMicrotask(() => void this.run(task));
     return task;
   }
@@ -227,22 +218,20 @@ export class AgentRuntime {
     this.setState(task, "running");
     this.emit(task, "task.started", { kind: task.kind });
     try {
-      let extra: { state?: ExecutionState; report?: string } = {};
       let parts: ResultPart[];
       if (task.block.kind === "direct") parts = await this.runDirect(task, task.block.calls, c);
-      else if (task.block.kind === "plan") parts = await this.runPlan(task, task.block.steps, c);
-      else ({ parts, ...extra } = await this.runMilestones(task, task.block, c));
+      else parts = await this.runPlan(task, task.block.steps, c);
       const view = parts.map((p) => ({ name: p.name, stepId: p.stepId, ok: p.ok, status: p.status, text: p.text.slice(0, 400), data: p.data }));
       if (c.abort.signal.aborted) {
         // anulowane przez usera, ale narzędzia oddały raport (co zdążyły zrobić) — wynik zostaje, stan = cancelled
-        task.result = { ok: false, parts, ...extra };
+        task.result = { ok: false, parts };
         this.setState(task, "cancelled");
         task.error = "anulowane przez usera";
         this.emit(task, "task.cancelled", { parts: view });
         return;
       }
-      const ok = extra.state ? extra.state.eval === "done" : extra.report ? false : parts.every((p) => p.ok);
-      task.result = { ok, parts, ...extra };
+      const ok = parts.every((p) => p.ok);
+      task.result = { ok, parts };
       this.setState(task, "succeeded");
       this.emit(task, "task.succeeded", { ok, parts: view });
     } catch (e) {
@@ -263,10 +252,9 @@ export class AgentRuntime {
     }
   }
 
-  private callContext(task: Task, c: Control, extra: { stepId?: string; planId?: string }, prior: Record<string, ToolResult>, unit?: UnitContext): ToolCallContext {
+  private callContext(task: Task, c: Control, extra: { stepId?: string; planId?: string }, prior: Record<string, ToolResult>): ToolCallContext {
     const rt = this;
     return {
-      ...(unit ? { unit } : {}),
       ...(task.understanding ? { understanding: task.understanding } : {}),
       taskId: task.id,
       sessionId: task.sessionId,
@@ -292,14 +280,14 @@ export class AgentRuntime {
     };
   }
 
-  private async invoke(task: Task, c: Control, call: NativeCall, extra: { stepId?: string; planId?: string }, prior: Record<string, ToolResult>, unit?: UnitContext): Promise<ToolResult> {
+  private async invoke(task: Task, c: Control, call: NativeCall, extra: { stepId?: string; planId?: string }, prior: Record<string, ToolResult>): Promise<ToolResult> {
     const dynamic = this.tools.has(call.name) ? undefined : this.opts.dynamicTool?.(call.name);
     const tool = this.tools.get(call.name) ?? (dynamic ? { fn: dynamic, cap: "mcp" } : undefined);
     if (!tool) return { ok: false, text: `Nieznane narzędzie "${call.name}". Dostępne: ${this.toolNames().join(", ")}` };
     const t0 = Date.now();
     this.emit(task, "tool.call", { name: call.name, args: call.args }, extra);
     try {
-      const r = await tool.fn(call.args, this.callContext(task, c, extra, prior, unit));
+      const r = await tool.fn(call.args, this.callContext(task, c, extra, prior));
       this.emit(task, "tool.result", { name: call.name, ok: r.ok, status: r.status, ms: Date.now() - t0, data: r.data }, extra);
       return r;
     } catch (e) {
@@ -336,39 +324,5 @@ export class AgentRuntime {
       text: r.result?.text ?? r.error ?? "",
       data: r.result?.data,
     }));
-  }
-
-  /**
-   * Plan z milestone'ami: walidacja (z nazwami narzędzi i subagentów w runtime) → executor (act + observe + evaluate w kodzie).
-   * Zły plan nie rzuca — wraca do sima jako <nativeresult eval="replan"> z powodem, żeby poprawił plan.
-   */
-  private async runMilestones(task: Task, plan: MilestonePlan, c: Control): Promise<{ parts: ResultPart[]; state?: ExecutionState; report: string }> {
-    const planId = newId("plan");
-    const err = validateMilestonePlan(plan, this.toolNames());
-    if (err) {
-      this.emit(task, "plan.invalid", { kind: "milestones", error: err }, { planId });
-      return { parts: [], report: nativeResult("plan", `EVALUATE: replan — plan odrzucony przed startem: ${err}. Popraw plan.`, { ok: "false", eval: "replan", error: "invalid_plan" }) };
-    }
-    const state = await executeMilestones({
-      plan,
-      signal: c.abort.signal,
-      emit: (type, data) => void this.emit(task, type, data, { planId, stepId: (data as { stepId?: string }).stepId }),
-      run: (u, dataIn) => {
-        // dane z data-in widzi też narzędzie bez kontraktu runu (np. computer.run bierze priorResults jako kontekst)
-        const prior: Record<string, ToolResult> = {};
-        for (const [id, v] of Object.entries(dataIn)) prior[id] = { ok: true, text: v.text };
-        const unit: UnitContext = { id: u.id, kind: u.kind, milestone: u.milestone, reqs: u.reqs, dataIn: dataIn as Record<string, DataValue>, dataOut: u.dataOut };
-        return this.invoke(task, c, { name: u.name, args: u.args }, { planId, stepId: u.id }, prior, unit);
-      },
-    });
-    const parts: ResultPart[] = state.units.map((s) => ({
-      name: s.name,
-      stepId: s.id,
-      ok: s.status === "completed" || (s.status === "skipped" && s.reason === "condition"),
-      status: s.status === "skipped" ? `skipped:${s.reason}` : s.result?.status && s.result.status !== "ok" ? s.result.status : s.status,
-      text: s.result?.text ?? s.why ?? "",
-      data: s.result?.data,
-    }));
-    return { parts, state, report: milestoneReport(plan, state) };
   }
 }

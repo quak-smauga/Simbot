@@ -7,6 +7,15 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-18 — milestone'y usunięte, plan = `<plan>` z `after`
+
+- **Znika blok `<milestone>`** i cały tor `kind: "milestones"`: parser, walidacja, executor, ocena `EVALUATE`, `data-in`, `run-if`, `parallel`, `Task.result.state` / `report`. `NativeBlock` to teraz `direct` albo `plan`. Jedynym planem jest DAG z `after`: kroki niezależne idą równolegle, zależne czekają.
+- **Znikają eventy** `plan.invalid`, `milestone.*`, `unit.*`, `req.verdict`, `data.produced`. W zapisanych rozmowach UI je pomija: stary plan pokazuje się jako zwykła karta planu, bez etapów i stanów kroków.
+- `ToolCallContext.unit` usunięte: `<web>` i `<browser>` biorą `<req>` i `<data>` zawsze z treści tagu. `<web>` dostaje teraz w kontekście wyniki wcześniejszych kroków planu (`priorResults`), jak `computer.run` i `<browser>`.
+- `packages/core/src/milestones.ts` → `subagent.ts` (`splitRunGoal`, `subagentContext`, `understandingBrief`, `dataValue`, `DATA_RULE`). Prompt sima uczy tylko `<plan>`.
+- Różnica w działaniu: krok zależny od wyniku `partial` jest pomijany (milestone'y puszczały go dalej).
+- Karta planu w wątku (`planHtml`, style `.pl*`) usunięta razem z etapami; `<plan>` ma tę samą kartę co wcześniej, ze szczegółami w panelu obok.
+
 ## 2026-12-14 — prompty czatu w `apps/chat/prompts/`
 
 - Wszystkie teksty pisane dla modelu wyszły z kodu czatu do `apps/chat/prompts/<slug>.md` (29 plików): opisy narzędzi chat servera, sekcje pamięci, kontekst rozmowy, tryb tury, streszczenie, budżet narzędzi, linie `DALEJ:` understand, notka po „Kontynuuj”, pamięć po turze (`remember`), `recap`, `summarize`, `title`, persona Simy. Kod składa je przez `prompt(slug, vars)` z nowego `apps/chat/src/prompts.ts`. Lista slugów: [Chat server → Prompty](/components/chat/#prompty).

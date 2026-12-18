@@ -4,7 +4,7 @@ export * from "./capability.js";
 export * from "./plan.js";
 export * from "./loop.js";
 export * from "./lexer.js";
-export * from "./milestones.js";
+export * from "./subagent.js";
 export * from "./llm.js";
 export * from "./ollama.js";
 export * from "./manifest.js";

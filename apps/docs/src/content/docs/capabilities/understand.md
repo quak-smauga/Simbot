@@ -17,7 +17,7 @@ sources:
   - apps/agent/src/runtime.ts
 ---
 
-Pierwsza faza pętli **understand → plan → act → observe → evaluate**. Understand ustala **znaczenie** zadania, plan ustala **drogę**. To nie planner: nie wybiera narzędzi ani kroków.
+Pierwsza faza pętli **understand → plan → wykonanie**. Understand ustala **znaczenie** zadania, plan ustala **drogę**. To nie planner: nie wybiera narzędzi ani kroków.
 
 ## Jak sim to woła
 
@@ -101,7 +101,7 @@ Karta lokalna w wątku (bez panelu obok), jak „przypominam sobie”. W trakcie
 
 ## Przekazanie wykonawcom
 
-Wynik zostaje w `BotRunner` do końca tury (nowa wiadomość = od zera) i idzie z każdym taskiem do agenta: `POST /api/tasks { …, understanding }` → `Task.understanding` → `ToolCallContext.understanding` w każdym narzędziu, także w unitach planu z milestone'ami. `computer.run`, `browser` i `web` dokładają go do kontekstu przez `subagentContext()` jako blok „zlecenie usera (faza understand)” (`understandingBrief()`):
+Wynik zostaje w `BotRunner` do końca tury (nowa wiadomość = od zera) i idzie z każdym taskiem do agenta: `POST /api/tasks { …, understanding }` → `Task.understanding` → `ToolCallContext.understanding` w każdym narzędziu, także w krokach planu. `computer.run`, `browser` i `web` dokładają go do kontekstu przez `subagentContext()` jako blok „zlecenie usera (faza understand)” (`understandingBrief()`):
 
 ```
 PO CO (user): …interpretacja…
@@ -116,5 +116,5 @@ Pytań do usera i niepewności tam nie ma: to sprawa sima, nie wykonawcy. Sim ni
 
 ## Czego jeszcze nie ma
 
-- Pętla understand → plan z milestone'ami jest w prompcie sima, ale nie jest wymuszana w kodzie: sim może pominąć understand albo dać od razu pojedyncze wywołanie.
+- Pętla understand → plan jest w prompcie sima, ale nie jest wymuszana w kodzie: sim może pominąć understand albo dać od razu pojedyncze wywołanie.
 - Brak pętli zbierania kontekstu (`memory.search`, `files.read` w środku understand) i segmentacji bardzo długich promptów.

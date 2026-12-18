@@ -1,4 +1,4 @@
-// UNDERSTAND — pierwsza faza pętli (understand → plan → act → observe → evaluate, design/agent-loop.md).
+// UNDERSTAND — pierwsza faza pętli (understand → plan → wykonanie).
 //   Sim woła <understand /> (opcjonalnie z podpowiedzią w treści), zanim zaplanuje większe zadanie. Chat zbiera to, co tylko on ma:
 //   prośbę usera w całości (bez kompresji historii), rozmowę, pamięć o userze, notatki i umiejętności sima, pliki rozmowy —
 //   i jednym wywołaniem modelu (slot „tools”, JSON) ustala ZNACZENIE zadania: co ma zaistnieć, w jakich warunkach, co jest

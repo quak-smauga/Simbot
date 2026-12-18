@@ -28,8 +28,6 @@ export const msg = {
     error: (what: string) => `Błąd: ${what}`,
     cancelledEarly: () => "STATUS: cancelled_by_user\nZadanie anulowane, zanim narzędzie cokolwiek oddało.",
     interrupted: () => "przerwane przez usera",
-    planCancelled: () => "EVALUATE: replan — anulowane, zanim plan cokolwiek oddał",
-    planFailed: (error: string) => `EVALUATE: replan — błąd planu: ${error}`,
   },
 
   tool: {

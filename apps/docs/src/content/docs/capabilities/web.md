@@ -51,7 +51,7 @@ Nowy provider = jedna funkcja `(query, n) → SearchResult[]` i wpis w `PROVIDER
 
 ## Subagent `<web>`
 
-Pierwszy **run** w kontrakcie pętli (zob. [plan z milestone'ami](/contracts/nativeapi/#plan-z-milestoneami)). Sam szuka, czyta strony i wraca z raportem, danymi i werdyktami wymagań.
+**Run** — subagent z własną pętlą, wołany wprost albo jako krok [planu](/contracts/nativeapi/#plan). Sam szuka, czyta strony i wraca z raportem, danymi i werdyktami wymagań.
 
 ```xml
 <nativeapi>
@@ -63,12 +63,11 @@ Pierwszy **run** w kontrakcie pętli (zob. [plan z milestone'ami](/contracts/nat
 </nativeapi>
 ```
 
-- **Direct call:** `<req>` (albo `<done_when>`) i `<data>` siedzą w treści tagu, a `splitWebGoal()` wyciąga je lexerem.
-- **W milestonie:** wymagania, sloty i dane wejściowe przychodzą w `ToolCallContext.unit`.
+`<req>` (albo `<done_when>`) i `<data>` siedzą w treści tagu, a `splitWebGoal()` wyciąga je lexerem — tak samo w direct callu i w kroku planu.
 
 ```mermaid
 flowchart LR
-  in["cel + req + sloty + data-in"] --> dec{"decydent (LLM, JSON)"}
+  in["cel + req + sloty + kontekst"] --> dec{"decydent (LLM, JSON)"}
   dec -->|search| s["search() → źródła S1…"]
   dec -->|read| r["fetchReadable(url) → źródło"]
   s & r --> dec
@@ -76,7 +75,7 @@ flowchart LR
   v --> out["ToolResult: text (raport) · out (sloty) · reqs (werdykty)"]
 ```
 
-1. **Pętla** (`QWE_WEB_MAX_STEPS`, domyślnie 6). Decydent widzi cel, wymagania, sloty, dane wejściowe, wszystkie źródła (`[S1]`… przycięte do `SEARCH_PAGE_CHARS`) i log kroków. Każdy krok to jedna akcja:
+1. **Pętla** (`QWE_WEB_MAX_STEPS`, domyślnie 6). Decydent widzi cel, wymagania, sloty, kontekst, wszystkie źródła (`[S1]`… przycięte do `SEARCH_PAGE_CHARS`) i log kroków. Każdy krok to jedna akcja:
    - `search` — wyszukiwarka z łańcucha providerów, z dociągnięciem treści najwyżej 2 stron;
    - `read` — cała strona, do 2 × `SEARCH_PAGE_CHARS`;
    - `done` albo `fail`.
@@ -90,13 +89,13 @@ flowchart LR
    - `ok`: nic `unmet` ani `blocked`;
    - `partial`: coś `unmet` albo `blocked` (wtedy `ok: false`);
    - `failed`: decydent skończył `fail` albo skończyły się kroki.
-4. **Sloty** z `done.data` trafiają do `ToolResult.out`. Pusty string oznacza „nie ma” i robi `run-if` fałszywym.
+4. **Sloty** z `done.data` trafiają do `ToolResult.out`. Pusty string oznacza „nie ma”.
 5. **Raport** dla sima: `TRYB`, `STATUS`, `WYNIK`, `DANE`, `WYMAGANIA` (✓ ? ✗ ⛔ z dowodem: cytat + adres), `ŹRÓDŁA`, `ZAPYTANIA`.
 
 Tryb `--mock`: atrapa wyszukiwarki i decydenta (jedno szukanie, potem `done` z cytatem z wyniku testowego).
 
 
-Kontekst decydenta (`KONTEKST`): `context="…"` od sima i [faza understand](/capabilities/understand/) tej tury (`subagentContext()`); dane z `data-in` idą osobno jako `DANE WEJŚCIOWE`. Wymagania i sloty z treści direct calla wyciąga wspólny `splitRunGoal()` z `@qwe/core`. Sloty: lista jako tablica JSON obiektów, nic nie ma → `[]` (`DATA_RULE`); `out[id]` to `dataValue()` — z `json`, gdy wykonawca oddał listę.
+Kontekst decydenta (`KONTEKST`): `context="…"` od sima, [faza understand](/capabilities/understand/) tej tury i wyniki wcześniejszych kroków planu (`subagentContext()`). Wymagania i sloty z treści tagu wyciąga wspólny `splitRunGoal()` z `@qwe/core`. Sloty: lista jako tablica JSON obiektów, nic nie ma → `[]` (`DATA_RULE`); `out[id]` to `dataValue()` — z `json`, gdy wykonawca oddał listę.
 
 ### Eventy `<web>`
 

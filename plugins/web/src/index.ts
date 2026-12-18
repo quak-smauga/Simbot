@@ -33,12 +33,12 @@ export function create(ctx: CapabilityContext): ToolMap {
     read: (url: string, signal: AbortSignal) => (ctx.mock ? new Promise<string>((r) => setTimeout(() => r(`Strona testowa ${url}.\n\n` + Array.from({ length: 24 }, (_, i) => `Akapit ${i + 1}. To jest dłuższa treść testowa, żeby było widać przewijane pole z zawartością strony w panelu.`).join("\n\n")), 900)) : fetchReadable(url, cfg.pageChars * 2, signal)),
   };
   return {
-    // subagent (run): w milestonie dostaje wymagania i sloty w call.unit; jako direct call — <req>/<data> w treści tagu
+    // subagent (run): <req> i <data> siedzą w treści tagu, tak samo w direct callu i w kroku planu
     web: async (args, call) => {
-      const own = call.unit ? { goal: (args._ ?? "").trim(), reqs: call.unit.reqs, dataOut: call.unit.dataOut } : splitWebGoal(args._ ?? "");
+      const own = splitWebGoal(args._ ?? "");
       if (!own.goal) return { ok: false, text: "Pusty cel dla <web>." };
-      // kontekst: context="…" od sima + faza understand tej tury (data-in idzie osobno, jako DANE WEJŚCIOWE)
-      return runWebAgent({ ...own, dataIn: call.unit?.dataIn ?? {}, context: subagentContext({ own: args.context, understanding: call.understanding }) }, call, agent);
+      // kontekst: context="…" od sima + faza understand tej tury + wyniki wcześniejszych kroków planu
+      return runWebAgent({ ...own, context: subagentContext({ own: args.context, understanding: call.understanding, prior: call.priorResults }) }, call, agent);
     },
     "web.query": async (args, call) => {
       const query = (args._ ?? args.query ?? "").trim();

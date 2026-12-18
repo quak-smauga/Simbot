@@ -1,5 +1,5 @@
 // WEB AGENT — subagent <web>: sam szuka, czyta strony i wraca z raportem, danymi i werdyktami wymagań.
-// Pierwszy run w kontrakcie pętli (design/agent-loop.md): wejście = cel + <req> + sloty <data> + dane z data-in,
+// Run: wejście = cel + <req> + sloty <data> + kontekst (w planie także wyniki wcześniejszych kroków),
 // wyjście = ToolResult z `out` (sloty) i `reqs` (werdykty z dowodem).
 //
 //   pętla (maks. maxSteps): decydent (LLM, JSON) → search(q) | read(url) | done | fail
@@ -27,7 +27,6 @@ export interface WebAgentInput {
   goal: string;
   reqs: Requirement[];
   dataOut: DataSlot[];
-  dataIn: Record<string, DataValue>;
   context: string;
 }
 
@@ -39,7 +38,7 @@ export type WebDecision =
   | { action: "done"; result: string; data?: Record<string, unknown>; reqs?: { id: string; met?: boolean; quote?: string; source?: string; why?: string; blocked?: boolean }[]; think?: string }
   | { action: "fail"; error: string; think?: string };
 
-/** Direct call (<web> poza milestonem): <req> i <data> siedzą w treści tagu — wspólny parser runów z @qwe/core. */
+/** <req> i <data> siedzą w treści tagu <web> — wspólny parser runów z @qwe/core. */
 export const splitWebGoal = (raw: string) => splitRunGoal(raw, "web");
 
 /** Do porównania cytatów: małe litery, same litery i cyfry. */
@@ -55,7 +54,7 @@ Każda odpowiedź to JEDEN obiekt JSON, bez komentarza:
 - {"action":"done","result":"odpowiedź na cel, własnymi słowami, z konkretami","data":{"<id slotu>":"wartość"},"reqs":[{"id":"r1","met":true,"quote":"DOSŁOWNY fragment ze źródła","source":"S2"},{"id":"r2","met":false,"why":"czego nie znalazłem","blocked":false}]}
 - {"action":"fail","error":"dlaczego się nie da"}
 Zasady:
-- Fakty bierzesz TYLKO ze źródeł [S1], [S2]… — niczego nie wymyślasz. Cel i dane wejściowe to zadanie, nie źródło dowodów.
+- Fakty bierzesz TYLKO ze źródeł [S1], [S2]… — niczego nie wymyślasz. Cel i kontekst to zadanie, nie źródło dowodów.
 - Każde wymaganie rozliczasz w "reqs". "met": true tylko z "quote" przepisanym słowo w słowo z treści źródła (krótki fragment, 3–25 słów) i "source". Kod sprawdza cytat — zmyślony albo przerobiony nie przejdzie.
 - Źródła sobie przeczą → cytat bierz ze źródła oficjalnego / pierwotnego (strona projektu, firmy, autora), nie z agregatora. Nie umiesz rozstrzygnąć → "met": false i w "why" opisz sprzeczność.
 - Nie da się (paywall, logowanie, strona nie istnieje) → "met": false, "blocked": true i "why".
@@ -90,8 +89,8 @@ export async function runWebAgent(input: WebAgentInput, call: ToolCallContext, d
     `CEL:\n${input.goal}`,
     input.reqs.length ? `WYMAGANIA:\n${input.reqs.map((r) => `- ${r.id}: ${r.text}${r.kind ? ` (${r.kind})` : ""}`).join("\n")}` : "WYMAGANIA: brak — rozlicz tylko cel",
     input.dataOut.length ? `SLOTY (do oddania w "data"):\n${input.dataOut.map((d) => `- ${d.id}: ${d.desc}`).join("\n")}` : "",
-    Object.keys(input.dataIn).length ? `DANE WEJŚCIOWE (od wcześniejszych kroków — kontekst, nie dowód):\n${Object.entries(input.dataIn).map(([k, v]) => `— ${k}:\n${clip(v.text, 2000)}`).join("\n")}` : "",
-    input.context ? `KONTEKST:\n${clip(input.context, 2000)}` : "",
+    // każde źródło jest już przycięte w subagentContext()
+    input.context ? `KONTEKST (podpowiedź, nie dowód):\n${input.context}` : "",
   ].filter(Boolean).join("\n\n");
 
   const turnFor = (step: number, last: boolean): Turn[] => {

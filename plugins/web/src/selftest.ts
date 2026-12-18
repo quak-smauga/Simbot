@@ -1,6 +1,6 @@
 // pnpm --filter @qwe/plugin-web test — bez sieci i bez modelu: subagent <web> na atrapach decydenta i wyszukiwarki.
 import assert from "node:assert/strict";
-import { executeMilestones, parseNativeBlock, type AgentEvent, type MilestonePlan, type ToolCallContext, type Turn } from "@qwe/core";
+import { type AgentEvent, type ToolCallContext, type Turn } from "@qwe/core";
 import { runWebAgent, splitWebGoal, type WebAgentDeps, type WebDecision } from "./agent.js";
 
 let n = 0;
@@ -49,7 +49,7 @@ await test("pętla: search → read → done; cytat ze strony = met, dane w slot
   const seen: string[] = [];
   const ev: [string, Record<string, unknown>][] = [];
   const r = await runWebAgent(
-    { goal: "najnowsze video", reqs: [{ id: "r1", text: "tytuł najnowszego" }], dataOut: [{ id: "yt-list", desc: "2 ostatnie" }], dataIn: { "repo-list": { text: "Jeźdźcy" } }, context: "" },
+    { goal: "najnowsze video", reqs: [{ id: "r1", text: "tytuł najnowszego" }], dataOut: [{ id: "yt-list", desc: "2 ostatnie" }], context: "— krok s1:\nJeźdźcy" },
     ctx(ev),
     deps(
       scripted(
@@ -67,7 +67,7 @@ await test("pętla: search → read → done; cytat ze strony = met, dane w slot
   assert.equal(r.reqs![0].status, "met");
   assert.match(r.reqs![0].evidence!, /youtube\.com\/@apokalipsis/);
   assert.match(r.out!["yt-list"].text, /^Koniec świata/);
-  assert.match(seen[0], /DANE WEJŚCIOWE[\s\S]*repo-list:\nJeźdźcy/);
+  assert.match(seen[0], /KONTEKST[^\n]*\n— krok s1:\nJeźdźcy/);
   assert.match(seen[2], /\[S1\][^\n]*\n.*\(przeczytana\)\n.*Koniec świata/);
   assert.match(r.text, /STATUS: ok[\s\S]*✓ r1 tytuł najnowszego — „Najnowszy film/);
   const read = ev.find(([t]) => t === "web.read")![1];
@@ -83,13 +83,13 @@ await test("pętla: search → read → done; cytat ze strony = met, dane w slot
 await test("ten sam adres z wyszukiwarki i z czytania: cytat z fragmentu wyszukiwania dalej się liczy", async () => {
   const d = deps(scripted([{ action: "search", query: "q" }, { action: "read", url: "https://youtube.com/@apokalipsis/videos" }, { action: "done", result: "ok", reqs: [{ id: "r1", met: true, quote: "fragment tylko z wyszukiwarki" }] }]));
   d.search = async (q) => ({ provider: "fake", query: q, ms: 1, results: [{ title: "T", url: "https://youtube.com/@apokalipsis/videos", snippet: "s", content: "To jest fragment tylko z wyszukiwarki." }] });
-  const r = await runWebAgent({ goal: "x", reqs: [{ id: "r1", text: "a" }], dataOut: [], dataIn: {}, context: "" }, ctx(), d);
+  const r = await runWebAgent({ goal: "x", reqs: [{ id: "r1", text: "a" }], dataOut: [], context: "" }, ctx(), d);
   assert.equal(r.reqs![0].status, "met");
 });
 
 await test("verify: zmyślony cytat → unconfirmed; blocked → partial; brak rozliczenia → unconfirmed", async () => {
   const r = await runWebAgent(
-    { goal: "x", reqs: [{ id: "r1", text: "a" }, { id: "r2", text: "b" }, { id: "r3", text: "c" }], dataOut: [], dataIn: {}, context: "" },
+    { goal: "x", reqs: [{ id: "r1", text: "a" }, { id: "r2", text: "b" }, { id: "r3", text: "c" }], dataOut: [], context: "" },
     ctx(),
     deps(scripted([{ action: "read", url: "https://youtube.com/@apokalipsis" }, { action: "done", result: "?", reqs: [{ id: "r1", met: true, quote: "najnowszy film to Kot w butach" }, { id: "r2", met: false, blocked: true, why: "paywall" }] }])),
   );
@@ -100,7 +100,7 @@ await test("verify: zmyślony cytat → unconfirmed; blocked → partial; brak r
 
 await test("budżet: decydent szuka w kółko → ostatni krok wymusza koniec, powtórzone zapytanie pominięte", async () => {
   const r = await runWebAgent(
-    { goal: "x", reqs: [{ id: "r1", text: "a" }], dataOut: [], dataIn: {}, context: "" },
+    { goal: "x", reqs: [{ id: "r1", text: "a" }], dataOut: [], context: "" },
     ctx(),
     deps(scripted([{ action: "search", query: "q" }, { action: "search", query: "q" }, { action: "search", query: "q2" }, { action: "search", query: "q3" }]), 4),
   );
@@ -108,21 +108,6 @@ await test("budżet: decydent szuka w kółko → ostatni krok wymusza koniec, p
   assert.match(r.text, /skończyły się kroki/);
   assert.equal(r.reqs![0].status, "unmet");
   assert.match(r.text, /ZAPYTANIA: „q”, „q2”/);
-});
-
-await test("w milestonie: puste dane z <web> → następny milestone not_needed", async () => {
-  const plan = parseNativeBlock(`<milestone id="m1"><web id="w1">nowe video?<data id="new">nowe video</data></web></milestone><milestone id="m2" run-if="new"><web.query id="q">x</web.query></milestone>`) as MilestonePlan;
-  const st = await executeMilestones({
-    plan,
-    signal: new AbortController().signal,
-    emit: () => {},
-    run: async (u) =>
-      u.name === "web"
-        ? runWebAgent({ goal: u.goal, reqs: u.reqs, dataOut: u.dataOut, dataIn: {}, context: "" }, ctx(), deps(scripted([{ action: "done", result: "nic nowego", data: { new: "" } }])))
-        : { ok: true, text: "nie powinno" },
-  });
-  assert.deepEqual(st.milestones.map((m) => m.status), ["achieved", "not_needed"]);
-  assert.equal(st.eval, "done");
 });
 
 console.log(`web: ${n} testów OK`);
