@@ -17,6 +17,7 @@ sources:
   - apps/chat/src/camera.ts
   - apps/chat/src/prompts.ts
   - apps/chat/src/messages.ts
+  - apps/chat/src/now.ts
 ---
 
 Serce aplikacji. Trzyma rozmowy i simy, rozmawia z modelem, prowadzi głos, zleca zadania agentowi i serwuje UI. Port `3100`.
@@ -61,6 +62,7 @@ flowchart TB
 | `ws.ts` | [WebSocket](/api/chat-ws/): mirror busa rozmowy, binarne audio, lobby. |
 | `events.ts` | `ChatEvents` — typowana mapa eventów in-process. |
 | `prompts.ts` | `prompt(slug, vars)`: czyta `prompts/<slug>.md` i podstawia `{{ZNACZNIKI}}`. Zob. [Prompty](#prompty). |
+| `now.ts` | `nowText()` — data i godzina dla modelu, `localDay()` — dzień w pamięci i na liście rozmów; strefa komputera, nie UTC. |
 | `messages.ts` | `msg` — krótkie teksty dla modelu składane z danych (wyniki lokalnych narzędzi, notki w historii). Zob. [Prompty](#prompty). |
 | `prompts/*.md` | Prompty: proza, która instruuje model. `prompts/system.md` to [kontrakt sima](/contracts/nativeapi/#prompt-systemowy). |
 
@@ -80,6 +82,7 @@ Teksty dla modelu są w dwóch miejscach, poza logiką: proza, która instruuje 
 | `system/skills` | `buildSystemPrompt()` | Sekcja umiejętności (`{{SKILLS}}`). |
 | `system/memory-user`, `system/memory-sim` | `memoryPrompt()` | Sekcje pamięci wstawiane w `{{MEMORY}}`. |
 | `conversation`, `conversation/members`, `conversation/solo`, `conversation/room`, `conversation/camera`, `conversation/workflow`, `conversation/recent` | `conversationPrompt()` | Kontekst rozmowy: kto w niej jest, zasady pokoju z kilkoma simami, kamera, workflow, ostatnie rozmowy. |
+| `turn/now` | `BotRunner.respond()` | Aktualna data, dzień tygodnia i godzina w strefie komputera (`nowText()` z `now.ts`), liczone przy każdym wywołaniu modelu. W ogonie za punktem cache; tę samą datę dostaje `understand`. |
 | `turn/mode-voice`, `turn/mode-text` | `BotRunner.respond()` | Tryb bieżącej wiadomości (ogon za punktem cache). |
 | `turn/summary` | `BotRunner.history()` | Opakowanie streszczenia starszej części rozmowy. |
 | `turn/budget` | `BotRunner.respond()` | Informacja dla sima, że budżet narzędzi się skończył. |

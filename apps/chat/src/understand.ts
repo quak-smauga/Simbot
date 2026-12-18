@@ -7,6 +7,7 @@
 import { nativeResult, type LlmAdapter, type NativeCall, type TaskUnderstanding, type UnderstandStatus } from "@qwe/core";
 import type { MemoryView } from "./bots.js";
 import { msg } from "./messages.js";
+import { nowText } from "./now.js";
 import { prompt } from "./prompts.js";
 import type { MessageRow } from "./store.js";
 
@@ -64,7 +65,7 @@ export function understandInput(o: { messages: MessageRow[]; summary: string; hi
 }
 
 /** Materiał dla modelu — sekcje tylko, gdy niepuste. */
-export const understandMaterial = (i: UnderstandInput): string => msg.understand.material(i);
+export const understandMaterial = (i: UnderstandInput, now = ""): string => msg.understand.material(i, now);
 
 const STATUSES: UnderstandStatus[] = ["ready", "needs_clarification", "ambiguous"];
 const str = (v: unknown, n = 600) => (typeof v === "string" ? clip(v.replace(/\s+/g, " ").trim(), n) : "");
@@ -121,7 +122,7 @@ export function mockUnderstanding(i: UnderstandInput): TaskUnderstanding {
 /** Jedno wywołanie modelu (slot tools). Rzuca, gdy model nie odda JSON-a. */
 export async function understand(llm: LlmAdapter, i: UnderstandInput, signal?: AbortSignal): Promise<TaskUnderstanding> {
   if (llm.mock) return mockUnderstanding(i);
-  const { value } = await llm.json<unknown>(prompt("understand"), [{ role: "user", content: understandMaterial(i) }], { maxTokens: UNDERSTAND.maxTokens, signal });
+  const { value } = await llm.json<unknown>(prompt("understand"), [{ role: "user", content: understandMaterial(i, nowText()) }], { maxTokens: UNDERSTAND.maxTokens, signal });
   return normalizeUnderstanding(value, i);
 }
 

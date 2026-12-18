@@ -11,6 +11,8 @@ import type { MessageRow } from "./store.js";
 import { ReplySettings, cutOf, usageView } from "./reply.js";
 import { INTERRUPTED, openTasks, reconcileTasks } from "./reconcile.js";
 import { prompt } from "./prompts.js";
+import { localDay, nowText } from "./now.js";
+import { BotRunner } from "./chat.js";
 import { msg as texts } from "./messages.js";
 import { buildSystemPrompt, conversationPrompt, memoryPrompt, DEFAULT_USER } from "./bots.js";
 import { mockUnderstanding, normalizeUnderstanding, runUnderstand, understandInput, understandingText, understandMaterial, UNDERSTAND } from "./understand.js";
@@ -43,13 +45,30 @@ await test("prompty: każdy plik z prompts/ składa się bez pustych znaczników
   assert.match(room, /W rozmowie są też inne simy: @ksiegowy \(faktury\)\.\nWiadomości w tej rozmowie widzisz jako <msg/);
   assert.match(room, /Kamera jest włączona[^\n]*\n## Workflow tej rozmowy: Faktury\nKrok 1\n\nKrok 2\n## Ostatnie wcześniejsze rozmowy[^\n]*\n- 2026-12-01 · x$/);
   // reszta plików: każdy da się złożyć, gdy dostanie swoje wartości
-  const vars = { USER: "Kacper", USER_CALL: "Kacper", USER_SLUG: "kacper", BOT: "sima", ROLE: "", LINES: "- a", SKILLS: "s", MEMBERS: "", ROOM: "", OTHERS: "@x", NAME: "n", BODY: "b", SUMMARY: "s", BUDGET: 6, TOOLS: "t", MAX_HOPS: 6, MEMORY: "m" };
+  const vars = { USER: "Kacper", USER_CALL: "Kacper", USER_SLUG: "kacper", BOT: "sima", ROLE: "", LINES: "- a", SKILLS: "s", MEMBERS: "", ROOM: "", OTHERS: "@x", NAME: "n", BODY: "b", SUMMARY: "s", BUDGET: 6, NOW: "dziś", TOOLS: "t", MAX_HOPS: 6, MEMORY: "m" };
   const dir = join(import.meta.dirname, "..", "prompts");
   const slugs = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3).split("\\").join("/"));
   assert.ok(slugs.length >= 28, `plików: ${slugs.length}`);
   for (const s of slugs) assert.ok(prompt(s, vars).trim(), s);
   assert.throws(() => prompt("turn/budget"), /brak wartości dla \{\{BUDGET\}\}/);
   assert.throws(() => prompt("nie-ma-takiego"), /brak promptu: prompts\/nie-ma-takiego\.md/);
+});
+
+await test("data i godzina: strefa usera (nie UTC), dzień tygodnia; idą w ogonie każdej tury i do understand", async () => {
+  const at = new Date("2026-12-18T23:05:00Z"); // w Warszawie już 19 grudnia, 00:05
+  assert.equal(nowText(at, "Europe/Warsaw"), "sobota, 19 grudnia 2026, 00:05 (Europe/Warsaw)");
+  assert.equal(localDay(at, "Europe/Warsaw"), "2026-12-19");
+  assert.equal(localDay(at, "UTC"), "2026-12-18");
+  assert.match(understandMaterial(understandInput({ ...base, messages: [msg("user", "Kacper", "na jutro")] }), "sobota"), /## Teraz\nsobota/);
+
+  const seen: { system: string; extra?: string; tail?: string }[] = [];
+  const llm = { stream: async (system: string, _h: unknown, _d: unknown, o: { systemExtra?: string; tail?: string }) => (seen.push({ system, extra: o.systemExtra, tail: o.tail }), { text: "hej", usage: { input: 1, output: 1 }, stopReason: "end_turn" }) };
+  const store = { lastSeq: () => 0, messages: () => [], messagesSince: () => [], getSummary: () => ({ summary: "", upto: 0 }), addMessage: () => ({ id: "m" }) };
+  const runner = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: () => {} }, llm, link: {}, store, system: () => "SYS", context: () => "CTX", voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  await runner.respond("typed");
+  assert.equal(seen.length, 1);
+  assert.match(seen[0]!.tail!, /^\[teraz: \p{L}+, \d+ \p{L}+ \d{4}, \d\d:\d\d \([^)]+\)\][^\n]*\n\[tryb: TEKST/u);
+  assert.doesNotMatch(seen[0]!.system + seen[0]!.extra, /teraz:/); // poza prefiksem z cache
 });
 
 await test("understand: prośba = ostatnia wiadomość usera w całości; historia przed nią bez wyników narzędzi, sim bez bloku <nativeapi>", () => {

@@ -25,6 +25,7 @@ import {
   type LlmAdapter,
   type Turn,
 } from "@qwe/core";
+import { localDay } from "./now.js";
 import { msg } from "./messages.js";
 import { prompt } from "./prompts.js";
 import { TOOLS_DEFAULT } from "./store.js";
@@ -325,7 +326,7 @@ export class BotRegistry {
       );
       raw = value ?? {};
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     const clean = (a?: string[]) => (a ?? []).map((s) => String(s).trim()).filter((s) => s && s.length < 240);
     const apply = (existing: string[], add: string[], remove: string[], max: number) => {
       const kept = existing.filter((l) => !remove.some((r) => l.includes(r) || r.includes(l)));

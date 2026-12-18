@@ -8,6 +8,7 @@
 //     i treści wiadomości — bez embeddingów i bez FTS (node:sqlite go nie ma): normalizacja polskich znaków + rdzenie słów
 //     (faktura/fakturę/faktury → „faktur”). Wyniki ocenia już sam sim — dostaje kilka najlepszych rozmów z fragmentami.
 import { escapeXml, nativeResult, type LlmAdapter, type NativeCall } from "@qwe/core";
+import { localDay } from "./now.js";
 import { msg } from "./messages.js";
 import { prompt } from "./prompts.js";
 import type { Store } from "./store.js";
@@ -52,7 +53,7 @@ const spokenOf = (content: string, meta: string | null) => {
     return content.replace(/<nativeapi>[\s\S]*$/, "").trim();
   }
 };
-const day = (iso: string) => iso.slice(0, 10);
+const day = (iso: string) => localDay(iso);
 
 /** Znaleziona rozmowa — do karty „przypominam sobie” w UI. */
 export interface FoundConversation {

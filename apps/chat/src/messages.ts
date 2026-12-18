@@ -134,8 +134,9 @@ export const msg = {
 
   understand: {
     /** Materiał dla modelu (instrukcja: prompts/understand.md) — sekcje tylko, gdy niepuste. */
-    material: (i: UnderstandInput) => {
+    material: (i: UnderstandInput, now = "") => {
       const out: string[] = [`## Prośba (${i.user || "user"}, ostatnia wiadomość, w całości)\n${i.request || "(brak — sim woła understand bez nowej wiadomości)"}`];
+      if (now) out.push(`## Teraz\n${now}`);
       if (i.hint) out.push(`## Podpowiedź sima @${i.sim}, na czym się skupić\n${i.hint}`);
       if (i.summary) out.push(`## Wcześniej w rozmowie (streszczenie)\n${i.summary}`);
       if (i.history.length) out.push(`## Ostatnie wiadomości przed prośbą\n${i.history.map((h) => `${h.who}: ${h.text}`).join("\n\n")}`);

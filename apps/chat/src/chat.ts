@@ -17,6 +17,7 @@ import type { AgentLink } from "./agent-link.js";
 import type { ChatBus } from "./events.js";
 import { CONTEXT, compactToolResult } from "./context.js";
 import { msg } from "./messages.js";
+import { nowText } from "./now.js";
 import { prompt } from "./prompts.js";
 import type { FoundConversation } from "./recall.js";
 import { cutOf, usageView, type ReplyConfig, type ReplyCut, type ReplyUsage } from "./reply.js";
@@ -183,17 +184,18 @@ export class BotRunner {
     bus.emit("agent.thinking", { turn: this.turn, bot });
     bus.emit("agent.state", { state: "thinking", bot });
     const mode = prompt(source === "stt" ? "turn/mode-voice" : "turn/mode-text");
-    // kontekst rozmowy (skład, workflow) zmienia się rzadko → przed historią; tryb i akcja zmieniają się co turę → na końcu,
+    // kontekst rozmowy (skład, workflow) zmienia się rzadko → przed historią; godzina, tryb i akcja zmieniają się co turę → na końcu,
     // za punktem cache (inaczej każda zmiana trybu unieważniałaby cache całej historii)
     const systemExtra = this.o.context();
-    const tail = [mode, MENTION_ACTIONS[action].prompt].filter(Boolean).join("\n");
+    // godzina liczona przy każdym wywołaniu modelu — tura z narzędziami potrafi trwać kilkanaście minut
+    const tail = () => [prompt("turn/now", { NOW: nowText() }), mode, MENTION_ACTIONS[action].prompt].filter(Boolean).join("\n");
     const startSeq = store.lastSeq(sessionId); // wiadomość, na którą odpowiadamy (do pamięci po turze)
     let last = "";
     try {
       const budget = this.o.tools?.(action) ?? (action === "task" ? TOOLS_TASK : TOOLS_DEFAULT);
       for (let hop = 0; hop <= budget; hop++) {
         if (signal.aborted) return last;
-        const r = await this.streamOnce(signal, systemExtra, tail);
+        const r = await this.streamOnce(signal, systemExtra, tail());
         last = r.text || last;
         if (!r.block) {
           if (!signal.aborted) this.o.onTurnDone?.(exchangeOf(store.messagesSince(sessionId, startSeq - 1), bot));
@@ -202,7 +204,7 @@ export class BotRunner {
         if (hop === budget) {
           // budżet wyczerpany: sim mówi, na czym stanął; user może dać nowy budżet („Kontynuuj”)
           this.pushTool(prompt("turn/budget", { BUDGET: budget }));
-          const end = await this.streamOnce(signal, systemExtra, tail);
+          const end = await this.streamOnce(signal, systemExtra, tail());
           last = end.text || last;
           if (!signal.aborted) bus.emit("tools.limit", { bot, limit: budget });
           return last;

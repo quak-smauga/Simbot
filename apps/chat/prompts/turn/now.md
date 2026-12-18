@@ -1,0 +1,1 @@
+[teraz: {{NOW}}] — aktualna data i godzina u usera; nie sprawdzaj ich narzędziem i nie wspominaj o nich bez potrzeby. „Dziś”, „jutro”, „w piątek” licz od niej, a w celach dla narzędzi i subagentów podawaj konkretne daty.

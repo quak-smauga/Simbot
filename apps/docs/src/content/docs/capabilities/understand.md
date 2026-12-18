@@ -43,6 +43,7 @@ Narzędzie lokalne chat servera (jak `memory.search`), bo tylko chat ma rozmowę
 | Materiał | Skąd | Limit |
 |---|---|---|
 | prośba | ostatnia wiadomość usera, **w całości** | bez limitu |
+| aktualna data i godzina | `nowText()` (`now.ts`) | — |
 | podpowiedź sima | treść tagu | — |
 | streszczenie rozmowy | `store.getSummary()` | 4000 znaków |
 | ostatnie wiadomości przed prośbą | `store.messages()`: user i simy, bez wyników narzędzi; sim bez bloku `<nativeapi>` | 16 wiadomości, po 1500 znaków |
