@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 #
-# qwe/agent-runtime — obraz bazowy: zbudowane monorepo (core, voice, pluginy wbudowane, agent server)
-# + Chromium dla Playwrighta. Budowany raz (`qwe build --runtime`), potem każdy agent robi FROM z niego.
+# qwe/agent-runtime — obraz bazowy: zbudowane monorepo (core, voice, pluginy wbudowane, agent server).
+# Budowany raz (`qwe build --runtime`), potem każdy agent robi FROM z niego.
 #
 # Build z KORZENIA repo:
 #   docker build -f docker/runtime.Dockerfile -t qwe/agent-runtime:0.1.0 .
@@ -20,9 +20,9 @@ COPY packages/voice/package.json packages/voice/
 COPY packages/cli/package.json packages/cli/
 COPY packages/mcp/package.json packages/mcp/
 COPY plugins/web/package.json plugins/web/
-COPY plugins/computer/package.json plugins/computer/
 COPY plugins/skills/package.json plugins/skills/
 COPY plugins/process/package.json plugins/process/
+COPY plugins/desktop/package.json plugins/desktop/
 COPY apps/agent/package.json apps/agent/
 COPY apps/chat/package.json apps/chat/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
@@ -38,16 +38,11 @@ ENV NODE_ENV=production \
     QWE_HOST=0.0.0.0 \
     QWE_AGENT_PORT=7777 \
     QWE_AGENT_DIR=/agent/workspace \
-    QWE_DATA_DIR=/agent/data \
-    QWE_COMPUTER_HEADLESS=1 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    QWE_DATA_DIR=/agent/data
 WORKDIR /agent
 COPY --from=build /repo /agent/runtime
-# Chromium + biblioteki systemowe — tylko to, czego Playwright potrzebuje (apt przez --with-deps)
-RUN cd /agent/runtime/plugins/computer && npx playwright install --with-deps chromium \
- && rm -rf /var/lib/apt/lists/* \
- && mkdir -p /agent/workspace /agent/data \
- && chown -R node:node /agent /ms-playwright
+RUN mkdir -p /agent/workspace /agent/data \
+ && chown -R node:node /agent
 VOLUME ["/agent/data"]
 EXPOSE 7777
 USER node

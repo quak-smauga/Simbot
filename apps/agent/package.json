@@ -14,10 +14,10 @@
   "dependencies": {
     "@qwe/core": "workspace:*",
     "@qwe/mcp": "workspace:*",
-    "@qwe/plugin-computer": "workspace:*",
     "@qwe/plugin-web": "workspace:*",
     "@qwe/plugin-skills": "workspace:*",
-    "@qwe/plugin-process": "workspace:*"
+    "@qwe/plugin-process": "workspace:*",
+    "@qwe/plugin-desktop": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

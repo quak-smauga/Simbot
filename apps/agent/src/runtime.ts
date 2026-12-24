@@ -1,6 +1,6 @@
 // AGENT RUNTIME — Execution Engine: direct execution albo plan execution, capabilities z rejestru,
 // lifecycle tasków (queued → running → waiting_user/paused → succeeded|failed|cancelled), eventy do store.
-// Taski z różnych sesji biegną równolegle; to capability (np. computer) pilnuje własnych zasobów (lock przeglądarki).
+// Taski z różnych sesji biegną równolegle; to capability pilnuje własnych zasobów (np. lock pulpitu).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -295,6 +295,32 @@ export class AgentRuntime {
       const text = `Błąd narzędzia ${call.name}: ${(e as Error).message}`;
       this.emit(task, "tool.result", { name: call.name, ok: false, ms: Date.now() - t0, error: (e as Error).message }, extra);
       return { ok: false, text };
+    }
+  }
+
+  /**
+   * Narzędzie poza zadaniem: bez taska, bez eventów, bez pauzy i pytań do usera. Do odczytów, które chat robi sam między
+   * krokami sima (tryb pulpitu: zrzut ekranu przed każdym wywołaniem modelu) — nie mają zostawiać kart ani stanu „pracuje”.
+   */
+  async callQuiet(call: NativeCall, meta: { sessionId?: string; agent?: string } = {}, signal: AbortSignal = new AbortController().signal): Promise<ToolResult> {
+    const tool = this.tools.get(call.name);
+    if (!tool) return { ok: false, status: "unavailable", text: `Nieznane narzędzie "${call.name}".` };
+    try {
+      return await tool.fn(call.args, {
+        taskId: "",
+        sessionId: meta.sessionId,
+        agent: meta.agent,
+        signal,
+        priorResults: {},
+        screenshots: this.screenshots,
+        emit: () => undefined as never,
+        async checkpoint() {},
+        async waitForUser() {
+          throw new Error("to wywołanie nie może pytać usera");
+        },
+      } as ToolCallContext);
+    } catch (e) {
+      return { ok: false, text: `Błąd narzędzia ${call.name}: ${(e as Error).message}` };
     }
   }
 

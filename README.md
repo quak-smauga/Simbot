@@ -19,12 +19,11 @@ Wymaga Node ≥ 22.13 i pnpm. Docker tylko do `qwe build` / `qwe run`, macOS tyl
 pnpm install
 cp .env.example .env              # ANTHROPIC_API_KEY (+ ELEVENLABS_API_KEY do głosu)
 export PATH="$PWD/bin:$PATH"      # żeby pisać `qwe` (albo: pnpm qwe …)
-pnpm --filter @qwe/plugin-computer exec playwright install chromium
 ```
 
 ```bash
 qwe dev              # http://127.0.0.1:3100 — chat; agent wstanie sam po pierwszej akcji
-qwe dev --mock       # bez kluczy: skryptowany LLM, głos, search i computer
+qwe dev --mock       # bez kluczy: skryptowany LLM, głos i search
 qwe desktop          # Electron: okno główne + widget + ikona w pasku menu
 pnpm test            # selftesty bez API
 ```
@@ -43,7 +42,7 @@ packages/core     kontrakty, eventy, <nativeapi>, plan, LLM, manifest
 packages/voice    VAD, STT, TTS
 packages/mcp      klient MCP (stdio + HTTP)
 packages/cli      qwe: dev / desktop / inspect / build / run …
-plugins/          wbudowane capability: web, computer, skills
+plugins/          wbudowane capability: web, skills, process, desktop
 agents/           Twoje simy (poza gitem)
 examples/         przykładowy sim
 docker/           obraz runtime agenta, obraz piaskownicy

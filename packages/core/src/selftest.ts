@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { ToolStreamParser, parseNativeBlock, withClosedTag } from "./nativeapi.js";
 import { executePlan, validatePlan } from "./plan.js";
-import { extractJson } from "./llm.js";
+import { extractJson, toMessages } from "./llm.js";
+import { toOllamaMessages } from "./ollama.js";
 import { lexXml, elements } from "./lexer.js";
 import { dataValue, splitRunGoal, subagentContext, understandingBrief } from "./subagent.js";
 import { matchVoiceCommand, containsPhrase } from "./text.js";
@@ -122,6 +123,19 @@ await test("plan: subagent w kroku zachowuje <req> i <data> w treści", () => {
   if (b?.kind !== "plan") throw new Error("plan");
   assert.deepEqual(b.steps.map((s) => [s.name, s.id, s.after]), [["web", "s1", []], ["browser", "s2", ["s1"]]]);
   assert.deepEqual(splitRunGoal(b.steps[0].args._, "web"), { goal: "Znajdź sklepy.", reqs: [{ id: "r1", text: "3 sklepy" }], dataOut: [{ id: "offers", desc: "nazwa, cena" }] });
+});
+
+await test("tailParts: kawałki i obrazy za punktem cache, przed tail (Anthropic i Ollama)", () => {
+  const img = { kind: "image" as const, data: Buffer.from("X"), mime: "image/jpeg", name: "a.jpg" };
+  const m = toMessages([{ role: "user", content: "hej", parts: ["hej"] }], { cacheHistory: true, tailParts: ["EKRAN:", img, "elementy"], tail: "[teraz]" });
+  const blocks = m[0]!.content as { type: string; text?: string; cache_control?: unknown }[];
+  assert.deepEqual(blocks.map((b) => b.type), ["text", "text", "image", "text", "text"]);
+  assert.deepEqual(blocks.map((b) => !!b.cache_control), [true, false, false, false, false]);
+  assert.equal(blocks[4]!.text, "[teraz]");
+  // po odpowiedzi asystenta ogon jest osobną wiadomością usera
+  assert.equal(toMessages([{ role: "user", content: "a" }, { role: "assistant", content: "b" }], { tailParts: [img] }).length, 3);
+  const o = toOllamaMessages("SYS", [{ role: "user", content: "hej" }], "[teraz]", ["EKRAN:", img]);
+  assert.deepEqual(o[1], { role: "user", content: "hej\n\nEKRAN:\n\n[teraz]", images: [Buffer.from("X").toString("base64")] });
 });
 
 await test("extractJson: wyciąga obiekt z gadania modelu", () => {

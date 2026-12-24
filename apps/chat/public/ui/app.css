@@ -1023,7 +1023,7 @@ body[data-scrolled] .composer::before { opacity: 1; }
 .msg--thinking .msg__body { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-3); min-height: 26px; }
 .msg--thinking .msg__meta { display: none; }
 
-/* computer.run „częściowo”: wynik jest, ale nie wszystkie wymagania potwierdzone — ostrzeżenie, nie błąd */
+/* zadanie „częściowo”: wynik jest, ale nie wszystkie wymagania potwierdzone — ostrzeżenie, nie błąd */
 .tst--end.tst--partial { color: var(--ink-2); }
 .tst--end.tst--partial .tst__ic { color: var(--warn); }
 .result.part { border-left: 3px solid var(--warn); }

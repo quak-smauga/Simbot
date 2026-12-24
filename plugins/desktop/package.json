@@ -1,9 +1,9 @@
 {
-  "name": "@qwe/plugin-computer",
+  "name": "@qwe/plugin-desktop",
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "qwe capability: computer.run — Browser Runtime (Playwright): navigate/observe/click/type/press/scroll/wait/back, pętla observe→decide→act, login pause/resume",
+  "description": "qwe capability: desktop.* — proste akcje na pulpicie macOS (zrzut, klik, pisanie, klawisze, scroll) wołane wprost przez sima; ręce i oczy: qwe-helper za mostem w aplikacji simbot",
   "exports": {
     ".": {
       "types": "./src/index.ts",
@@ -14,12 +14,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --conditions=development src/selftest.ts",
-    "test:browser": "tsx --conditions=development src/browsertest.ts"
+    "test": "tsx --conditions=development src/selftest.ts"
   },
   "dependencies": {
-    "@qwe/core": "workspace:*",
-    "playwright": "1.63.0"
+    "@qwe/core": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

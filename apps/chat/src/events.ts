@@ -1,5 +1,5 @@
 // Eventy rozmowy (in-process bus). Tor użytkownika: mic.audio → vad → user.utterance → stt → user.text → dispatch (@).
-// Tor sima: bot.turn → say.* (+ voice.*) | tool.call → (agent server: task.*, plan.*, step.*, computer.*, web.*) → tool.result → sim.
+// Tor sima: bot.turn → say.* (+ voice.*) | tool.call → (agent server: task.*, plan.*, step.*, web.*, process.*) → tool.result → sim.
 // W rozmowie może być wielu simów — eventy sima niosą `bot` (kto mówi / pracuje).
 // Eventy z agent servera przychodzą SSE i są re-emitowane 1:1 pod swoją nazwą (payload = AgentEvent).
 import type { FoundConversation } from "./recall.js";
@@ -43,6 +43,13 @@ export interface ChatEvents extends VoiceEvents {
   // ── narzędzia (po stronie chatu: wywołanie → task w agent serverze → wynik) ──
   "tool.call": { callId: string; taskId?: string; block: unknown; bot: string };
   "tool.result": { callId: string; taskId?: string; ok: boolean; ms: number; text: string; bot: string; /** obrazy z wyniku (camera.look, MCP) — id w /api/screenshots/:id, do miniatury na karcie */ shots?: string[]; /** lokalne narzędzia (memory.search): co znaleziono — do rozwijanej karty w UI */ found?: FoundConversation[]; /** understand: znaczenie zadania (status, intencja, stan docelowy, założenia, pytania) — do karty w UI */ understanding?: TaskUnderstanding };
+
+  /** Tryb pulpitu: zrzut ekranu, który sim dostał przed tym krokiem (id w /api/screenshots/:id; `thumb` = pomniejszony). */
+  "desktop.screen": { bot: string; shot?: string; thumb?: string; app?: string; window?: string };
+  /** Stop zatrzymał trwającą turę (przycisk, ⌃⌥Esc, głos) — `bot` = sim, który akurat pracował. Widget pokazuje kartę „Zatrzymane”. */
+  "session.stopped": { bot: string | null };
+  /** Sim sam zmienił tryb (desktop.enter / desktop.exit): okna Electrona przełączają się apka ⇄ widget. */
+  "desktop.mode": { on: boolean; bot: string };
 
   // ── z agent servera (mirror) — nazwa = e.type, payload = cała koperta ──
   "agent.event": AgentEvent;

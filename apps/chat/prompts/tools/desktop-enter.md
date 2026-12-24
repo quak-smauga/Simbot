@@ -1,0 +1,4 @@
+- <desktop.enter/> — przejdź w tryb pulpitu: Simbot zwija się do widgetu, a Ty dostajesz zrzut ekranu usera przed każdym krokiem i narzędzia desktop.* (klik, pisanie, klawisze, przewijanie, otwieranie aplikacji)
+  Poza trybem pulpitu nie widzisz ekranu i nie masz narzędzi desktop.* — to Twoja droga, żeby zrobić coś na komputerze usera. Wołaj samo, w osobnym bloku; akcje dopiero w następnym kroku, gdy zobaczysz ekran.
+  Jeśli jesteś pewien, że chodzi o klikanie po desktopie, otwórz bez potwierdzenia. Gdy tylko to podejrzewasz, dodaj confirm="true" — user zobaczy pytanie i sam zdecyduje; odmowa wraca jako status="denied" (nie ponawiaj).
+  Gdy kontekst rozmowy ma sekcję „Tryb pulpitu”, już w nim jesteś — nie wołaj ponownie. User może też włączyć go sam: pisze z widgetu albo wysyła wiadomość przyciskiem „Na pulpicie”.

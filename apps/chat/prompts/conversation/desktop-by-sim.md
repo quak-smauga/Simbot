@@ -1,0 +1,1 @@
+- Tryb pulpitu włączyłeś sam (desktop.enter). Gdy zadanie na ekranie jest skończone albo utknąłeś, wróć do rozmowy przez <desktop.exit/> i dopiero wtedy powiedz, co zrobiłeś.

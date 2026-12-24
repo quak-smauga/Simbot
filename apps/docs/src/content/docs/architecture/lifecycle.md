@@ -114,6 +114,7 @@ Rozmowa jako całość ma stan (`agent.state`), który napędza kropkę, widget 
 stateDiagram-v2
   direction LR
   idle --> listening: głos włączony
+  listening --> idle: głos wyłączony
   listening --> thinking: user.text
   idle --> thinking: user.text
   thinking --> speaking: say.start

@@ -1,9 +1,10 @@
-// QWE DESKTOP — skorupa Electrona nad chat serverem. Runtime (chat + agent) pracuje niezależnie od okien:
-//   okno główne  /                         centrum dowodzenia: simy, rozmowy, kroki, zrzuty
-//   widget       /widget.html?session=…    kokpit na pulpicie: kropka (compact) ↔ karta (expanded); schowany ≠ zatrzymany
-//   tray         zawsze dostępny punkt wejścia: pokaż/schowaj widget, okno, wstrzymaj/zatrzymaj wszystko, ustawienia
-// Widget nie walczy o uwagę: start zadania = tylko zmiana statusu. Sam pokazuje się (i rozwija) dopiero, gdy agent czeka na
-// Ciebie — jak bardzo, decyduje ustawienie „Gdy agent czeka na Ciebie”.
+// QWE DESKTOP — skorupa Electrona nad chat serverem. Runtime (chat + agent) pracuje niezależnie od okien.
+// Widać JEDNO naraz — pokazanie jednego chowa drugie:
+//   okno główne  /                         apka: simy, rozmowy, kroki
+//   widget       /widget.html?session=…    tryb pulpitu: kropka (compact) ↔ karta (expanded); schowany ≠ zatrzymany
+//   tray         zawsze dostępny punkt wejścia: przełącz apka ⇄ widget, polecenie, wstrzymaj/zatrzymaj wszystko, ustawienia
+// Apka → widget: „Na pulpicie ⌘↵” w polu wiadomości (app:to-desktop), zamknięcie okna, ⌥Space. Widget → apka: ↗ / „Otwórz w apce”
+// (app:open-main), klik w Docku. ⌘⇧W przełącza w obie strony.
 // Skróty globalne: ⌥Space polecenie w widgecie · ⌃⌥Esc zatrzymaj wszystko.
 import { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, screen, session, shell } from 'electron';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -65,7 +66,6 @@ let agentState = 'idle'; // idle | working | waiting | error — zbiorczo ze wsz
 // ───────── ustawienia (lokalnie, userData/desktop.json) ─────────
 const prefsFile = () => join(app.getPath('userData'), 'desktop.json');
 const prefs = {
-  widgetVisible: true,
   attention: 'expand', // gdy agent czeka na Ciebie: tray (tylko ikona) | show (pokaż kropkę) | expand (pokaż i rozwiń)
   startHidden: false, // start bez okna głównego (tray + widget)
   openAtLogin: false,
@@ -95,16 +95,17 @@ function createMain() {
   });
   lockNavigation(mainWin);
   mainWin.loadURL(`${server.base}/${currentSession ? '#' + currentSession : ''}`);
-  mainWin.webContents.on('did-finish-load', () => mainWin.webContents.send('qwe:widget-visible', widgetShown()));
   const remember = () => { if (!mainWin.isMinimized() && !mainWin.isFullScreen()) { prefs.main = mainWin.getBounds(); savePrefs(); } };
   mainWin.on('resized', remember);
   mainWin.on('moved', remember);
-  // zamknięcie okna nie kończy aplikacji — runtime pracuje dalej, widget i tray zostają
-  mainWin.on('close', e => { if (!quitting) { e.preventDefault(); mainWin.hide(); } });
+  // zamknięcie okna nie kończy aplikacji — runtime pracuje dalej; zamiast okna zostaje widget (i tray)
+  mainWin.on('close', e => { if (!quitting) { e.preventDefault(); toWidget(); } });
+  mainWin.webContents.on('did-finish-load', tellMode);
   mainWin.on('closed', () => { mainWin = null; });
 }
-/** Okno główne: przywróć / odminimalizuj / utwórz — i (opcjonalnie) otwórz dokładnie tę rozmowę i to zadanie. */
+/** Okno główne: przywróć / odminimalizuj / utwórz — i (opcjonalnie) otwórz dokładnie tę rozmowę i to zadanie. Widget znika: jedno naraz. */
 function showMain(sessionId, taskId) {
+  hideWidget();
   const fresh = !mainWin;
   if (fresh) { if (sessionId) currentSession = sessionId; createMain(); }
   const send = () => sessionId && mainWin.webContents.send('qwe:open-session', { sessionId, taskId: taskId || null });
@@ -188,29 +189,47 @@ function createWidget() {
   widget.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   widget.setContentProtection(true); // niewidoczny na zrzutach agenta → agent nie kliknie we własny stop
   lockNavigation(widget);
+  widget.webContents.on('did-finish-load', tellMode);
   widget.loadURL(`${server.base}/widget.html${currentSession ? '?session=' + encodeURIComponent(currentSession) : ''}`);
-  widget.once('ready-to-show', () => { if (prefs.widgetVisible) widget.showInactive(); syncWidgetUi(); });
+  widget.once('ready-to-show', () => { if (wantWidget) widget.showInactive(); buildTrayMenu(); });
   // zamknięcie = schowanie; agent pracuje dalej
   widget.on('close', e => { if (!quitting) { e.preventDefault(); hideWidget(); } });
 }
+// Jedno naraz: ALBO okno główne (apka), ALBO widget (tryb pulpitu). Pokazanie jednego chowa drugie.
+let wantWidget = false; // widget ma być widoczny (także zanim jego okno się załaduje)
 const widgetShown = () => !!widget && widget.isVisible();
-function syncWidgetUi() {
-  mainWin?.webContents.send('qwe:widget-visible', widgetShown());
-  buildTrayMenu();
+const mainShown = () => !!mainWin && mainWin.isVisible() && !mainWin.isMinimized();
+/** Oba okna wiedzą, które jest na ekranie — mikrofon i głośnik trzyma tylko to widoczne (głos idzie za oknem). */
+function tellMode() {
+  const mode = wantWidget ? 'widget' : 'app';
+  for (const w of [mainWin, widget]) if (w && !w.isDestroyed()) w.webContents.send('qwe:mode', { mode });
 }
 function showWidget() {
+  wantWidget = true;
+  tellMode();
+  if (mainWin?.isVisible()) mainWin.hide();
   if (!widget) createWidget();
   if (!widget.isVisible()) widget.showInactive();
-  prefs.widgetVisible = true; savePrefs();
-  syncWidgetUi();
+  buildTrayMenu();
 }
 function hideWidget() {
+  wantWidget = false;
+  tellMode();
   if (widget?.isVisible()) { widget.webContents.send('qwe:collapse'); widget.hide(); }
-  prefs.widgetVisible = false; savePrefs();
-  syncWidgetUi();
+  buildTrayMenu();
 }
-const toggleWidget = () => (widgetShown() ? hideWidget() : showWidget());
-/** ⌥Space: polecenie w widgecie (pokazuje go, jeśli był schowany); drugi raz zwija. */
+/** Apka → widget. `working` = w rozmowie właśnie poszło polecenie (widget pokazuje pracę); bez tego otwiera pole polecenia. */
+function toWidget({ sessionId, working = false, command = false } = {}) {
+  if (sessionId) currentSession = sessionId;
+  showWidget();
+  if (!working && !command) return; // samo zamknięcie okna → kropka
+  const go = () => widget.webContents.send('qwe:desktop', { sessionId: currentSession, working });
+  if (widget.webContents.isLoading()) widget.webContents.once('did-finish-load', () => setTimeout(go, 300)); else go();
+  if (!working) widget.focus();
+}
+/** ⌘⇧W: przełącz apka ⇄ widget. */
+const toggleMode = () => (mainShown() ? toWidget({ command: true }) : showMain(currentSession));
+/** ⌥Space: polecenie w widgecie (apka się chowa); drugi raz zwija. */
 function widgetCommand() {
   showWidget();
   widget.webContents.send('qwe:command');
@@ -226,15 +245,16 @@ function widgetWindowIds() {
 async function controlAll(op) {
   try {
     const { sessions } = await (await fetch(`${server.base}/api/sessions`)).json();
-    const busy = sessions.filter(s => (op === 'pause' ? s.state === 'working' : s.state === 'working' || s.state === 'waiting_user'));
+    // stop = cała tura (także między krokami, gdy sim akurat myśli albo czeka na zrzut), pauza tylko dla zadania w toku
+    const busy = sessions.filter(s => (op === 'pause' ? s.state === 'working' : !['idle', 'listening'].includes(s.state)));
     await Promise.all(busy.map(s => fetch(`${server.base}/api/sessions/${s.id}/control`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op }) }).catch(() => {})));
     log(`[desktop] ${op} wszystko: ${busy.length}`);
-    widget?.webContents.send('qwe:stopped', { op, count: busy.length });
+    widget?.webContents.send('qwe:stopped', { op: op === 'stop' ? 'cancel' : op, count: busy.length });
   } catch (e) {
     log(`[desktop] ${op} wszystko: ${e.message}`);
   }
 }
-const stopAll = () => controlAll('cancel');
+const stopAll = () => controlAll('stop');
 const pauseAll = () => controlAll('pause');
 
 // ───────── tray: główny punkt wejścia; logo z oczami = stan agenta ─────────
@@ -285,8 +305,8 @@ async function refreshPerms() {
 function settingsMenu() {
   return [
     { label: 'Gdy agent czeka na Ciebie', enabled: false },
-    { label: 'pokaż i rozwiń widget', type: 'radio', checked: prefs.attention === 'expand', click: () => setPref('attention', 'expand') },
-    { label: 'pokaż kropkę widgetu', type: 'radio', checked: prefs.attention === 'show', click: () => setPref('attention', 'show') },
+    { label: 'rozwiń widget', type: 'radio', checked: prefs.attention === 'expand', click: () => setPref('attention', 'expand') },
+    { label: 'tylko plakietka na kropce', type: 'radio', checked: prefs.attention === 'show', click: () => setPref('attention', 'show') },
     { label: 'tylko ikona w pasku menu', type: 'radio', checked: prefs.attention === 'tray', click: () => setPref('attention', 'tray') },
     { type: 'separator' },
     { label: 'Uruchamiaj przy logowaniu', type: 'checkbox', checked: prefs.openAtLogin, click: i => setPref('openAtLogin', i.checked) },
@@ -304,9 +324,8 @@ function buildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `simbot · ${STATE_PL[agentState] || agentState}`, enabled: false },
     { type: 'separator' },
-    { label: widgetShown() ? 'Schowaj widget' : 'Pokaż widget', click: toggleWidget },
+    { label: mainShown() ? 'Przejdź do widgetu' : 'Otwórz simbot', accelerator: 'CmdOrCtrl+Shift+W', click: toggleMode },
     { label: 'Polecenie…', accelerator: SHORTCUT_WIDGET, click: widgetCommand },
-    { label: 'Otwórz simbot', click: () => showMain(currentSession) },
     { label: 'Nowa rozmowa', click: () => { showMain(); mainWin.webContents.send('qwe:new'); } },
     { type: 'separator' },
     { label: 'Wstrzymaj wszystko', enabled: agentState === 'working', click: pauseAll },
@@ -332,7 +351,8 @@ function createTray() {
 
 /** Agent czeka na Ciebie w rozmowie `id` — reakcja według ustawienia. */
 function attention(id) {
-  if (prefs.attention === 'tray') return;
+  // apka otwarta → prośba jest w wątku; widget by ją tylko zasłonił (i schował okno)
+  if (prefs.attention === 'tray' || mainShown()) return;
   showWidget();
   widget.webContents.send('qwe:attention', { sessionId: id, expand: prefs.attention === 'expand' });
 }
@@ -404,7 +424,7 @@ function buildMenu() {
     { label: 'Plik', submenu: [{ label: 'Nowa rozmowa', accelerator: 'CmdOrCtrl+N', click: send('qwe:new') }, { label: 'Szukaj rozmowy', accelerator: 'CmdOrCtrl+K', click: send('qwe:find') }, { type: 'separator' }, { role: 'close', label: 'Zamknij okno' }] },
     { label: 'Edycja', submenu: [{ role: 'undo', label: 'Cofnij' }, { role: 'redo', label: 'Ponów' }, { type: 'separator' }, { role: 'cut', label: 'Wytnij' }, { role: 'copy', label: 'Kopiuj' }, { role: 'paste', label: 'Wklej' }, { role: 'selectAll', label: 'Zaznacz wszystko' }] },
     { label: 'Widok', submenu: [{ role: 'reload', label: 'Odśwież' }, { role: 'toggleDevTools', label: 'Narzędzia dewelopera' }, { type: 'separator' }, { role: 'resetZoom', label: 'Rozmiar rzeczywisty' }, { role: 'zoomIn', label: 'Powiększ' }, { role: 'zoomOut', label: 'Pomniejsz' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Pełny ekran' }] },
-    { label: 'Rozmowa', submenu: [{ label: 'Pokaż / schowaj widget', accelerator: 'CmdOrCtrl+Shift+W', click: toggleWidget }, { label: 'Polecenie w widgecie', accelerator: SHORTCUT_WIDGET, click: widgetCommand }, { type: 'separator' }, { label: 'Wstrzymaj wszystko', click: pauseAll }, { label: 'Zatrzymaj wszystko', accelerator: SHORTCUT_STOP, click: stopAll }, { type: 'separator' }, { label: 'Widget: narzędzia dewelopera', click: () => widget?.webContents.openDevTools({ mode: 'detach' }) }] },
+    { label: 'Rozmowa', submenu: [{ label: 'Przełącz: apka ⇄ widget', accelerator: 'CmdOrCtrl+Shift+W', click: toggleMode }, { label: 'Polecenie w widgecie', accelerator: SHORTCUT_WIDGET, click: widgetCommand }, { type: 'separator' }, { label: 'Wstrzymaj wszystko', click: pauseAll }, { label: 'Zatrzymaj wszystko', accelerator: SHORTCUT_STOP, click: stopAll }, { type: 'separator' }, { label: 'Widget: narzędzia dewelopera', click: () => widget?.webContents.openDevTools({ mode: 'detach' }) }] },
     { label: 'Okno', submenu: [{ role: 'minimize', label: 'Minimalizuj' }, { role: 'zoom', label: 'Powiększ okno' }, { type: 'separator' }, { label: 'simbot', click: () => showMain() }] },
   ]));
 }
@@ -416,8 +436,10 @@ ipcMain.on('app:set-session', (e, id) => {
   currentSession = id;
   widget?.webContents.send('qwe:session', id);
 });
-ipcMain.on('app:toggle-widget', toggleWidget);
-ipcMain.on('app:open-main', (_e, { sessionId, taskId } = {}) => { widget?.webContents.send('qwe:collapse'); showMain(sessionId, taskId); });
+// okno główne → widget: „Na pulpicie” w polu wiadomości (working = polecenie właśnie wysłane w tej rozmowie)
+ipcMain.on('app:to-desktop', (e, { sessionId, working } = {}) => { if (e.sender === mainWin?.webContents) toWidget({ sessionId: sessionId || null, working: !!working, command: !working }); });
+// widget → okno główne (↗, „Otwórz w apce”)
+ipcMain.on('app:open-main', (_e, { sessionId, taskId } = {}) => showMain(sessionId, taskId));
 ipcMain.on('app:stop-all', stopAll);
 ipcMain.on('app:theme', (_e, t) => { if (t === 'dark' || t === 'light') nativeTheme.themeSource = t; });
 ipcMain.on('widget:resize', (e, { width, height }) => { if (fromWidget(e)) resizeWidget(width, height); });
@@ -489,8 +511,9 @@ app.whenReady().then(async () => {
   // start z logowania (--hidden) albo ustawienie „startuj bez okna” → tylko tray + widget
   const hidden = prefs.startHidden || process.argv.includes('--hidden');
   createTray();
+  wantWidget = hidden;
   createWidget();
-  if (hidden) { if (!prefs.widgetVisible) showWidget(); } else { createMain(); mainWin.once('ready-to-show', () => mainWin.show()); }
+  if (!hidden) { createMain(); mainWin.once('ready-to-show', () => mainWin.show()); }
   watchLobby();
   screen.on('display-removed', rescueWidget);
   screen.on('display-metrics-changed', rescueWidget);

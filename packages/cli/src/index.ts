@@ -61,7 +61,7 @@ const help = () => console.log(`qwe — chat + agent + komputer
 
 ${SANDBOX_HELP}
 
-  --mock = bez kluczy API (skryptowany LLM, ton zamiast głosu, udawany search, skryptowany computer)`);
+  --mock = bez kluczy API (skryptowany LLM, ton zamiast głosu, udawany search)`);
 
 try {
   switch (cmd) {
@@ -189,7 +189,6 @@ try {
       console.log(`✓ kontener qwe-${name} → http://127.0.0.1:${port}/dashboard/  (dane: ${dataDir})`);
       if (!flag("no-chat")) {
         console.log("chat na hoście → agent w kontenerze (QWE_AGENT_MODE=url)");
-        console.log("uwaga: computer w kontenerze jest headless — logowanie przez usera wymaga agenta na hoście (qwe dev)");
         await runApp("chat", flag("mock") ? ["--mock"] : [], { QWE_AGENT_MODE: "url", QWE_AGENT_URL: `http://127.0.0.1:${port}` });
       }
       break;

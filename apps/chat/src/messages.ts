@@ -48,6 +48,16 @@ export const msg = {
     missing: (id: string, why: "gone" | "old") => `[obraz z narzędzia: ${id} — ${why === "gone" ? "plik zniknął" : "starszy, już nie w kontekście"}]`,
   },
 
+  screen: {
+    /** Ekran w historii trybu pulpitu: krótki nagłówek (elementy i pełny zrzut były tylko w kroku, w którym był aktualny). */
+    row: (time: string, head: string) => `[ekran o ${time} — wcześniejszy, miniatura do porównania]\n${head}`,
+    noVision: () => "Ten model nie widzi obrazów — pracuj na liście ELEMENTY i tekście okna.",
+    already: () => "Już jesteś w trybie pulpitu — aktualny ekran masz na końcu wiadomości, działaj narzędziami desktop.*.",
+    notIn: () => "Nie jesteś w trybie pulpitu — nie ma z czego wracać.",
+    disabled: () => "Ten sim ma wyłączone samodzielne przechodzenie w tryb pulpitu (ustawienia sima). Powiedz userowi, że może włączyć tryb sam: przycisk „Na pulpicie” przy wysyłce.",
+    noShell: () => "Tryb pulpitu działa tylko w aplikacji Simbot na Macu (okno + widget) — ta rozmowa jest otwarta w przeglądarce.",
+  },
+
   camera: {
     noVision: () => "Ten model nie widzi obrazów — do kamery potrzebny jest model z vision.",
     off: () => "Kamera nie jest włączona. Poproś usera, żeby włączył ją w Simbocie (menu → Kamera z telefonu) i otworzył stronę kamery na telefonie.",

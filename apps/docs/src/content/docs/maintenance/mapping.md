@@ -39,10 +39,11 @@ sidebar:
 | `apps/agent/public/*` | [Agent server → dashboard](/components/agent/#dashboard) |
 | `apps/desktop/src/main.js` | [Desktop](/components/desktop/), [Desktop API](/api/desktop/) |
 | `apps/desktop/src/preload.cjs` | [Desktop API → window.qwe](/api/desktop/#windowqwe-preload) |
-| `apps/desktop/src/desktop.js`, `helper/qwe-helper.swift` | [Desktop API → bridge i helper](/api/desktop/#desktop-bridge), [computer → desktop](/capabilities/computer/#target-desktop-macos) |
+| `apps/desktop/src/desktop.js`, `helper/qwe-helper.swift` | [Desktop API → bridge i helper](/api/desktop/#desktop-bridge), [desktop.* (pulpit)](/capabilities/desktop/) |
 | `apps/desktop/src/server.js` | [Procesy i komunikacja](/architecture/system/#kto-kogo-uruchamia) |
 | `plugins/web/*` | [web.query i subagent <web>](/capabilities/web/) |
-| `plugins/computer/*` | [computer.run](/capabilities/computer/) |
+| `backup/plugins/computer/*` (poza gitem; usunięte z kodu 2026-12-24) | [computer.run](/capabilities/computer/) — strona archiwalna |
+| `plugins/desktop/*` | [desktop.* (pulpit)](/capabilities/desktop/) |
 | `plugins/skills/*` | [skill.save](/capabilities/skills/) |
 | `plugins/process/*`, `apps/sandbox/src/place.ts`, `apps/chat/src/preview.ts`, `apps/chat/public/ui/terminal.js` | [process.exec (terminal)](/capabilities/process/), [Piaskownica](/components/sandbox/), [REST chatu](/api/chat-rest/), [Eventy](/events/) |
 | `agents/*` | [Pojęcia](/overview/concepts/), [AgentManifest.yaml](/contracts/agent-manifest/) |

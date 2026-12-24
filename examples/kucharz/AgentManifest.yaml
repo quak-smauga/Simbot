@@ -8,7 +8,6 @@ runtime:
 capabilities:
   builtin:
     - web
-    - computer
     - skills
   plugins: ./plugins
   packages: []

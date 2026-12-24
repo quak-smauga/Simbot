@@ -5,6 +5,8 @@ dist
 data/
 *.log
 .DS_Store
+poc/*
+backup/
 
 # simy żyją w agents/ (pamięć i skille zmieniają się w trakcie rozmów) — przykład: examples/kucharz
 agents/*

@@ -7,6 +7,9 @@
 //   assistant (inny)   → user, jako „@nazwa: tekst” (bez bloków — cudze narzędzia to nie moja sprawa)
 //   tool (moje)        → user (<nativeresult>) — w całości tylko w bieżącej turze, starsze skrócone (context.ts)
 //   tool (cudze)       → pomijam
+// Tryb pulpitu (o.desktop): przed KAŻDYM wywołaniem modelu chat robi zrzut ekranu (agent: desktop.observe poza zadaniem).
+// Pełny zrzut + elementy okna idą za punktem cache (tailParts) i żyją jeden krok; w historii zostaje wiersz „tool” z nagłówkiem
+// i miniaturą (meta.screen) — treść historii nie zmienia się wstecz, więc prefiks dalej trafia w cache.
 // Na początku: streszczenie starszej części rozmowy (jeśli jest). Sąsiednie tury tej samej roli sklejam, ale każdy kawałek
 // zostaje osobnym blokiem (Turn.parts) — dzięki temu początek historii jest bajt w bajt taki sam co turę i łapie się w cache.
 import { CLOSE_TAG, ToolStreamParser, escapeXml, nativeResult, newId, withClosedTag, type LlmAdapter, type Media, type MentionAction, type ModelCaps, type NativeBlock, type NativeCall, type PlanStep, type TaskUnderstanding, type Turn, MENTION_ACTIONS, tagMentions, type MentionMark } from "@qwe/core";
@@ -52,6 +55,10 @@ export interface BotRunnerOptions {
   /** Czy narzędzie jest lokalne (wtedy także plan z samych takich kroków wykonuje się tutaj). */
   isLocal?: (name: string) => boolean;
   caps?: () => ModelCaps;
+  /** Tryb pulpitu w tej turze: zrzut ekranu przed każdym krokiem (zasady i narzędzia desktop.* dokłada kontekst rozmowy). */
+  desktop?: () => boolean;
+  /** Sim sam zmienił tryb w tej turze (udane desktop.enter / desktop.exit) — rozmowa przełącza tryb i okna. */
+  onDesktop?: (on: boolean) => void;
   /** Simy w pokoju, gdy jest ich więcej niż jeden (wtedy historia idzie w <msg from to>); null = rozmowa 1:1. */
   room?: () => string[] | null;
   /** Wzmianki w tekście (meta.mentions) — przy zapisie odpowiedzi i dla starych wiadomości bez meta. `from` = sim. */
@@ -147,6 +154,16 @@ export class BotRunner {
       }
       return out;
     };
+    // tryb pulpitu: miniatury wcześniejszych ekranów. Okno przesuwa się skokami co SCREENS_STEP klatek (widać od STEP+1 do 2×STEP),
+    // nie o jedną na krok — inaczej każdy krok zmieniałby początek historii i cache nie trafiałby nigdy.
+    const screens = rows.flatMap((m) => (m.role === "tool" && m.author === me && metaOf(m).screen?.thumb ? [m.id] : []));
+    const screensFrom = Math.max(0, (Math.ceil(screens.length / SCREENS_STEP) - 2) * SCREENS_STEP);
+    const screenThumb = (m: MessageRow): Media[] => {
+      const id = metaOf(m).screen?.thumb;
+      if (!id || !this.o.shotsDir || !caps?.vision || screens.indexOf(m.id) < screensFrom) return [];
+      const media = readShot(this.o.shotsDir, id);
+      return media ? [media] : [];
+    };
     if (summary) push("user", prompt("turn/summary", { SUMMARY: summary }));
     // w pokoju z kilkoma simami cudze wiadomości idą w <msg from to>: kto mówi i kogo naprawdę zawołał (routing aplikacji,
     // nie zgadywanie po gołym @). Jeden sim + user → zwykły tekst usera, jak dawniej.
@@ -165,7 +182,8 @@ export class BotRunner {
           const marks = marksOf(m, spoken, m.author);
           if (spoken) push("user", msgTag(m.author, callsOf(marks), tagMentions(spoken, marks)));
         }
-      } else if (m.role === "tool" && m.author === me) push("user", i > lastUser ? m.content : compactToolResult(m.content), i > lastUser ? [...files(m, true), ...shots(m, i)] : shots(m, i));
+      } else if (m.role === "tool" && m.author === me && metaOf(m).screen) push("user", m.content, screenThumb(m));
+      else if (m.role === "tool" && m.author === me) push("user", i > lastUser ? m.content : compactToolResult(m.content), i > lastUser ? [...files(m, true), ...shots(m, i)] : shots(m, i));
     });
     while (turns.length && turns[0].role !== "user") turns.shift();
     return turns;
@@ -186,16 +204,20 @@ export class BotRunner {
     const mode = prompt(source === "stt" ? "turn/mode-voice" : "turn/mode-text");
     // kontekst rozmowy (skład, workflow) zmienia się rzadko → przed historią; godzina, tryb i akcja zmieniają się co turę → na końcu,
     // za punktem cache (inaczej każda zmiana trybu unieważniałaby cache całej historii)
-    const systemExtra = this.o.context();
+    let systemExtra = this.o.context();
     // godzina liczona przy każdym wywołaniu modelu — tura z narzędziami potrafi trwać kilkanaście minut
     const tail = () => [prompt("turn/now", { NOW: nowText() }), mode, MENTION_ACTIONS[action].prompt].filter(Boolean).join("\n");
     const startSeq = store.lastSeq(sessionId); // wiadomość, na którą odpowiadamy (do pamięci po turze)
     let last = "";
+    // czytane przy każdym kroku: sim może wejść w tryb pulpitu albo z niego wyjść w środku tury (desktop.enter / desktop.exit)
+    const desk = () => !!this.o.desktop?.();
     try {
       const budget = this.o.tools?.(action) ?? (action === "task" ? TOOLS_TASK : TOOLS_DEFAULT);
       for (let hop = 0; hop <= budget; hop++) {
         if (signal.aborted) return last;
-        const r = await this.streamOnce(signal, systemExtra, tail());
+        const screen = desk() ? await this.lookAtScreen(signal) : undefined;
+        if (signal.aborted) return last;
+        const r = await this.streamOnce(signal, systemExtra, tail(), screen);
         last = r.text || last;
         if (!r.block) {
           if (!signal.aborted) this.o.onTurnDone?.(exchangeOf(store.messagesSince(sessionId, startSeq - 1), bot));
@@ -210,7 +232,15 @@ export class BotRunner {
           return last;
         }
         const res = await this.runBlock(r.block, signal);
+        // zadanie skończone: Esc między krokami znów przerywa turę (activeTaskId chroni tylko zadanie w toku)
+        this.activeTaskId = null;
         this.pushTool(res.text, res.files, res.shots);
+        // tryb pulpitu: anulowane zadanie kończy turę — inaczej sim po „Anuluj” klikałby dalej następnym blokiem
+        if (desk() && res.cancelled) return last;
+        if (res.mode !== undefined && res.mode !== desk()) {
+          this.o.onDesktop?.(res.mode);
+          systemExtra = this.o.context(); // zasady i narzędzia trybu wchodzą / wychodzą z kontekstu od następnego kroku
+        }
         bus.emit("agent.state", { state: "thinking", bot });
       }
       return last;
@@ -219,13 +249,37 @@ export class BotRunner {
     }
   }
 
+  /**
+   * Tryb pulpitu: świeży zrzut tuż przed wywołaniem modelu. Zwraca kawałki na koniec wiadomości (za punktem cache): pełny
+   * obraz + elementy aktywnego okna. Do historii trafia tylko nagłówek z miniaturą. Błąd (brak mostu, zgód) = notka zamiast ekranu.
+   */
+  private async lookAtScreen(signal: AbortSignal): Promise<(string | Media)[]> {
+    const { link, store, bus, sessionId, bot } = this.o;
+    let r: Awaited<ReturnType<AgentLink["call"]>>;
+    try {
+      r = await link.call("desktop.observe", { thumb: String(SCREEN_THUMB) }, sessionId, bot, signal);
+    } catch (e) {
+      return [prompt("turn/screen-off", { WHY: (e as Error).message })];
+    }
+    if (!r.ok) return [prompt("turn/screen-off", { WHY: r.text })];
+    const d = (r.data ?? {}) as { images?: string[]; thumb?: string; head?: string; app?: string; window?: string };
+    const shot = shotsOf({ data: d })[0];
+    const thumb = d.thumb && SHOT_ID.test(d.thumb) ? d.thumb : shot;
+    const time = new Date().toLocaleTimeString("pl-PL");
+    store.addMessage(sessionId, "tool", bot, msg.screen.row(time, d.head ?? r.text.split("\n").slice(0, 2).join("\n")), { screen: { ...(shot ? { shot } : {}), ...(thumb ? { thumb } : {}) } });
+    bus.emit("desktop.screen", { bot, shot, thumb, app: d.app, window: d.window });
+    const vision = !!this.o.caps?.()?.vision;
+    const image = shot && vision && this.o.shotsDir ? readShot(this.o.shotsDir, shot) : null;
+    return [prompt("turn/screen", { TIME: time }), ...(image ? [image] : []), ...(vision ? [] : [msg.screen.noVision()]), r.text];
+  }
+
   /** Wynik narzędzia do historii. `files` = pliki, które model ma zobaczyć w następnym kroku (files.look); `shots` = obrazy z wyniku narzędzia. */
   private pushTool(text: string, files?: string[], shots?: string[]) {
     const meta = { ...(files?.length ? { files } : {}), ...(shots?.length ? { shots } : {}) };
     this.o.store.addMessage(this.o.sessionId, "tool", this.o.bot, text, Object.keys(meta).length ? meta : undefined);
   }
 
-  private async streamOnce(signal: AbortSignal, systemExtra: string, tail: string): Promise<{ block: NativeBlock | null; text: string }> {
+  private async streamOnce(signal: AbortSignal, systemExtra: string, tail: string, tailParts?: (string | Media)[]): Promise<{ block: NativeBlock | null; text: string }> {
     const { bus, llm, store, sessionId, bot } = this.o;
     let sayId: string | null = null;
     let spoken = "";
@@ -243,7 +297,7 @@ export class BotRunner {
     let cut: ReplyCut | undefined;
     const { maxTokens, thinking } = this.o.reply();
     try {
-      const res = await llm.stream(this.o.system(), this.history(), (d) => parser.push(d), { signal, stopSequences: [CLOSE_TAG], maxTokens, thinking, systemExtra, tail, cacheHistory: true });
+      const res = await llm.stream(this.o.system(), this.history(), (d) => parser.push(d), { signal, stopSequences: [CLOSE_TAG], maxTokens, thinking, systemExtra, tail, tailParts, cacheHistory: true });
       usage = usageView(res.usage);
       cut = cutOf(res.stopReason, res.usage, maxTokens, this.o.caps?.());
       if (cut) this.o.bus.emit("log", { level: "info", message: `odpowiedź @${bot} ucięta — ${cut.reason === "context" ? "skończył się kontekst modelu" : `limit ${maxTokens} tokenów`}` });
@@ -275,7 +329,7 @@ export class BotRunner {
   }
 
   /** Blok → task w agent serverze (jako ten sim) → tekst <nativeresult> dla modelu. */
-  private async runBlock(block: NativeBlock, signal: AbortSignal): Promise<{ text: string; files?: string[]; shots?: string[] }> {
+  private async runBlock(block: NativeBlock, signal: AbortSignal): Promise<{ text: string; files?: string[]; shots?: string[]; /** user anulował zadanie agenta */ cancelled?: boolean; /** sim zmienił tryb: true = desktop.enter, false = desktop.exit (ostatnie udane w bloku) */ mode?: boolean }> {
     const { bus, link, bot } = this.o;
     bus.emit("agent.state", { state: "working", bot });
     const isLocal = (name: string) => !!this.o.local && !!this.o.isLocal?.(name);
@@ -288,6 +342,8 @@ export class BotRunner {
     let text: string;
     let ok = false;
     let shots: string[] = [];
+    let byUser = false;
+    let mode: boolean | undefined;
     // plan z samych lokalnych narzędzi (np. kilka files.read) — kroki po kolei tutaj, agent server ich nie zna
     if (block.kind === "plan" && this.o.local && this.o.isLocal && block.steps.length && block.steps.every((s) => this.o.isLocal!(s.name))) {
       const rs: LocalResult[] = [];
@@ -320,6 +376,8 @@ export class BotRunner {
       }, { understanding: this.understanding });
       // pełny wynik narzędzi zawsze (także po anulowaniu: raport z tego, co zdążyło się zrobić), pod nazwą narzędzia
       ok = r.ok;
+      byUser = r.state === "cancelled";
+      for (const p of r.parts) if (p.ok && (p.name === "desktop.enter" || p.name === "desktop.exit")) mode = p.name === "desktop.enter";
       // obrazy oddane przez narzędzie (MCP: bloki image → data.images = id zrzutów) — model zobaczy je w następnym kroku
       shots = r.parts.flatMap(shotsOf);
       const cancelled = r.state === "cancelled" ? { task: "cancelled_by_user" } : {};
@@ -333,7 +391,7 @@ export class BotRunner {
       text = nativeResult("task", msg.task.error(escapeXml((e as Error).message)));
     }
     bus.emit("tool.result", { callId, taskId: this.activeTaskId ?? undefined, ok, ms: Date.now() - t0, text, bot, shots });
-    return { text, shots };
+    return { text, shots, cancelled: byUser, mode };
   }
 
   /** Plan z narzędziami lokalnymi i agenta: kroki po kolei, w kolejności z planu; błąd kroku nie zatrzymuje następnych (sim widzi status każdego). */
@@ -400,6 +458,10 @@ const SHOTS_MAX = 4;
 /** Po tylu minutach klatka wraca do notki tekstowej (żeby stare obrazy nie jechały w każdej wiadomości bez końca). */
 const SHOTS_TTL_MS = 10 * 60_000;
 const SHOT_ID = /^[\w-]{1,80}$/;
+/** Tryb pulpitu: dłuższy bok miniatury ekranu w historii (aktualny ekran idzie w pełnej rozdzielczości, poza historią). */
+const SCREEN_THUMB = 640;
+/** Tryb pulpitu: co ile klatek przesuwa się okno miniatur w historii. */
+const SCREENS_STEP = 4;
 /** Obrazy z wyniku narzędzia agenta (MCP: bloki image → data.images = id zrzutów). */
 const shotsOf = (p: { data?: unknown }): string[] => { const im = (p.data as { images?: unknown } | undefined)?.images; return Array.isArray(im) ? im.filter((x): x is string => typeof x === "string" && SHOT_ID.test(x)) : []; };
 function readShot(dir: string, id: string): Media | null {
@@ -411,7 +473,7 @@ function readShot(dir: string, id: string): Media | null {
   return null;
 }
 
-type Meta = { to?: string[]; mentions?: MentionMark[]; spoken?: string; files?: string[]; shots?: string[]; scope?: { refs: { path: string; type: "dir" | "file"; count: number }[]; files: string[] } };
+type Meta = { screen?: { shot?: string; thumb?: string }; to?: string[]; mentions?: MentionMark[]; spoken?: string; files?: string[]; shots?: string[]; scope?: { refs: { path: string; type: "dir" | "file"; count: number }[]; files: string[] } };
 const metaOf = (m: MessageRow): Meta => {
   try {
     return m.meta ? (JSON.parse(m.meta) as Meta) : {};

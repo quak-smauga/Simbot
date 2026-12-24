@@ -30,8 +30,8 @@ Jedyny most UI ↔ Electron, wyłącznie dla operacji desktopowych; dane i tak i
 |---|---|---|
 | `desktop`, `platform` | — | `true`, `process.platform` |
 | `setSession(id)` | `app:set-session` | która rozmowa jest otwarta (widget idzie za nią) |
-| `toggleWidget()` | `app:toggle-widget` | pokaż / schowaj widget |
-| `openMain(sessionId, taskId)` | `app:open-main` | okno główne na tej rozmowie i zadaniu |
+| `toDesktop(sessionId, working)` | `app:to-desktop` | apka → widget: okno główne się chowa. `working: true` = w tej rozmowie właśnie poszło polecenie (widget pokazuje pracę), inaczej widget otwiera pole polecenia. Przyjmowane tylko z okna głównego |
+| `openMain(sessionId, taskId)` | `app:open-main` | widget → apka: okno główne na tej rozmowie i zadaniu, widget znika |
 | `stopAll()` | `app:stop-all` | anuluj wszystkie aktywne zadania |
 | `setTheme(t)` | `app:theme` | motyw UI → `nativeTheme` (vibrancy) |
 | `resize(w, h)` | `widget:resize` | rozmiar treści widgetu |
@@ -47,7 +47,7 @@ Jedyny most UI ↔ Electron, wyłącznie dla operacji desktopowych; dane i tak i
 
 Kanały `widget:*` main przyjmuje **tylko z okna widgetu** (`fromWidget(e)`), a `secrets:*` i `perms:*` **tylko z okna głównego** (`fromMain(e)`).
 
-Kanały main → UI (`on`): `qwe:session`, `qwe:command`, `qwe:open-session`, `qwe:new`, `qwe:find`, `qwe:stopped`, `qwe:collapse`, `qwe:attention`, `qwe:widget-visible`, `qwe:keys` (otwórz „Klucze API”). Inne nazwy są ignorowane.
+Kanały main → UI (`on`): `qwe:session`, `qwe:command`, `qwe:open-session`, `qwe:new`, `qwe:find`, `qwe:stopped`, `qwe:collapse`, `qwe:attention`, `qwe:mode` (`{ mode: "app" | "widget" }` — do obu okien przy każdym przełączeniu i po załadowaniu strony: mikrofon i głośnik trzyma tylko okno na ekranie), `qwe:desktop` (`{ sessionId, working }` — do widgetu po `toDesktop`), `qwe:keys` (otwórz „Klucze API”). Inne nazwy są ignorowane.
 
 ## Desktop bridge
 
@@ -85,7 +85,10 @@ Jedna linia JSON na wiadomość:
 | `scroll` | `{ x?, y?, dx?, dy? }` | przewijanie |
 | `type` | `{ text }` | wpisywanie |
 | `key` | `{ combo: "cmd+shift+n" }` | skrót (cmd, shift, alt/option, ctrl, fn) |
-| `press` / `focus` / `setValue` | `{ element[, value] }` | akcje Accessibility (fallback `press`: klik w środek) |
+| `press` / `focus` / `setValue` | `{ element[, value] }`; `press` także `mouse`, `button`, `count` | akcje Accessibility (`press`: fallback albo `mouse: true` → klik myszą w środek) |
+| `trace` | `{ points: [[x, y]…][, speed] }` | kursor po punktach globalnych ze stałą prędkością (pt/ms); przy trzymanym przycisku rysuje |
+| `look` | `{ dx, dy[, ms] }` | ruch względny myszy (punkty) w krokach z deltą; przy trzymanym przycisku jako przeciąganie |
+| `down` / `up` | `{ key }` albo `{ button: "left" \| "right" }`; `up` także `{ all: true }` | wciśnij i trzymaj / puść klawisz albo przycisk myszy; helper puszcza wszystko przy zamknięciu |
 | `openApp` / `openURL` | `{ name \| bundleId }` / `{ url }` | uruchom aplikację / otwórz adres |
 
 Każde zdarzenie generowane przez helpera ma znacznik w `eventSourceUserData` (`0x51E1`) — da się je odróżnić od ruchów usera.

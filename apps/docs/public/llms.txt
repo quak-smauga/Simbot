@@ -40,7 +40,8 @@
 ## Capabilities
 - [Przegląd](/capabilities/overview/)
 - [web.query i subagent <web>](/capabilities/web/)
-- [computer.run](/capabilities/computer/)
+- [computer.run](/capabilities/computer/) — archiwalne, usunięte z kodu
+- [desktop.* (pulpit)](/capabilities/desktop/)
 - [skill.save](/capabilities/skills/)
 - [Serwery MCP](/capabilities/mcp/): wiele serwerów Model Context Protocol, tagi mcp.<serwer>.<narzędzie>
 - [Kamera z telefonu](/capabilities/camera/): telefon jako oko simów, serwer HTTPS z tokenem, narzędzie camera.look

@@ -205,6 +205,14 @@ export class AgentLink {
     return (await Promise.race([done, poll.then((r) => r ?? done)])) as AgentTaskResult;
   }
 
+  /** Odczyt poza zadaniem (agent: POST /api/call) — bez taska, kart i stanu „pracuje”. Dziś tylko desktop.observe. */
+  async call(name: string, args: Record<string, string>, sessionId: string, agent: string, signal?: AbortSignal): Promise<{ ok: boolean; text: string; status?: string; data?: unknown }> {
+    await this.ensure();
+    const r = await fetch(`${this.o.url}/api/call`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, agent, name, args }), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`agent: ${r.status} ${(await r.text()).slice(0, 200)}`);
+    return (await r.json()) as { ok: boolean; text: string; status?: string; data?: unknown };
+  }
+
   async control(taskId: string, op: "pause" | "resume" | "cancel" | "deny"): Promise<{ state?: string; error?: string }> {
     try {
       const r = await fetch(`${this.o.url}/api/tasks/${taskId}/${op}`, { method: "POST" });

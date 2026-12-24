@@ -10,7 +10,7 @@
 //   GET    /api/sessions/:id          wiadomości + eventy (odtworzenie wątku)
 //   PATCH  /api/sessions/:id          { title?, bots?, workflowId? }
 //   DELETE /api/sessions/:id
-//   POST   /api/sessions/:id/control  { op: pause|resume|cancel, taskId? }
+//   POST   /api/sessions/:id/control  { op: pause|resume|cancel|stop, taskId? }   stop = cała tura (nie tylko zadanie)
 //   GET    /api/sessions/:id/files?dir=…   folder rozmowy: zawartość folderu (?all=1 — wszystko, rekurencyjnie)
 //   POST   /api/sessions/:id/files?name=…&dir=…   (surowe bajty) dodaje · GET …/files/:path serwuje (ścieżka zakodowana)
 //   POST   /api/sessions/:id/files/{mkdir,move,delete,open}   panel plików: nowy folder, zmiana nazwy / przeniesienie,
@@ -264,7 +264,7 @@ r.delete("/api/sessions/:id", (q, res) => {
   json(res, { ok: true });
 });
 r.post("/api/sessions/:id/control", async (q, res) => {
-  const body = await readJson<{ op: "pause" | "resume" | "cancel"; taskId?: string }>(q);
+  const body = await readJson<{ op: "pause" | "resume" | "cancel" | "stop"; taskId?: string }>(q);
   const s = hub.open(q.params.id);
   if (!s) return json(res, { error: "nieznana rozmowa" }, 404);
   json(res, await s.control(body.op, body.taskId));

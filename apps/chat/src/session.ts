@@ -2,12 +2,13 @@
 //   listening → (utterance → STT) → thinking → [working ⇄ waiting_user] → speaking → listening
 // Wiadomość usera → parser @ → kolejka simów (każdy ma własny BotRunner) → sim może zawołać innego sima (@nazwa)
 // albo usera (@imię → powiadomienie). Łańcuch sim→sim ma limit głębokości, żeby się nie zapętlić.
-// Half-duplex: gdy sim mówi, VAD jest wyciszony. Podczas computer taska zwykłe wypowiedzi nie idą do LLM —
+// Half-duplex: gdy sim mówi, VAD jest wyciszony. Podczas zadania agenta zwykłe wypowiedzi nie idą do LLM —
 // transkrypcja trafia do command routera (zatrzymaj / wznów / anuluj / przejmuję kontrolę).
-import { EventBus, markMentions, matchVoiceCommand, parseMentions, resolveTargets, voiceAddress, type AgentEvent, type LlmAdapter, type MentionAction, type MentionMark } from "@qwe/core";
+import { EventBus, nativeResult, markMentions, matchVoiceCommand, parseMentions, resolveTargets, voiceAddress, type AgentEvent, type LlmAdapter, type MentionAction, type MentionMark } from "@qwe/core";
 import { EnergyVad, VoicePipeline, asVoiceBus, transcribe, type VoiceConfig } from "@qwe/voice";
 import type { AgentLink } from "./agent-link.js";
-import { SIMA, conversationPrompt, type BotRegistry, type MemoryView } from "./bots.js";
+import { SIMA, canEnterDesktop, conversationPrompt, type BotRegistry, type MemoryView } from "./bots.js";
+import { msg as texts } from "./messages.js";
 import { BotRunner, exchangeOf } from "./chat.js";
 import type { ContextKeeper } from "./context.js";
 import { LOCAL_TOOLS, recentConversations, runLocalTool, type RecapWriter } from "./recall.js";
@@ -22,9 +23,9 @@ import type { AgentState, ChatBus, ChatEvents } from "./events.js";
 import { CHAIN_DEFAULT, TOOLS_DEFAULT, TOOLS_TASK, type Store } from "./store.js";
 
 /** Eventy, których nie zapisujemy do bazy (za częste albo bez wartości przy odtwarzaniu). */
-const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "reply.done", "reply.removed", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit"]);
-/** Z agent servera zapisujemy to, co UI odtwarza jako karty — także plan i etapy computer.run (bez nich panel po przeładowaniu gubił plan). */
-const PERSIST_AGENT = /^(task\.|process\.(started|exited|denied|unavailable)|plan\.|step\.|computer\.(started|needs_user|completed|failed|cancelled|action|observation|note|loop|plan|stage|resumed|verify)|web\.(started|completed|step|search|read)|tool\.|hello\.)/;
+const NO_PERSIST = new Set(["session.title", "session.members", "session.workflow", "say.text", "say.start", "say.end", "assistant.message", "reply.done", "reply.removed", "user.text", "agent.state", "user.level", "voice.chunk", "voice.end", "voice.played", "voice.abort", "agent.thinking", "log", "user.utterance", "user.heard", "agent.event", "session.voice", "bot.turn", "mention.user", "mention.absent", "chain.limit", "desktop.mode", "session.stopped"]);
+/** Z agent servera zapisujemy to, co UI odtwarza jako karty — także plan i kroki subagenta (bez nich panel po przeładowaniu gubił plan). */
+const PERSIST_AGENT = /^(task\.|process\.(started|exited|denied|unavailable)|plan\.|step\.|web\.(started|completed|step|search|read)|tool\.|hello\.)/;
 /** sim → sim → sim: tyle maks. ogniw po wiadomości usera. */
 type QueueItem = { name: string; action: MentionAction; by: string; joined: boolean };
 /** Migawka pamięci w prompcie odświeża się po takiej przerwie (cache promptu i tak już wygasł — odświeżenie nic nie kosztuje). */
@@ -93,6 +94,9 @@ export class ChatSession {
       this.voice.enabled = on;
       d.store.setVoice(id, on);
       if (!on) this.bus.emit("voice.abort", {});
+      // stan spoczynku idzie za głosem: bez tego po wyłączeniu głosu w nagłówku rozmowy zostawało „słucham”
+      if (on && this.state === "idle") this.setState("listening");
+      else if (!on && this.state === "listening") this.setState("idle");
     });
     this.bus.on("session.reset", () => {
       this.cancelAll();
@@ -196,6 +200,36 @@ export class ChatSession {
     return id ? (this.d.store.getWorkflow(id) ?? null) : null;
   }
 
+  /** Ile podłączonych okien to aplikacja Simbot (Electron) — tylko ona umie zwinąć się do widgetu. */
+  shells = 0;
+  private deskBy: "sim" | "user" = "user";
+  /** Mikrofon trzyma widget (WS `voice` z `desktop: true`) — wypowiedzi usera idą w trybie pulpitu. */
+  voiceDesktop = false;
+  /** desktop.enter / desktop.exit: odmowa bez zadania w agencie, gdy nie ma sensu (null = puść do agenta, tam zgoda usera i wynik). */
+  private desktopGate(bot: string, name: string): { text: string; ok: boolean } | null {
+    const no = (text: string) => ({ text: nativeResult(name, text, { ok: "false" }), ok: false });
+    if (name === "desktop.exit") return this.desktop ? null : no(texts.screen.notIn());
+    if (this.desktop) return no(texts.screen.already());
+    const spec = this.d.bots.get(bot);
+    if (!spec || !canEnterDesktop(spec.manifest)) return no(texts.screen.disabled());
+    if (!this.shells) return no(texts.screen.noShell());
+    return null;
+  }
+  /** null = jeszcze nie wiadomo (po restarcie: z ostatniej wiadomości usera). */
+  private desk: boolean | null = null;
+  /** Tryb pulpitu: ostatnia wiadomość usera przyszła z widgetu albo przez „Na pulpicie” — tura dostaje zrzut ekranu i narzędzia desktop.*. */
+  get desktop(): boolean {
+    if (this.desk === null) {
+      const last = this.d.store.messagesSince(this.id, 0).filter((m) => m.role === "user").pop();
+      try {
+        this.desk = !!(last?.meta && (JSON.parse(last.meta) as { desktop?: boolean }).desktop);
+      } catch {
+        this.desk = false;
+      }
+    }
+    return this.desk;
+  }
+
   private runner(bot: string): BotRunner {
     let r = this.runners.get(bot);
     if (!r) {
@@ -215,9 +249,13 @@ export class ChatSession {
             workflow: this.workflow,
             recent: this.recent(),
             camera: camera.on,
+            desktop: this.desktop,
+            desktopBy: this.deskBy,
           }),
         local: (call) =>
-          LOCAL_TOOLS.has(call.name)
+          call.name === "desktop.enter" || call.name === "desktop.exit"
+            ? this.desktopGate(bot, call.name)
+            : LOCAL_TOOLS.has(call.name)
             ? runLocalTool(this.d.store, call, this.id, this.d.bots.getUser().name)
             : FILE_TOOLS.has(call.name)
               ? runFileTool(this.filesDir, call, this.chatCaps())
@@ -230,6 +268,14 @@ export class ChatSession {
         filesDir: () => this.filesDir,
         attachDir: filesDir(this.d.dataDir, this.id),
         shotsDir: join(this.d.dataDir, "screenshots"),
+        desktop: () => this.desktop,
+        onDesktop: (on) => {
+          // blok z kilkoma wywołaniami omija bramkę local() — tu druga, ta sama
+          if (on && this.desktopGate(bot, "desktop.enter")) return;
+          this.desk = on;
+          this.deskBy = "sim";
+          this.bus.emit("desktop.mode", { on, bot });
+        },
         tools: (action) => this.workflow?.tools ?? (action === "task" ? TOOLS_TASK : TOOLS_DEFAULT),
         caps: () => this.chatCaps(),
         room: () => (this.members.length > 1 ? this.members : null),
@@ -307,8 +353,8 @@ export class ChatSession {
     this.vad.push(chunk);
   }
 
-  sendText(text: string, files: string[] = []) {
-    this.handleText(text, "typed", files);
+  sendText(text: string, files: string[] = [], desktop = false) {
+    this.handleText(text, "typed", files, desktop);
   }
 
   private async onUtterance(pcm: Buffer, sampleRate: number, durationMs: number) {
@@ -322,10 +368,11 @@ export class ChatSession {
     }
     this.bus.emit("log", { level: "info", message: `🗣 (${(durationMs / 1000).toFixed(1)}s, stt ${Date.now() - t0}ms) ${text || "<cisza>"}` });
     if (!text) return;
-    this.handleText(text, "stt");
+    this.handleText(text, "stt", [], this.voiceDesktop);
   }
 
-  private handleText(text: string, source: "stt" | "typed", files: string[] = []) {
+  /** `desktop`: wiadomość z widgetu / „Na pulpicie” (tryb pulpitu); głos idzie za oknem, które słucha (`voiceDesktop`: widget → pulpit, apka → rozmowa). */
+  private handleText(text: string, source: "stt" | "typed", files: string[] = [], desktop?: boolean) {
     // komputer pracuje → tylko komendy sterujące (głosem albo z pola tekstowego)
     if (this.state === "working" || this.state === "waiting_user") {
       const cmd = matchVoiceCommand(text);
@@ -344,7 +391,7 @@ export class ChatSession {
     // nowa wiadomość ma pierwszeństwo: łańcuch simów kończy się po bieżącej wypowiedzi
     this.gen++;
     this.pending = null;
-    const run = () => this.respondTo(text, source, files);
+    const run = () => this.respondTo(text, source, files, desktop);
     this.busy = this.busy.then(run, run);
   }
 
@@ -393,11 +440,13 @@ export class ChatSession {
     const id = this.activeTaskId;
     if (!id || !cmd) return;
     const op = cmd === "pause" || cmd === "take_control" ? "pause" : cmd === "resume" || cmd === "give_control" ? "resume" : "cancel";
+    if (op === "cancel") return void this.stop();
     const r = await this.d.link.control(id, op);
     this.bus.emit("log", { level: "info", message: `[router] ${cmd} → ${op}: ${r.state ?? r.error}` });
   }
 
-  async control(op: "pause" | "resume" | "cancel" | "deny", taskId?: string) {
+  async control(op: "pause" | "resume" | "cancel" | "deny" | "stop", taskId?: string) {
+    if (op === "stop") return this.stop();
     const id = taskId ?? this.activeTaskId;
     if (!id) return { error: "brak aktywnego zadania" };
     return this.d.link.control(id, op);
@@ -436,7 +485,11 @@ export class ChatSession {
   }
 
   /** Wiadomość usera → zapis → parser @ → simy po kolei (+ łańcuch sim→sim). */
-  private async respondTo(userText: string, source: "stt" | "typed", files: string[] = []) {
+  private async respondTo(userText: string, source: "stt" | "typed", files: string[] = [], desktop?: boolean) {
+    if (desktop !== undefined) {
+      this.desk = desktop;
+      this.deskBy = "user";
+    }
     const { store, bots } = this.d;
     const user = bots.getUser();
     // @[ścieżka] → pliki z folderu rozmowy do tej tury
@@ -451,6 +504,7 @@ export class ChatSession {
     const mentions = this.mark(userText, undefined, targets.bots.map((b) => b.name));
     const meta: Record<string, unknown> = { source, to: targets.bots.map((b) => b.name), ...(mentions.length ? { mentions } : {}) };
     if (files.length) meta.files = files;
+    if (this.desktop) meta.desktop = true;
     if (scope?.refs.length) meta.scope = { refs: scope.refs, files: scope.files };
     const msg = store.addMessage(this.id, "user", user.slug, userText, meta);
     this.bus.emit("user.text", { text: userText, source, messageId: msg.id, author: user.slug, ...(files.length ? { files } : {}), ...(mentions.length ? { mentions } : {}) });
@@ -539,6 +593,21 @@ export class ChatSession {
     const waiting = [...this.runners.values()].map((r) => r.interrupt()).some(Boolean);
     this.bus.emit("voice.abort", {});
     if (waiting) this.bus.emit("log", { level: "warn", message: "przerwane mówienie — zadanie komputera trwa dalej (Anuluj albo „anuluj zadanie”, żeby je zatrzymać)" });
+  }
+  /**
+   * Stop (przycisk w apce i widgecie, ⌃⌥Esc, „anuluj” głosem): koniec całego przebiegu — myślenie, mówienie, łańcuch simów
+   * i zadanie agenta w toku. Sim nie dostaje już głosu w tej turze, więc nie wyśle następnego bloku narzędzi.
+   */
+  stop(): { state: string } {
+    const was = this.state;
+    // coś faktycznie szło → okna dostają potwierdzenie (widget: karta „Zatrzymane”); Stop w spoczynku jest cichy
+    if (was !== "idle" && was !== "listening") this.bus.emit("session.stopped", { bot: this.currentBot });
+    this.gen++;
+    this.pending = null;
+    this.cancelAll();
+    this.bus.emit("voice.abort", {});
+    this.bus.emit("log", { level: "info", message: `[rozmowa] stop (${was})` });
+    return { state: "stopped" };
   }
   cancelAll() {
     for (const r of this.runners.values()) r.cancel();

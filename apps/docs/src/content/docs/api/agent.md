@@ -48,6 +48,7 @@ Content-Type: application/json
 | `POST` | `/api/tasks/:id/resume` | wznawia pauzę albo `waiting_user` |
 | `POST` | `/api/tasks/:id/deny` | odmowa przy `waiting_user`: czekające narzędzie dostaje `UserDenied`, task biegnie dalej |
 | `POST` | `/api/tasks/:id/cancel` | anuluje (plan zachowuje wykonane kroki) |
+| `POST` | `/api/call` | `{ name, args?, sessionId?, agent? }` → `ToolResult` (`ok`, `text`, `status?`, `data?`). Narzędzie **poza zadaniem**: bez taska, eventów, pauzy i pytań do usera. Tylko z listy odczytów — dziś `desktop.observe` (chat robi nim zrzut przed każdym krokiem w [trybie pulpitu](/capabilities/desktop/#tryb-pulpitu)); inne nazwy → 400 |
 
 ## Eventy
 

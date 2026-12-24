@@ -66,7 +66,7 @@
       const $ = id => document.getElementById(id);
       const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
       const kindOf = t => /failed|cancelled|error/.test(t) ? 'bad' : /waiting|needs_user|paused/.test(t) ? 'warn' : /succeeded|completed/.test(t) ? 'good' : /observation|action|progress/.test(t) ? 'info' : '';
-      let lastSeq = 0; let lastShot = null;
+      let lastSeq = 0;
 
       function tick(kind) { const t = document.createElement('i'); t.className = 'tick' + (kind ? ` tick--${kind}` : ''); $('rail').appendChild(t); setTimeout(() => t.remove(), 9000); }
       function describe(e) {
@@ -77,10 +77,7 @@
           case 'tool.call': return `<b>${esc(d.name)}</b> ${esc((d.args && d.args._) || '')}`;
           case 'tool.result': return `${d.ok ? 'ok' : 'błąd'} · ${d.ms}ms`;
           case 'web.started': return esc(d.query); case 'web.progress': return esc(d.message); case 'web.completed': return `${(d.results || []).length} wyn. · ${d.provider} · ${d.ms}ms`;
-          case 'computer.started': return esc(d.goal);
-          case 'computer.observation': return `<b>${esc(d.title || '')}</b> ${esc(d.url)} ${(d.hints || []).join(' ')}`;
-          case 'computer.action': return `${d.step}. ${esc(d.label)} · ${d.status}${d.error ? ' · ' + esc(d.error) : ''}`;
-          case 'computer.completed': return esc(d.result); case 'computer.failed': case 'task.failed': return esc(d.error);
+          case 'task.failed': return esc(d.error);
           case 'step.started': case 'step.completed': case 'step.failed': case 'step.skipped': return `#${esc(e.stepId)} <b>${esc(d.name)}</b>${d.ms ? ' · ' + d.ms + 'ms' : ''}${d.error ? ' · ' + esc(d.error) : ''}`;
           case 'plan.started': return (d.steps || []).map(s => `${s.id}:${s.name}${s.after.length ? '←' + s.after.join(',') : ''}`).join('  ');
           default: return esc(JSON.stringify(d)).slice(0, 140);
@@ -95,7 +92,6 @@
         $('log').prepend(el);
         while ($('log').children.length > 300) $('log').lastChild.remove();
         if (live) tick(k);
-        if (e.type === 'computer.observation' && e.data.screenshotId) { lastShot = e.data; $('shot').innerHTML = `<div class="shot"><img src="/api/screenshots/${esc(e.data.screenshotId)}" alt="" /><div class="shot__cap">${esc(e.data.title || '')} — ${esc(e.data.url)}</div></div>`; }
         if (/^task\./.test(e.type)) refreshTasks();
       }
       async function refreshStatus() {

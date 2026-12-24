@@ -8,9 +8,11 @@ import {
   createAgent,
   deleteAgent,
   deleteSkill,
+  builtinPluginDir,
   listAgents,
   loadAgentSpec,
   mcpPrompt,
+  readCapabilityYaml,
   readManifest,
   readMcpCatalog,
   readMcpConfig,
@@ -57,6 +59,19 @@ export interface MemoryView {
 }
 /** Znacznik pamięci w prompcie systemowym — zostaje po buildSystemPrompt, wypełnia go systemPrompt(name, mem). */
 const MEMORY_MARK = "{{MEMORY}}";
+/** Pulpit to tryb rozmowy (widget), nie capability sima: narzędzia desktop.* trafiają do kontekstu rozmowy tylko w trybie pulpitu. */
+const DESKTOP = "desktop";
+/** Opis narzędzi pulpitu dla promptu trybu. Bez desktop.observe (zrzut przychodzi sam przed każdym krokiem) i desktop.enter (sim już jest w trybie). Pusty, gdy pluginu nie ma. */
+export function desktopToolsPrompt(): string {
+  const dir = builtinPluginDir(DESKTOP);
+  if (!existsSync(join(dir, "capability.yaml"))) return "";
+  const d = readCapabilityYaml(dir);
+  return toolsPrompt([{ ...d, tools: d.tools.filter((t) => t.name !== "desktop.observe" && t.name !== "desktop.enter") }]);
+}
+
+/** Sim może sam wejść w tryb pulpitu (desktop.enter): domyślnie każdy, wyłącznik w ustawieniach sima (`desktop: false` w manifeście). */
+export const canEnterDesktop = (m: AgentManifest) => m.desktop !== false && existsSync(join(builtinPluginDir(DESKTOP), "capability.yaml"));
+
 /** Narzędzia chat servera, które ma każdy sim — opisy w prompts/tools/<nazwa>.md. */
 const CHAT_TOOLS = ["understand", "memory-search", "files", "camera"];
 const bullets = (lines: string[]) => lines.map((l) => `- ${l}`).join("\n");
@@ -76,7 +91,7 @@ export function memoryPrompt(bot: string, who: string, mem: MemoryView): string 
 /** Prompt systemowy sima bez pamięci (zostaje znacznik {{MEMORY}} — wstawia go systemPrompt(name, mem)). */
 export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""): string {
   // + narzędzia chat servera, które ma każdy sim (pamięć poprzednich rozmów) + serwery MCP tego sima (z katalogu na dysku)
-  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor)), ...CHAT_TOOLS.map((t) => prompt(`tools/${t}`)), mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
+  const tools = [toolsPrompt(spec.capabilities.map((c) => c.descriptor).filter((d) => d.name !== DESKTOP)), ...CHAT_TOOLS.map((t) => prompt(`tools/${t}`)), ...(canEnterDesktop(spec.manifest) ? [prompt("tools/desktop-enter")] : []), mcp ? `\n${mcp}` : ""].filter(Boolean).join("\n");
   const skills = spec.skills.length ? prompt("system/skills", { SKILLS: spec.skills.map((s) => `### ${s.name}${s.description ? ` — ${s.description}` : ""}\n${s.body}`).join("\n\n") }) : "";
   const who = user.name || "użytkownik";
   return [
@@ -88,7 +103,7 @@ export function buildSystemPrompt(spec: AgentSpec, user: UserProfile, mcp = ""):
 }
 
 /** Kontekst tej konkretnej rozmowy (zmienny, poza cache'owanym promptem): kto jest w rozmowie, workflow. */
-export function conversationPrompt(o: { bot: string; members: { name: string; description: string }[]; user: UserProfile; workflow?: { name: string; body: string } | null; /** kamera z telefonu włączona → sim dostaje camera.look */ camera?: boolean; recent?: { title: string; day: string }[] }): string {
+export function conversationPrompt(o: { bot: string; members: { name: string; description: string }[]; user: UserProfile; workflow?: { name: string; body: string } | null; /** kamera z telefonu włączona → sim dostaje camera.look */ camera?: boolean; /** tryb pulpitu (wiadomość z widgetu albo „Na pulpicie”) → zasady pracy na ekranie + narzędzia desktop.* */ desktop?: boolean; /** kto włączył tryb pulpitu: sim (desktop.enter) czy user (widget) — od tego zależy, czy sim sam wraca do apki */ desktopBy?: "sim" | "user"; recent?: { title: string; day: string }[] }): string {
   const others = o.members.filter((m) => m.name !== o.bot);
   const base = prompt("conversation", {
     BOT: o.bot,
@@ -101,6 +116,8 @@ export function conversationPrompt(o: { bot: string; members: { name: string; de
   // szablon ma linię {{ROOM}} także w rozmowie 1:1 — pusta wypada
   const lines = base.split("\n").filter((l) => l !== "");
   if (o.camera) lines.push(prompt("conversation/camera"));
+  const desk = o.desktop ? desktopToolsPrompt() : "";
+  if (desk) lines.push(prompt("conversation/desktop", { USER: o.user.name || "User", USER_CALL: o.user.name || "usera", TOOLS: desk, EXIT: o.desktopBy === "sim" ? prompt("conversation/desktop-by-sim") : prompt("conversation/desktop-by-user", { USER: o.user.name || "user" }) }));
   if (o.workflow) lines.push(prompt("conversation/workflow", { NAME: o.workflow.name, BODY: o.workflow.body.trim() }));
   if (o.recent?.length) lines.push(prompt("conversation/recent", { LINES: bullets(o.recent.map((r) => `${r.day} · ${r.title}`)) }));
   return lines.join("\n");
@@ -117,6 +134,8 @@ export function botView(spec: AgentSpec) {
     persona: spec.persona,
     capabilities: spec.capabilities.map((c) => ({ name: c.descriptor.name, kind: c.kind, description: c.descriptor.description, tools: c.descriptor.tools.map((t) => t.name), deps: c.descriptor.dependencies?.npm ?? [] })),
     builtin: m.capabilities.builtin ?? [],
+    /** sim może sam przejść w tryb pulpitu (desktop.enter) */
+    desktop: m.desktop !== false,
     mcp: m.capabilities.mcp ?? [],
     skills: spec.skills.map((s) => ({ name: s.name, description: s.description, uses: s.uses, body: s.body })),
     memory: spec.memory,
@@ -130,7 +149,7 @@ export class BotRegistry {
   private specs = new Map<string, AgentSpec>();
   private prompts = new Map<string, string>();
   /** Nazwy wbudowanych capability dostępnych do włączenia (plugins/* w monorepo). */
-  readonly builtinAvailable = ["web", "computer", "skills", "process"];
+  readonly builtinAvailable = ["web", "skills", "process"];
 
   private user: UserProfile = DEFAULT_USER;
   /** Katalog danych (mcp.json, mcp-catalog.json) — ustawia chat server; bez niego prompt nie ma sekcji MCP. */
@@ -242,7 +261,7 @@ export class BotRegistry {
 
   // ── CRUD ──
   create(name: string, opts: Parameters<typeof createAgent>[2]) {
-    const s = createAgent(this.root, name, { builtin: ["web", "computer", "skills"], ...opts });
+    const s = createAgent(this.root, name, { builtin: ["web", "skills"], ...opts });
     this.specs.set(s.manifest.name, s);
     return s;
   }
@@ -253,13 +272,17 @@ export class BotRegistry {
     this.specs.delete(name);
     this.prompts.delete(name);
   }
-  update(name: string, patch: { description?: string; persona?: string; look?: AgentManifest["look"]; builtin?: string[]; mcp?: string[]; memoryEnabled?: boolean; model?: AgentManifest["model"] }) {
+  update(name: string, patch: { description?: string; persona?: string; look?: AgentManifest["look"]; builtin?: string[]; desktop?: boolean; mcp?: string[]; memoryEnabled?: boolean; model?: AgentManifest["model"] }) {
     const spec = this.specs.get(name);
     if (!spec) throw new Error("nieznany bot");
     const m = readManifest(spec.dir);
     if (patch.description !== undefined) m.description = patch.description;
     if (patch.look) m.look = { ...(m.look ?? {}), ...patch.look, avatar: patch.look.avatar ? { ...(m.look?.avatar ?? {}), ...patch.look.avatar } : m.look?.avatar };
     if (patch.builtin) m.capabilities.builtin = patch.builtin.filter((b) => this.builtinAvailable.includes(b));
+    if (typeof patch.desktop === "boolean") {
+      if (patch.desktop) delete m.desktop;
+      else m.desktop = false;
+    }
     if (Array.isArray(patch.mcp)) m.capabilities.mcp = [...new Set(patch.mcp.map(String))].filter((s) => !this.dataDir || !!readMcpConfig(this.dataDir).mcpServers[s]);
     if (patch.memoryEnabled !== undefined) m.memory = { ...(m.memory ?? {}), enabled: patch.memoryEnabled };
     if (patch.model) m.model = { ...(m.model ?? {}), ...patch.model };

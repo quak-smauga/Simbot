@@ -78,13 +78,15 @@ Teksty dla modelu są w dwóch miejscach, poza logiką: proza, która instruuje 
 | Slug | Składa | Do czego |
 |---|---|---|
 | `system` | `buildSystemPrompt()` | Kontrakt sima. Znaczniki: `{{BOT}}`, `{{USER}}`, `{{USER_SLUG}}`, `{{TOOLS}}`, `{{MAX_HOPS}}`, `{{SKILLS}}`, `{{MEMORY}}`. |
+| `tools/desktop-enter` | `buildSystemPrompt()` | Opis `desktop.enter` — u każdego sima, chyba że manifest ma `desktop: false`. |
 | `tools/understand`, `tools/memory-search`, `tools/files`, `tools/camera` | `buildSystemPrompt()` | Opisy narzędzi chat servera, które ma każdy sim — dopisywane do `{{TOOLS}}`. |
 | `system/skills` | `buildSystemPrompt()` | Sekcja umiejętności (`{{SKILLS}}`). |
 | `system/memory-user`, `system/memory-sim` | `memoryPrompt()` | Sekcje pamięci wstawiane w `{{MEMORY}}`. |
-| `conversation`, `conversation/members`, `conversation/solo`, `conversation/room`, `conversation/camera`, `conversation/workflow`, `conversation/recent` | `conversationPrompt()` | Kontekst rozmowy: kto w niej jest, zasady pokoju z kilkoma simami, kamera, workflow, ostatnie rozmowy. |
+| `conversation`, `conversation/members`, `conversation/solo`, `conversation/room`, `conversation/camera`, `conversation/desktop` (+ `desktop-by-sim` / `desktop-by-user`), `conversation/workflow`, `conversation/recent` | `conversationPrompt()` | Kontekst rozmowy: kto w niej jest, zasady pokoju z kilkoma simami, kamera, workflow, ostatnie rozmowy. |
 | `turn/now` | `BotRunner.respond()` | Aktualna data, dzień tygodnia i godzina w strefie komputera (`nowText()` z `now.ts`), liczone przy każdym wywołaniu modelu. W ogonie za punktem cache; tę samą datę dostaje `understand`. |
 | `turn/mode-voice`, `turn/mode-text` | `BotRunner.respond()` | Tryb bieżącej wiadomości (ogon za punktem cache). |
 | `turn/summary` | `BotRunner.history()` | Opakowanie streszczenia starszej części rozmowy. |
+| `turn/screen`, `turn/screen-off` | `BotRunner.lookAtScreen()` | Tryb pulpitu: nagłówek aktualnego ekranu albo notka, że ekran jest niedostępny (ogon za punktem cache). |
 | `turn/budget` | `BotRunner.respond()` | Informacja dla sima, że budżet narzędzi się skończył. |
 | `turn/continue` | `ChatSession` | Informacja dla sima, że user kliknął „Kontynuuj” i jest nowy budżet. |
 | `understand` | `understand()` | Prompt fazy [understand](/capabilities/understand/). |

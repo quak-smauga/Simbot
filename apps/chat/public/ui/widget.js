@@ -1,13 +1,15 @@
-// WIDGET — kokpit agenta na pulpicie. Okno główne = centrum dowodzenia; runtime pracuje niezależnie od obu.
+// WIDGET — tryb pulpitu. Jedno naraz: albo okno główne (apka), albo widget; przejście robi „Na pulpicie ⌘↵” w polu
+// wiadomości apki (wysyła polecenie i chowa okno), powrót — ↗ w karcie albo „Otwórz w apce” przy wyniku.
 //   compact   kropka przy krawędzi: logo (nic się nie dzieje) albo awatar sima pracującego w tej rozmowie;
 //             kolor plakietki = stan: niebieski pracuje · żółty czeka na Ciebie · czerwony błąd / ktoś Cię woła · szary wstrzymane
-//   expanded  karta, tylko gdy trzeba: polecenie · pracuje · czeka na Ciebie · gotowe / błąd
-// Zasady: start zadania nie rozwija widgetu (tylko plakietka). Rozwija się sam, gdy agent czeka na Ciebie (ustawienie w trayu)
-// albo gdy sam coś zleciłeś z widgetu. Gotowe = krótka informacja i powrót do kropki; błąd zostaje na plakietce, aż go obejrzysz.
-// Przeciąganie: za kropkę albo nagłówek karty (nie za przyciski); puszczenie przy krawędzi = przyklejenie. × chowa widget,
-// agenta nie zatrzymuje. ↗ otwiera okno główne dokładnie na tej rozmowie i tym zadaniu.
+//   expanded  karta: polecenie · pracuje · czeka na Ciebie · gotowe / błąd
+// Zasady: polecenie wysłane z apki albo z widgetu → karta pracy; wynik zostaje na ekranie, aż go zamkniesz albo wrócisz
+// do apki (obok nie ma okna, w którym dałoby się go przeczytać). Rozwija się sam, gdy agent czeka na Ciebie (ustawienie w trayu).
+// Przeciąganie: za kropkę albo nagłówek karty (nie za przyciski); puszczenie przy krawędzi = przyklejenie.
 // Źródło prawdy: WS bieżącej rozmowy (te same eventy co okno główne) + lobby (inne rozmowy, powiadomienia).
 import { connect } from './net.js';
+import { createKropka } from './kropka.js';
+import { makePlayer, openMic } from './audio.js';
 import { makeAvatar, startBlinking } from './avatar.js';
 import { makeLogo, blinkLogos } from './logo.js';
 import { cfgOf } from './builder.js';
@@ -20,7 +22,7 @@ document.documentElement.dataset.theme = localStorage.getItem('qwe.theme') || (m
 addEventListener('storage', e => { if (e.key === 'qwe.theme' && e.newValue) document.documentElement.dataset.theme = e.newValue; });
 blinkLogos(); startBlinking();
 
-const REASON_Q = { LOGIN_REQUIRED: 'Zaloguj się w przeglądarce', CAPTCHA: 'Rozwiąż captchę', USER_CONTROL: 'Masz kontrolę', OTHER: 'Potrzebna pomoc' };
+const REASON_Q = { LOGIN_REQUIRED: 'Zaloguj się', CAPTCHA: 'Rozwiąż captchę', USER_CONTROL: 'Masz kontrolę', OTHER: 'Potrzebna pomoc' };
 const W = {
   session: new URLSearchParams(location.search).get('session') || null,
   net: null, lobby: null, config: null, members: [], chatState: 'idle',
@@ -53,7 +55,7 @@ function reduce(t, m) {
   }
   switch (t) {
     case 'task.started': task.state = 'running'; task.startedAt = m.at ? Date.parse(m.at) : Date.now(); break;
-    case 'task.waiting': task.state = 'waiting_user'; task.waiting = { reason: m.reason, message: m.message, title: m.title, details: m.details, action: m.action }; if (m.step) task.step = m.step; if (m.maxSteps) task.maxSteps = m.maxSteps; if (m.screenshotId) task.shotId = m.screenshotId; break;
+    case 'task.waiting': task.state = 'waiting_user'; task.waiting = { reason: m.reason, message: m.message, title: m.title, details: m.details, action: m.action, deny: m.deny === true, code: m.code, danger: m.danger === true, place: m.place, cwd: m.cwd }; if (m.step) task.step = m.step; if (m.maxSteps) task.maxSteps = m.maxSteps; if (m.screenshotId) task.shotId = m.screenshotId; break;
     case 'task.resumed': task.state = 'running'; task.waiting = null; break;
     case 'task.paused': task.state = 'paused'; break;
     case 'task.succeeded': task.state = m.ok !== false || (m.parts || []).filter(p => !p.ok).every(p => p.status === 'partial') ? 'succeeded' : 'failed'; task.waiting = null; if (!task.result) task.result = (m.parts || []).map(p => p.text).filter(Boolean).join(' ').slice(0, 400); break;
@@ -66,22 +68,15 @@ function reduce(t, m) {
     case 'web.started': task.label = `szukam: ${m.query || ''}`; break;
     case 'web.step': task.label = m.action === 'search' ? `szukam: ${m.query || ''}` : m.action === 'read' ? `czytam: ${String(m.url || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)}` : m.action === 'done' ? 'składam wynik' : task.label; break;
     case 'web.completed': task.label = `${(m.results || []).length} wyników · ${m.query || ''}`; break;
-    case 'computer.started': task.name = 'computer.run'; task.goal = m.goal || ''; task.maxSteps = m.maxSteps || task.maxSteps; task.mode = m.mode || 'browser'; task.label = task.mode === 'desktop' ? 'biorę komputer' : 'otwieram przeglądarkę'; break;
-    case 'computer.plan': if (m.budget) task.maxSteps = m.budget; task.label = m.alreadyDone ? 'cel już spełniony' : `plan: ${(m.stages || []).length} etap(y) · ~${m.estimatedSteps || '?'} kroków`; break;
-    case 'computer.stage': if (m.status === 'done') task.label = `✓ ${m.title || `etap ${m.id}`}`; break;
-    case 'computer.observation': if (m.screenshotId) task.shotId = m.screenshotId; task.url = m.url || task.url; task.title = m.title || task.title; break;
-    case 'computer.action': if (m.status === 'started') { task.step = m.step || task.step; task.label = m.label || ''; task.think = m.think || ''; } else if (m.status === 'failed') task.think = `błąd: ${m.error || ''}`; break;
-    case 'computer.completed': task.result = m.result || task.result; task.ok = true; break;
-    case 'computer.failed': task.result = m.error || task.result; task.ok = false; break;
   }
 }
 
 // ───────── widoki ─────────
-/** Nagłówek karty = uchwyt do przeciągania. Przyciski: zwiń · otwórz w aplikacji · schowaj widget. */
+/** Nagłówek karty = uchwyt do przeciągania. Przyciski: zwiń do kropki · wróć do apki (widget znika, okno wraca na tym zadaniu). */
 function headHtml(task, sub, s) {
   return `<div class="whead" data-drag><span data-av></span>
     <div class="whead__t"><div class="whead__name">@${esc(task?.bot || lead())}</div><div class="whead__sub" data-s="${s}"><i></i><span data-sub>${sub}</span></div></div>
-    <button class="ib" data-act="collapse" title="Zwiń do kropki (Esc)">${icon('minimize-2', 15)}</button><button class="ib" data-act="open" title="Otwórz w simbot — to zadanie">${icon('external-link', 15)}</button><button class="ib" data-act="hide" title="Schowaj widget (agent pracuje dalej)">${icon('x', 15)}</button></div>`;
+    <button class="ib" data-act="collapse" title="Zwiń do kropki (Esc)">${icon('minimize-2', 15)}</button><button class="ib" data-act="open" title="Otwórz apkę na tym zadaniu (⌘⇧W)">${icon('external-link', 15)}</button></div>`;
 }
 function stepOf(t) { return t.kind === 'plan' ? `${t.steps.filter(s => ['completed', 'failed', 'skipped'].includes(s.status)).length + (t.steps.some(s => s.status === 'running') ? 1 : 0)}/${t.steps.length}` : t.maxSteps ? `${t.step || 0}/${t.maxSteps}` : ''; }
 function subOf(t) {
@@ -126,40 +121,87 @@ const VIEWS = {
   command() {
     const target = W.target || lead();
     const others = W.members.length > 1;
-    return `<div class="wcard wcard--cmd"><div class="wcmd" data-drag><span data-logo></span><textarea id="cmd" rows="1" placeholder="Co zrobić? Enter wysyła, Esc zwija" spellcheck="false"></textarea><button class="wsend" data-act="send" title="Wyślij (Enter)" disabled>${icon('arrow-up', 18)}</button></div>
-      <div class="wchips">${others ? `<button class="wchip" data-act="target" title="Zmień sima"><span data-chipav></span>@${esc(target)}</button>` : `<span class="wchip"><span data-chipav></span>@${esc(target)}</span>`}${W.session ? '' : '<span class="wchip">nowa rozmowa</span>'}<span class="wchip wchip--off" title="Etap 2: kontekst ekranu (aplikacja, okno, zrzut)">${icon('app-window', 14)}kontekst ekranu · wkrótce</span></div></div>`;
+    return `<div class="wcard wcard--cmd"><div class="wcmd" data-drag><span data-logo></span><textarea id="cmd" rows="1" placeholder="Co zrobić? Enter wysyła" spellcheck="false"></textarea>${W.session ? `<button class="ib${W.voice ? ' on' : ''}" data-act="voice" title="${W.voice ? 'Zakończ głos' : 'Głos: mów do sima, on widzi ekran'}">${icon('mic', 16)}</button>` : ''}<button class="ib" data-act="open" title="Otwórz apkę (⌘⇧W)">${icon('external-link', 16)}</button><button class="wsend" data-act="send" title="Wyślij (Enter)" disabled>${icon('arrow-up', 18)}</button></div>
+      <div class="wchips">${others ? `<button class="wchip" data-act="target" title="Zmień sima"><span data-chipav></span>@${esc(target)}</button>` : `<span class="wchip"><span data-chipav></span>@${esc(target)}</span>`}${W.session ? '' : '<span class="wchip">nowa rozmowa</span>'}<span class="wchip" title="Tryb pulpitu: sim dostaje zrzut ekranu przed każdym krokiem i może na nim działać">${icon('app-window', 14)}widzi ekran</span></div></div>`;
   },
   working() {
     const t = W.task;
-    const line = t ? (t.think || t.label || (t.name === 'computer.run' ? (t.mode === 'desktop' ? 'biorę komputer' : 'otwieram przeglądarkę') : 'pracuję')) : 'myślę…';
+    const line = t ? (t.think || t.label || 'pracuję') : 'myślę…';
     const ready = t && !(t.state === 'queued' && !t.label);
     return `<div class="wcard">${headHtml(t, t ? subOf(t) : 'myśli…', t?.state === 'paused' ? 'paused' : 'working')}${t ? progressHtml(t) : ''}
       <div class="wstep"><span class="wstep__n">${t?.step || ''}</span><span class="wstep__t">${esc(line)}${t?.think && t.label ? `<small>${esc(t.label)}</small>` : ''}</span></div>
       ${t?.shotId ? `<div class="wshot"><img src="${shot(t.shotId)}" alt="" /><span>${esc(t.title || t.url || '')}</span></div>` : ''}
-      ${ready ? `<div class="wbtns">${t.state === 'paused' ? `<button class="btn btn--primary" data-act="resume">${icon('play', 15)}Wznów</button>` : `<button class="btn" data-act="pause">${icon('pause', 15)}Wstrzymaj</button>`}<button class="btn btn--stop" data-act="cancel" title="Kończy zadanie (nie da się wznowić)">${icon('square', 14)}Anuluj</button></div>` : ''}${othersHtml()}</div>`;
+      <div class="wbtns">${ready ? (t.state === 'paused' ? `<button class="btn btn--primary" data-act="resume">${icon('play', 15)}Wznów</button>` : `<button class="btn" data-act="pause">${icon('pause', 15)}Wstrzymaj</button>`) : ''}<button class="btn btn--stop" data-act="stop" title="Zatrzymuje sima: to zadanie i wszystko, co planował dalej (⌃⌥Esc)">${icon('square', 14)}Stop</button></div>${othersHtml()}</div>`;
   },
+  // Zgoda: to, co user zatwierdza (polecenie, wpisywany tekst), widać w całości — zawija się, a ponad 8 linii przewija w ramce
+  // z licznikiem „jeszcze N linii”. Bez wielokropka: ucięty ogon polecenia to dokładnie to miejsce, w którym chowa się szkoda.
   waiting() {
     const t = W.task, w = t.waiting || {};
     const confirm = w.reason === 'CONFIRM_ACTION';
-    const q = confirm ? `${w.title || 'Potwierdzasz?'}${/\?$/.test(w.title || '') ? '' : '?'}` : REASON_Q[w.reason] || REASON_Q.OTHER;
-    const rows = Array.isArray(w.details) && w.details.length ? `<dl class="wrows">${w.details.map(d => `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join('')}</dl>` : '';
-    const msg = confirm ? (rows ? '' : w.action ? `akcja: ${w.action}` : '') : w.message;
-    return `<div class="wcard wcard--wide wcard--waiting">${headHtml(t, subOf(t), 'waiting')}<div class="wq">${esc(q)}</div>${msg ? `<div class="wmsg">${esc(msg)}</div>` : ''}${rows}
-      ${!rows && t.shotId ? `<div class="wshot"><img src="${shot(t.shotId)}" alt="" /><span>${esc(t.title || t.url || '')}</span></div>` : ''}
-      <div class="wbtns"><button class="btn btn--primary" data-act="resume">${confirm ? 'Tak, wykonaj' : 'Zrobione, wznów'} <span class="wkey">↵</span></button><button class="btn" data-act="fix" title="Otwórz to zadanie w simbot">Popraw</button><button class="btn btn--sq" data-act="cancel" title="Anuluj zadanie">${icon('square', 14)}</button></div>
-      <div class="wfoot"><span>${confirm ? 'agent kliknie dopiero po Twoim OK' : 'po wznowieniu agent sprawdzi stan strony'}</span><span>⌃⌥Esc stop</span></div>${othersHtml()}</div>`;
+    const term = w.action === 'process.exec';
+    const p = w.place || {};
+    const q = !confirm ? REASON_Q[w.reason] || REASON_Q.OTHER : term ? 'Uruchomić to polecenie?' : w.title ? `${w.title}: zezwolić?` : 'Zezwolić?';
+    let msg = w.message || '';
+    if (term) msg = `${t.bot ? `@${t.bot}` : 'Sim'} chce je wykonać w ${p.mode === 'folder' ? `folderze ${p.path}${w.cwd ? '/' + w.cwd : ''}` : 'folderze rozmowy'}.`;
+    else if (confirm && w.title && msg.startsWith(`${w.title}: `)) { msg = msg.slice(w.title.length + 2); msg = `Sim chce ${msg}.`; }
+    const rows = !term && Array.isArray(w.details) && w.details.length ? `<dl class="wrows">${w.details.map(d => `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join('')}</dl>` : '';
+    const code = w.code ? `<div class="wcodebox"><pre class="wcode" data-code>${term ? '<span class="ps">$ </span>' : ''}${esc(w.code)}</pre><span class="wcode__more" data-more hidden></span></div>` : '';
+    const btns = w.deny
+      ? `<button class="btn btn--primary" data-act="resume">Zezwól <span class="wkey">↵</span></button><button class="btn" data-act="deny">Odrzuć</button>`
+      : `<button class="btn btn--primary" data-act="resume">${confirm ? 'Tak, wykonaj' : 'Zrobione, wznów'} <span class="wkey">↵</span></button><button class="btn" data-act="fix" title="Otwórz to zadanie w simbot">Popraw</button><button class="btn btn--sq" data-act="cancel" title="Anuluj zadanie">${icon('square', 14)}</button>`;
+    return `<div class="wcard wcard--wide wcard--waiting">${headHtml(t, subOf(t), 'waiting')}<div class="wq">${esc(q)}</div>${msg ? `<div class="wmsg">${esc(msg)}</div>` : ''}${w.danger ? '<div class="wmsg wmsg--danger">Usuwa albo nadpisuje pliki — tego nie da się cofnąć.</div>' : ''}${code}${rows}
+      ${!rows && !code && !w.deny && t.shotId ? `<div class="wshot"><img src="${shot(t.shotId)}" alt="" /><span>${esc(t.title || t.url || '')}</span></div>` : ''}
+      <div class="wbtns">${btns}</div>
+      <div class="wfoot"><span>${w.deny ? 'sim czeka na Twoją decyzję' : confirm ? 'agent kliknie dopiero po Twoim OK' : 'po wznowieniu agent sprawdzi stan strony'}</span><span>⌃⌥Esc stop</span></div>${othersHtml()}</div>`;
   },
   done() {
     const d = W.done || {};
-    return `<div class="wcard wcard--done${d.bad ? ' bad' : ''}" data-drag><span data-av></span><div class="wdone"><div class="wdone__t">${esc(d.title || 'Gotowe')}</div>${d.text ? `<div class="wdone__p">${esc(d.text)}</div>` : ''}<div class="wdone__hint" data-hint>${d.sticky ? 'Esc albo ⤡ zwija' : 'zwija się za chwilę · najedź, żeby zatrzymać'}</div></div><div class="wdone__btns"><button class="ib" data-act="open" title="Otwórz w simbot">${icon('external-link', 15)}</button><button class="ib" data-act="collapse" title="Zwiń">${icon('minimize-2', 15)}</button></div></div>`;
+    return `<div class="wcard wcard--done${d.bad ? ' bad' : ''}"><div class="wdone__top" data-drag><span data-av></span><div class="wdone"><div class="wdone__t">${esc(d.title || 'Gotowe')}</div>${d.text ? `<div class="wdone__p">${esc(d.text)}</div>` : ''}${d.sticky ? '' : '<div class="wdone__hint" data-hint>zwija się za chwilę · najedź, żeby zatrzymać</div>'}</div><button class="ib" data-act="collapse" title="Zwiń do kropki (Esc)">${icon('minimize-2', 15)}</button></div>
+      <div class="wbtns"><button class="btn" data-act="command">Następne polecenie</button><button class="btn btn--primary" data-act="open">${icon('external-link', 15)}Otwórz w apce</button></div></div>`;
   },
 };
 
 // ───────── render + rozmiar okna ─────────
 let doneT = null;
+// ───────── głos w widgecie: torus zamiast kropki / awatara, mikrofon i głośnik tylko gdy widget jest na ekranie ─────────
+// Głos należy do rozmowy (session.voice); słucha to okno, które widać. Widget zgłasza się z `desktop: true`, więc wypowiedzi
+// idą w trybie pulpitu. Po powrocie do apki widget zwalnia mikrofon, a apka bierze głos z powrotem.
+const V = { player: null, mic: null, kropka: null, canvas: null, level: 0, told: false, busy: Promise.resolve() };
+const voiceLive = () => !!(W.voice && W.active && W.net);
+const syncVoice = () => (V.busy = V.busy.then(applyVoice).catch(() => {}));
+async function applyVoice() {
+  if (voiceLive()) {
+    if (!V.player) V.player = makePlayer({ onPlayed: id => W.net && W.net.played(id) });
+    V.player.ensure();
+    if (!V.mic) {
+      try { V.mic = await openMic({ onFrame: buf => voiceLive() && W.net.audio(buf), onLevel: l => (V.level = l), targetRate: W.sampleRate || 16000 }); }
+      catch (e) { W.voice = false; W.net && W.net.voice(false); W.done = { title: 'Mikrofon niedostępny', text: e.message, bad: true, sticky: true }; return go('done'); }
+    }
+    if (!voiceLive()) return applyVoice(); // w trakcie pytania o mikrofon user wrócił do apki albo wyłączył głos
+    if (!V.told) { V.told = true; W.net.voice(true, true); }
+    if (!V.canvas) {
+      V.canvas = document.createElement('canvas'); V.canvas.className = 'wkropka';
+      V.kropka = createKropka(V.canvas, { getLevel: s => (s === 'speaking' ? Math.max(0, V.player.level()) : s === 'listening' ? Math.min(1, V.level * 6) : 0) });
+    }
+    V.kropka.setState(W.chatState); V.kropka.start();
+  } else {
+    if (V.mic) { V.mic.close(); V.mic = null; }
+    V.player && V.player.abort();
+    V.kropka && V.kropka.stop();
+    V.told = false; V.level = 0;
+  }
+  render();
+}
+
+// nasłuch od razu przy starcie: main mówi, które okno jest na ekranie, zaraz po załadowaniu strony
+if (shell) shell.on('qwe:mode', ({ mode } = {}) => { const on = mode === 'widget'; if (on !== !!W.active) { W.active = on; syncVoice(); } });
+
 function render(enter = false) {
   root.dataset.view = W.view;
+  root.dataset.voice = voiceLive() && V.canvas ? 'on' : 'off';
   root.innerHTML = VIEWS[W.view]();
+  // torus zajmuje miejsce kropki / awatara w nagłówku (to samo płótno przenoszone między widokami — kontekst WebGL zostaje)
+  if (voiceLive() && V.canvas) root.querySelector('[data-av],[data-logo]')?.replaceWith(V.canvas);
   root.querySelectorAll('[data-logo]').forEach(el => el.replaceWith(makeLogo({ size: W.view === 'compact' ? 26 : 24, intro: false })));
   const t = W.task;
   const avState = W.view === 'done' ? (W.done?.bad ? 'error' : 'celebrating') : t?.state === 'waiting_user' ? 'confused' : t?.state === 'paused' ? 'sleeping' : 'working';
@@ -168,7 +210,21 @@ function render(enter = false) {
   root.querySelectorAll('[data-otherav]').forEach(el => el.replaceWith(avatar(el.getAttribute('data-otherav'), 18, 'working')));
   if (enter) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
   if (W.view === 'command') wireCommand();
+  wireCode();
   fit();
+}
+/** Długa treść do zatwierdzenia: licznik linii pod spodem, dopóki user nie przewinie do końca. */
+function wireCode() {
+  const pre = root.querySelector('[data-code]'), more = root.querySelector('[data-more]');
+  if (!pre || !more) return;
+  const upd = () => {
+    const left = Math.round((pre.scrollHeight - pre.clientHeight - pre.scrollTop) / (parseFloat(getComputedStyle(pre).lineHeight) || 19));
+    more.hidden = left < 1;
+    more.textContent = `jeszcze ${left} ${left === 1 ? 'linia' : left < 5 ? 'linie' : 'linii'} ↓`;
+  };
+  pre.addEventListener('scroll', upd, { passive: true });
+  more.onclick = () => pre.scrollBy({ top: pre.clientHeight * 0.8, behavior: 'smooth' });
+  upd();
 }
 function fit() {
   if (!shell) return;
@@ -206,7 +262,7 @@ function sync() {
   if (t && ['succeeded', 'failed', 'cancelled'].includes(t.state) && !W.doneFor?.includes(t.id)) {
     (W.doneFor ||= []).push(t.id);
     const bad = t.state === 'failed' || t.ok === false;
-    const info = bad ? { bot: t.bot, title: 'Nie wyszło', text: t.result, bad: true, sticky: true, taskId: t.id } : { bot: t.bot, title: t.state === 'cancelled' ? 'Anulowane' : 'Gotowe', text: t.result, taskId: t.id };
+    const info = bad ? { bot: t.bot, title: 'Nie wyszło', text: t.result, bad: true, sticky: true, taskId: t.id } : { bot: t.bot, title: t.state === 'cancelled' ? 'Anulowane' : 'Gotowe', text: t.result, sticky: true, taskId: t.id };
     // rozwinięta karta → krótka informacja o wyniku; zwinięta kropka → sukces cicho, błąd zostaje na plakietce
     if (W.view === 'working') { W.done = info; go('done'); return; }
     if (bad) W.error = info;
@@ -218,7 +274,8 @@ setInterval(() => { if (!['working', 'waiting'].includes(W.view) || !W.task) ret
 
 // ───────── akcje ─────────
 const control = op => W.task && W.net && W.net.control(op, W.task.id);
-const openMain = () => { const taskId = W.task?.id || W.done?.taskId; shell ? shell.openMain(W.session, taskId) : window.open(`/#${W.session || ''}`); collapse(); };
+// „Otwórz w apce” wraca do rozmowy tak samo jak tray i Dock; zadanie w panelu bocznym otwiera się tylko, gdy coś jeszcze trwa albo nie wyszło.
+const openMain = () => { const taskId = (live(W.task) ? W.task.id : null) || (W.done?.bad ? W.done.taskId : null); shell ? shell.openMain(W.session, taskId) : window.open(`/#${W.session || ''}`); collapse(); };
 root.addEventListener('click', e => {
   if (drag.justDragged) return;
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -232,9 +289,10 @@ root.addEventListener('click', e => {
     else openCommand();
   }
   else if (act === 'collapse') collapse();
-  else if (act === 'hide') { collapse(); shell?.hide(); }
   else if (act === 'open' || act === 'fix') openMain();
-  else if (act === 'pause' || act === 'resume' || act === 'cancel') control(act);
+  else if (act === 'stop') W.net && W.net.stop();
+  else if (act === 'voice') { if (W.net) { V.told = !W.voice; W.net.voice(!W.voice, true); } }
+  else if (act === 'pause' || act === 'resume' || act === 'cancel' || act === 'deny') control(act);
   else if (act === 'send') send();
   else if (act === 'switch') switchSession(b.dataset.id).then(() => go(W.task?.state === 'waiting_user' ? 'waiting' : 'working'));
   else if (act === 'target') { const i = W.members.indexOf(W.target || lead()); W.target = W.members[(i + 1) % W.members.length]; const v = root.querySelector('#cmd')?.value; render(); const ta = root.querySelector('#cmd'); if (ta && v) { ta.value = v; ta.dispatchEvent(new Event('input')); } ta?.focus(); }
@@ -294,7 +352,7 @@ async function send() {
   }
   for (let i = 0; i < 30 && !W.net?.isOpen(); i++) await new Promise(r => setTimeout(r, 100)); // świeże połączenie
   if (!W.net?.isOpen()) { W.done = { title: 'Nie wysłałem', text: 'brak połączenia z serwerem', bad: true }; return go('done'); }
-  W.net.text(text);
+  W.net.send({ t: 'text', text, desktop: true }); // wiadomość z widgetu = tryb pulpitu
   W.awaitReply = true;
   W.task = null;
   go('working'); // sam zleciłeś → widzisz, co się dzieje
@@ -303,20 +361,35 @@ async function send() {
 // ───────── połączenia ─────────
 function onEvent(t, m) {
   switch (t) {
+    // sim skończył pracę na pulpicie (desktop.exit) → wracamy do apki na tej rozmowie; widget znika
+    case 'desktop.mode': if (!m.on && shell) shell.openMain(W.session, null); return;
+    // Stop zadziałał: zamiast cichego zwinięcia do kropki — potwierdzenie i szybka droga dalej
+    case 'session.stopped': {
+      clearTimeout(W.sayT); W.pendingSay = null; W.awaitReply = false; W.stoppedAt = Date.now();
+      if (W.task && live(W.task)) (W.doneFor ||= []).push(W.task.id);
+      W.done = { bot: m.bot || W.task?.bot || lead(), title: 'Zatrzymane', text: 'Sim przerwał pracę i nic więcej nie zrobi w tej turze.', sticky: true };
+      go('done');
+      return;
+    }
     case 'hello':
-      W.members = m.members || W.members; W.chatState = m.state;
+      W.members = m.members || W.members; W.chatState = m.state; W.sampleRate = m.sampleRate;
+      if (W.voice !== !!m.voice) { W.voice = !!m.voice; syncVoice(); }
       // activeTaskId zostaje po ostatnim zadaniu — odtwarzamy tylko, gdy rozmowa naprawdę pracuje / czeka
       if (m.activeTaskId && ['working', 'waiting_user'].includes(m.state)) replay(m.activeTaskId);
       return;
     case 'session.members': W.members = m.members; if (W.view === 'command') render(); return;
+    case 'session.voice': if (W.voice !== !!m.on) { W.voice = !!m.on; syncVoice(); } return;
+    case 'voice.end': V.player && V.player.end(m.sayId); return;
+    case 'user.heard': V.kropka && V.kropka.blink(); return;
     case 'agent.state':
-      W.chatState = m.state;
-      if (W.awaitReply && m.state === 'idle' && W.view === 'working' && !live(W.task) && !W.pendingSay) { W.awaitReply = false; collapse(); }
+      W.chatState = m.state; V.kropka && V.kropka.setState(m.state);
+      if (W.awaitReply && (m.state === 'idle' || m.state === 'listening') && W.view === 'working' && !live(W.task) && !W.pendingSay) { W.awaitReply = false; collapse(); }
       return;
     case 'say.end': {
       // odpowiedź sima po poleceniu z widgetu albo podsumowanie zadania, które się właśnie skończyło (karta „gotowe” na wierzchu).
       // Mowa PRZED narzędziem („Jasne, biorę komputer.”) też kończy się say.end — jeśli zaraz idzie tool.call, to zapowiedź, nie raport.
       if (!m.text || !(W.awaitReply || W.view === 'done')) return;
+      if (Date.now() - (W.stoppedAt || 0) < 2000) return; // urwana w pół zdania wypowiedź po Stopie nie zastępuje karty „Zatrzymane”
       const text = m.text.replace(/\s+/g, ' ').slice(0, 320);
       clearTimeout(W.sayT);
       W.pendingSay = { bot: m.bot, text };
@@ -324,7 +397,7 @@ function onEvent(t, m) {
         const p = W.pendingSay; W.pendingSay = null;
         if (!p || live(W.task)) return;
         W.awaitReply = false;
-        W.done = { ...(W.done || {}), bot: p.bot, title: W.done?.title || `@${p.bot}`, text: p.text };
+        W.done = { ...(W.done || {}), bot: p.bot, title: W.done?.title || `@${p.bot}`, text: p.text, sticky: true };
         go('done');
       }, 700);
       return;
@@ -349,10 +422,10 @@ async function replay(taskId) {
 async function switchSession(id) {
   if (id === W.session && W.net) return;
   if (W.net) { W.net.close(); W.net = null; }
-  W.session = id; W.task = null; W.call = null; W.target = null; W.awaitReply = false; W.error = null;
+  W.session = id; W.task = null; W.call = null; W.target = null; W.awaitReply = false; W.error = null; W.voice = false; V.told = false; syncVoice();
   if (W.view !== 'command') go('compact');
   if (!id) return;
-  W.net = connect({ sessionId: id, onEvent, onVoice: () => {}, onStatus: () => {} });
+  W.net = connect({ sessionId: id, onEvent, onVoice: p => voiceLive() && V.player && V.player.chunk(p), onStatus: () => {} });
   for (let i = 0; i < 20 && !W.net.isOpen(); i++) await new Promise(r => setTimeout(r, 100));
 }
 
@@ -368,10 +441,19 @@ async function switchSession(id) {
       if (t === 'session.removed') { W.sessions.delete(m.id); if (m.id === W.session) switchSession(null); }
     },
   });
+  if (!shell) W.active = true; // widget w zwykłej przeglądarce jest zawsze „na ekranie”
   await switchSession(W.session);
   if (shell) {
     shell.on('qwe:session', id => id && id !== W.session && switchSession(id));
     shell.on('qwe:command', () => (W.view === 'command' ? collapse() : openCommand()));
+    // „Na pulpicie” w apce: working = polecenie właśnie poszło w tej rozmowie → od razu karta pracy; inaczej pole polecenia
+    shell.on('qwe:desktop', async ({ sessionId, working } = {}) => {
+      if (sessionId && sessionId !== W.session) await switchSession(sessionId);
+      if (!working) return openCommand();
+      W.awaitReply = true; W.done = null; W.error = null;
+      if (!live(W.task)) W.task = null;
+      go(W.task?.state === 'waiting_user' ? 'waiting' : 'working');
+    });
     shell.on('qwe:collapse', () => { if (W.view === 'command' || W.view === 'done') collapse(); });
     // agent czeka na Ciebie (w tej albo innej rozmowie) — main decyduje według ustawienia, czy rozwinąć
     shell.on('qwe:attention', async ({ sessionId, expand }) => {
@@ -381,6 +463,6 @@ async function switchSession(id) {
       for (let i = 0; i < 20 && W.task?.state !== 'waiting_user'; i++) await new Promise(r => setTimeout(r, 100));
       if (W.task?.state === 'waiting_user') go('waiting');
     });
-    shell.on('qwe:stopped', ({ op, count }) => { W.done = { bot: W.task?.bot || lead(), title: count ? (op === 'pause' ? 'Wstrzymane' : 'Anulowane') : 'Nic nie pracowało', text: count ? `${count} ${count === 1 ? 'rozmowa' : count < 5 ? 'rozmowy' : 'rozmów'}.` : '' }; go('done'); });
+    shell.on('qwe:stopped', ({ op, count }) => { W.done = { bot: W.task?.bot || lead(), title: count ? (op === 'pause' ? 'Wstrzymane' : 'Zatrzymane') : 'Nic nie pracowało', text: count ? `${count} ${count === 1 ? 'rozmowa' : count < 5 ? 'rozmowy' : 'rozmów'}.` : '' }; go('done'); });
   }
 })();

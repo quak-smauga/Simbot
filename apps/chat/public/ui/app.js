@@ -252,7 +252,7 @@ async function openSession(id) {
   setVoiceUi(!!data.session.voice);
   setState(data.state || 'idle');
   scrollDown(true);
-  app.net = connect({ sessionId: id, onEvent, onVoice: p => app.player && app.player.chunk(p), onStatus: st => { $('metaRight').textContent = st === 'online' ? '' : st; } });
+  app.net = connect({ sessionId: id, onEvent, onVoice: p => !app.away && app.player && app.player.chunk(p), onStatus: st => { $('metaRight').textContent = st === 'online' ? '' : st; } });
   renderSessions();
 }
 const stripBlock = s => s.replace(/<nativeapi>[\s\S]*$/, '').trim();
@@ -463,6 +463,8 @@ function onEvent(t, m) {
       setState(m.state); setVoiceUi(!!m.voice);
       break;
     case 'agent.state': setState(m.state, m.bot); break;
+    // sim sam przeszedł w tryb pulpitu (desktop.enter) → apka zwija się do widgetu, który pokazuje jego pracę
+    case 'desktop.mode': if (m.on && shell) shell.toDesktop(app.current, true); break;
     case 'bot.turn': app.turnBy = m.by; app.stage && app.stage.turn(m.bot); break; // „dołącza” pokazuje session.members
     case 'mention.absent': absentHint(m.names); break;
     case 'tools.limit': {
@@ -532,7 +534,7 @@ function onEvent(t, m) {
     case 'user.level': break;
     case 'tool.call': case 'tool.result': if (t === 'tool.call') hideThinking(); if (app.stage && m.bot) { if (t === 'tool.call') app.stage.tool(m.bot, toolLabel(m.block)); else app.stage.toolEnd(m.bot, m.ok); } app.cards.handle(t, m); scrollDown(); if (m.agent) agentLamp('[agent] online'); break;
     default:
-      if (m.agent) { app.cards.handle(t, m); syncSend(); scrollDown(); agentLamp('[agent] online'); if (t === 'computer.action' && m.status === 'started') app.kropka && app.kropka.pulse(); }
+      if (m.agent) { app.cards.handle(t, m); syncSend(); scrollDown(); agentLamp('[agent] online'); }
   }
 }
 /** Streaming: delty przychodzą częściej niż klatki — renderujemy markdown najwyżej raz na klatkę (całość, w trybie streaming:
@@ -688,15 +690,27 @@ attach = initAttach({
   onUploaded: () => files && files.refresh(),
 });
 input.addEventListener('paste', e => attach.paste(e));
-function send() {
+// desktop = „Na pulpicie”: tura w trybie pulpitu (sim dostaje zrzut ekranu i narzędzia desktop.*)
+function send(desktop = false) {
   const text = editor.value.trim();
   if ((!text && !attach.count) || !app.net) return;
   if (attach.busy) { toast('Chwila — pliki jeszcze się wysyłają'); return; }
   const files = attach.ready();
   if (!text && !files.length) return;
   editor.value = '';
-  app.net.send({ t: 'text', text, files });
+  app.net.send({ t: 'text', text, files, ...(desktop === true ? { desktop: true } : {}) });
   attach.clear();
+}
+/**
+ * „Na pulpicie” (⌘↵): okno się chowa i zostaje widget. Z treścią — wysyła ją jak zwykle, a widget od razu pokazuje pracę;
+ * gdy sim już pracuje — widget pokazuje to zadanie; puste pole w spoczynku — widget otwiera się na polu polecenia.
+ */
+function toDesktop() {
+  if (!shell) return;
+  if (attach.busy) { toast('Chwila — pliki jeszcze się wysyłają'); return; }
+  const has = (!editor.empty || !!attach.count) && !!app.net;
+  shell.toDesktop(app.current, has || isBusy());
+  if (has) send(true);
 }
 /** Simy myślą/mówią, a pole puste → strzałka staje się Stopem (kończy też łańcuch sim→sim). Z tekstem — wyślij (i tak przerywa łańcuch). */
 const isBusy = () => app.state === 'thinking' || app.state === 'speaking' || !!runningTask();
@@ -714,12 +728,10 @@ function syncSend() {
 }
 $('sendBtn').onclick = () => {
   if (!$('sendBtn').classList.contains('send--stop')) return send();
-  // Stop = koniec mówienia i łańcucha simów, a przy zadaniu w toku także jego anulowanie (Esc dalej tylko ucisza)
-  const t = runningTask();
-  if (t && t.taskId && app.net) app.net.control('cancel', t.taskId);
-  app.net && app.net.interrupt();
+  // Stop = koniec całej tury: myślenie, mówienie, łańcuch simów i zadanie w toku (Esc dalej tylko ucisza)
+  app.net && app.net.stop();
 };
-input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !mention.open) { e.preventDefault(); send(); } });
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !mention.open) { e.preventDefault(); shell && (e.metaKey || e.ctrlKey) ? toDesktop() : send(); } });
 input.addEventListener('ed:change', () => { syncSend(); renderLead(); });
 $('cbox').addEventListener('focusin', syncSend);
 $('cbox').addEventListener('focusout', () => setTimeout(syncSend, 0));
@@ -733,10 +745,9 @@ const voiceUi = {
 };
 const replay = el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; };
 function setVoiceFull(full) { $('voicePanel').classList.toggle('full', full); replay($('voicePanel')); $('voicePanel').querySelector('canvas').style.animation = 'none'; }
-async function setVoice(on) {
+async function setVoice(on, quiet = false) {
   if (on) {
-    $('voicePanel').classList.add('full'); // głos zaczyna się na pełnym ekranie; „zmniejsz” dokuje kropkę nad wątkiem
-    voiceUi.consumeHint();
+    if (!quiet) { $('voicePanel').classList.add('full'); voiceUi.consumeHint(); } // głos zaczyna się na pełnym ekranie; „zmniejsz” dokuje kropkę nad wątkiem
     if (!app.player) app.player = makePlayer({ onPlayed: sayId => app.net && app.net.played(sayId) });
     app.player.ensure();
     if (!app.mic) {
@@ -791,12 +802,24 @@ document.addEventListener('keydown', e => {
 
 // ───────── Electron: widget, menu aplikacji, tray ─────────
 if (shell) {
-  $('widgetBtn').onclick = () => shell.toggleWidget();
-  shell.on('qwe:widget-visible', on => $('widgetBtn').setAttribute('aria-checked', on ? 'true' : 'false'));
+  const desk = $('deskBtn');
+  desk.hidden = false;
+  desk.title = 'Wyślij i zrób na pulpicie: okno się chowa, zostaje widget (⌘↵). Puste pole = samo przejście do widgetu (⌘⇧W)';
+  desk.onmousedown = e => e.preventDefault(); // fokus zostaje w polu
+  desk.onclick = toDesktop;
   shell.on('qwe:new', () => $('newBtn').click());
   shell.on('qwe:keys', () => keysDialog(app));
   shell.on('qwe:find', () => { if (!nav.open) nav.set(true); $('searchWrap').hidden = false; $('search').focus(); });
   // handoff z widgetu: dokładnie ta rozmowa i to zadanie (panel komputera otwarty na nim), nie strona główna
+  // Apka schowana za widgetem: mikrofon i głośnik przejmuje widget (jedno naraz); po powrocie apka bierze je z powrotem.
+  shell.on('qwe:mode', ({ mode } = {}) => {
+    const away = mode === 'widget';
+    if (away === !!app.away) return;
+    app.away = away;
+    if (!app.voiceOn) return;
+    if (away) { app.mic && app.mic.setMuted(true); app.player && app.player.abort(); }
+    else setVoice(true, true);
+  });
   shell.on('qwe:open-session', async ({ sessionId, taskId } = {}) => {
     if (!sessionId || !app.sessions.some(s => s.id === sessionId)) return;
     if (sessionId !== app.current || app.page !== 'chat') await openSession(sessionId);

@@ -5,7 +5,7 @@ import { avatarBuilder, cfgOf, renderBuilder } from './builder.js';
 import { icon } from './icons.js';
 import { renderSimMcp } from './mcp.js';
 
-const CAP_DESC = { web: 'szukanie w internecie', computer: 'przeglądarka: klika, czyta, wraca z raportem', skills: 'zapisuje własne workflowy w trakcie rozmowy', process: 'terminal w piaskownicy: pisze i uruchamia kod w plikach rozmowy albo w folderze, który wskażesz' };
+const CAP_DESC = { web: 'szukanie w internecie', skills: 'zapisuje własne workflowy w trakcie rozmowy', process: 'terminal w piaskownicy: pisze i uruchamia kod w plikach rozmowy albo w folderze, który wskażesz' };
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 /** Przykładowe simy — gotowa rola, persona i pasujący preset wyglądu. Klik w „Dodaj sima” tworzy je od ręki. */
@@ -92,6 +92,7 @@ export function renderSimPage(app, name) {
       <div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><label class="field" style="flex:1;min-width:200px"><span>głos (ElevenLabs voiceId, puste = domyślny)</span><input id="spVoice" value="${esc(b.look.voice || '')}" /></label></div></section>
 
     <section><h3>Co umie</h3><div class="caps">${(app.builtinAvailable || []).map(n => { const c = b.capabilities.find(x => x.name === n); const on = b.builtin.includes(n); return `<div class="cap ${on ? 'on' : 'off'}" data-cap="${n}"><div class="cap__sw"></div><div><b>${esc(n)}</b><small>${esc(c ? c.description : CAP_DESC[n] || '')}</small>${c ? `<div class="tools">${c.tools.map(esc).join(' · ')}</div>` : ''}</div></div>`; }).join('')}
+      <div class="cap ${b.desktop ? 'on' : 'off'}" data-desk><div class="cap__sw"></div><div><b>pulpit</b><small>sam przechodzi w tryb pulpitu, gdy trzeba coś zrobić na Twoim komputerze (wyłączony — tryb włączasz tylko Ty: „Na pulpicie” albo widget)</small><div class="tools">desktop.enter · desktop.exit</div></div></div>
       ${b.capabilities.filter(c => c.kind !== 'builtin').map(c => `<div class="cap on" style="cursor:default"><div class="cap__sw" style="opacity:.35"></div><div><b>${esc(c.name)}</b><small>${esc(c.description)} · lokalny plugin</small><div class="tools">${c.tools.map(esc).join(' · ')}</div></div></div>`).join('')}</div></section>
 
     <section><h3>Serwery MCP</h3><div id="spMcp"><div class="muted">…</div></div></section>
@@ -112,6 +113,7 @@ export function renderSimPage(app, name) {
   $('spDesc').onchange = () => patch({ description: $('spDesc').value });
   $('spPersona').onblur = () => { if ($('spPersona').value !== b.persona) patch({ persona: $('spPersona').value }); };
   $('spVoice').onchange = () => patch({ look: { voice: $('spVoice').value } });
+  const desk = page.querySelector('.cap[data-desk]'); if (desk) desk.onclick = () => patch({ desktop: !b.desktop }).then(re);
   page.querySelectorAll('.cap[data-cap]').forEach(x => x.onclick = () => { const set = new Set(b.builtin); set.has(x.dataset.cap) ? set.delete(x.dataset.cap) : set.add(x.dataset.cap); patch({ builtin: [...set] }).then(re); });
   renderSimMcp($('spMcp'), b, body => patch(body).then(re));
   $('spMemOn').onchange = () => patch({ memoryEnabled: $('spMemOn').checked });

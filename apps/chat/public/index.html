@@ -46,7 +46,6 @@
           <div class="head__sub" id="headSub"></div>
         </div>
         <div class="head__btns">
-          <button class="wtoggle" id="widgetBtn" role="switch" aria-checked="false" title="Widget na pulpicie: pokaż / schowaj (⌘⇧W) · polecenie z dowolnego miejsca: ⌥Space"><span data-icon="picture-in-picture-2" data-size="15"></span><span class="wtoggle__t">Widget</span><span class="wtoggle__sw" aria-hidden="true"><i></i></span></button>
           <button class="ib fbtn" id="filesBtn" title="Pliki rozmowy (⇧⌘F)" aria-pressed="false" aria-controls="fpanel"><span data-icon="folder" data-size="17"></span></button>
           <button class="ib" id="ddBtn" title="Rozmowa: simy, workflow" data-icon="ellipsis-vertical"></button>
         </div>
@@ -80,6 +79,8 @@
         <div class="cbox" id="cbox">
           <div class="ed" id="input" data-placeholder="Napisz… @ woła sima albo plik" enterkeyhint="send" aria-label="Wiadomość"></div>
           <button class="ib" id="voiceBtn" title="Głos (M)" data-icon="mic"></button>
+          <!-- tylko w aplikacji (Electron): wyślij i przejdź do widgetu — apka się chowa, sim pracuje na pulpicie -->
+          <button class="deskbtn" id="deskBtn" type="button" hidden><span data-icon="picture-in-picture-2" data-size="15"></span><span class="deskbtn__t">Na pulpicie</span><kbd>⌘↵</kbd></button>
           <button class="send" id="sendBtn" title="Wyślij (Enter)" data-icon="arrow-up" disabled></button>
         </div>
         <div class="cmeta"><button class="where" id="whereBtn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"></button><span id="metaLeft">@ zawoła sima albo plik · Shift+Enter nowa linia</span><span class="cmeta__r"><span id="metaRight"></span><button class="mpick" id="tokBtn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"></button><button class="mpick" id="modelBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Model"></button></span></div>

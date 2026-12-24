@@ -16,10 +16,10 @@ sources:
   - apps/chat/public/ui/widget.js
 ---
 
-`apps/desktop` to **tylko skorupa**. Startuje chat (albo podpina się pod działający `qwe dev`) i otwiera dwa okna na ten sam adres. Runtime (chat + agent) pracuje niezależnie od okien. Nazwa aplikacji: `simbot`, Electron `45.2.3`.
+`apps/desktop` to **tylko skorupa**. Startuje chat (albo podpina się pod działający `qwe dev`) i ma dwa okna na ten sam adres — **widać jedno naraz: albo apkę, albo widget**. Runtime (chat + agent) pracuje niezależnie od okien. Nazwa aplikacji: `simbot`, Electron `45.2.3`.
 
 ```bash
-qwe desktop          # okno główne + widget + ikona w pasku menu
+qwe desktop          # okno główne (albo widget) + ikona w pasku menu
 qwe desktop --mock   # bez kluczy
 ```
 
@@ -27,12 +27,28 @@ qwe desktop --mock   # bez kluczy
 
 | Okno | Adres | Cechy |
 |---|---|---|
-| **Główne** — centrum dowodzenia | `/` | simy, rozmowy, kroki, zrzuty, panel komputera |
-| **Widget** — kokpit na pulpicie | `/widget.html?session=…` | `type: 'panel'` (NSPanel, nie kradnie fokusu), `alwaysOnTop`, `frame: false`, `setContentProtection(true)` — **niewidoczny na zrzutach agenta**, więc agent nie kliknie we własny stop |
+| **Główne** — apka | `/` | simy, rozmowy, kroki, panel zadania |
+| **Widget** — tryb pulpitu | `/widget.html?session=…` | `type: 'panel'` (NSPanel, nie kradnie fokusu), `alwaysOnTop`, `frame: false`, `setContentProtection(true)` — **niewidoczny na zrzutach agenta**, więc agent nie kliknie we własny stop |
 
 **Agent działa na hoście.** Desktop nie zmienia `QWE_AGENT_MODE`, więc domyślnie (`spawn`) chat podnosi agenta jako proces na tej samej maszynie. Tak jest prościej i tak musi być: Playwright potrzebuje widocznego okna do logowania usera, a helper Swift działa tylko na hoście. Agent w Dockerze (`QWE_AGENT_MODE=url`, `qwe run`) zostaje opcją dla przeglądarki, desktop jej nie używa. `qwe dev` w przeglądarce działa obok desktopu — Electron tylko się podpina.
 
 Bezpieczeństwo okien: `contextIsolation`, bez `nodeIntegration`, ładowanie tylko z `127.0.0.1:<port>`, linki zewnętrzne przez `shell.openExternal`. Jedyny most UI ↔ Electron to `window.qwe` z preloadu — w zwykłej przeglądarce go nie ma i UI działa jak wcześniej. Zob. [Desktop API](/api/desktop/).
+
+## Apka albo widget
+
+Pokazanie jednego okna chowa drugie (`showMain()` woła `hideWidget()`, `showWidget()` chowa okno główne). Start: apka; z „Startuj bez okna” — widget.
+
+| Skąd | Co | Efekt |
+|---|---|---|
+| apka: **„Na pulpicie ⌘↵”** przy strzałce wysyłki, z treścią | wysyła wiadomość jak zwykle i chowa okno | widget od razu na karcie „pracuje” w tej rozmowie |
+| apka: to samo przy pustym polu | chowa okno | sim pracuje → karta „pracuje”; spoczynek → pole polecenia w widgecie |
+| apka: zamknięcie okna (`⌘W`, czerwone światło) | chowa okno | widget jako kropka |
+| widget: **↗** w karcie i w polu polecenia, **„Otwórz w apce”** przy wyniku | `openMain(sessionId, taskId)` | apka na tej rozmowie, widget znika; zadanie w panelu bocznym tylko, gdy jeszcze trwa albo nie wyszło |
+| sim: `<desktop.enter/>` / `<desktop.exit/>` | event `desktop.mode` | apka → widget na karcie „pracuje” / widget → apka ([szczegóły](/capabilities/desktop/#desktopenter--desktopexit)) |
+| gdziekolwiek: `⌘⇧W`, tray, klik w Docku | przełączenie | apka ⇄ widget (Dock zawsze otwiera apkę) |
+| gdziekolwiek: `⌥Space` | polecenie w widgecie | apka się chowa |
+
+Przycisk „Na pulpicie” jest tylko w Electronie (`#deskBtn`, `desktop.css`); w przeglądarce go nie ma. Wiadomość wysłana tym przyciskiem albo z widgetu idzie w [trybie pulpitu](/capabilities/desktop/#tryb-pulpitu): sim dostaje zrzut ekranu przed każdym krokiem i narzędzia `desktop.*`.
 
 ## Widget
 
@@ -42,7 +58,7 @@ stateDiagram-v2
   compact: kropka (compact)
   expanded: karta (expanded)
   compact --> expanded: agent czeka na Ciebie / klik / ⌥Space
-  expanded --> compact: × / gotowe
+  expanded --> compact: zwiń / Esc
   state expanded {
     polecenie
     pracuje
@@ -52,22 +68,24 @@ stateDiagram-v2
 ```
 
 - **Kolor plakietki** = stan: niebieski pracuje · żółty czeka na Ciebie · czerwony błąd / ktoś woła · szary wstrzymane.
-- **Start zadania nie rozwija widgetu.** Rozwija się sam dopiero, gdy agent czeka na Ciebie — według ustawienia: rozwiń / tylko kropka / tylko ikona w trayu.
-- Gotowe = krótka informacja; błąd zostaje na plakietce, aż go obejrzysz.
-- Wstrzymaj / Wznów / Anuluj osobno. Widzi też inne rozmowy, w których simy pracują.
+- Polecenie wysłane z apki („Na pulpicie”) albo z widgetu → karta „pracuje”. Gdy agent czeka na Ciebie, widget rozwija się według ustawienia: rozwiń / tylko plakietka / tylko ikona w trayu. Przy otwartej apce nie pojawia się wcale — prośba jest w wątku.
+- **Wynik zostaje na ekranie**, aż go zamkniesz: karta „gotowe” ma „Następne polecenie” i „Otwórz w apce”. Błąd zadania, którego nie zlecałeś z widgetu, zostaje na plakietce, aż go obejrzysz.
+- Karta „pracuje” ma zawsze **Stop** (cała tura, także gdy sim akurat myśli między krokami). Po Stopie — z widgetu, apki albo `⌃⌥Esc` — widget pokazuje kartę „Zatrzymane” (event `session.stopped`) z „Następne polecenie” i „Otwórz w apce”; Wstrzymaj / Wznów dotyczą zadania w toku. Widzi też inne rozmowy, w których simy pracują.
 - **Przeciąganie** za kropkę albo nagłówek; przykleja się do krawędzi, nie wyjeżdża poza ekran; pozycja i monitor zapamiętane, odłączony monitor → wraca na dostępny.
-- **Schowany widget ≠ zatrzymany agent.**
-- ↗ / „Popraw” otwiera okno główne dokładnie na tej rozmowie i tym zadaniu.
+- **Schowany widget ≠ zatrzymany agent.** Schować go można z menu kontekstowego (zostaje tray).
+- **Zgoda w widgecie** (prośby z „Odrzuć”: polecenie terminala, akcja w aplikacji chronionej, `desktop.enter confirm`): nagłówek z pytaniem, zdanie o tym, co sim chce zrobić, a treść do zatwierdzenia (polecenie, wpisywany tekst) w ramce pismem maszynowym — w całości, zawijana, bez wielokropka; powyżej 8 linii ramka się przewija i pokazuje „jeszcze N linii ↓”. Przyciski „Zezwól ↵” i „Odrzuć” (`control` `resume` / `deny`); przy poleceniu kasującym pliki czerwone ostrzeżenie.
+- **Głos w widgecie**: gdy rozmowa ma włączony głos, kropkę (i awatar w nagłówku kart) zastępuje torus z `kropka.js` — reaguje na mikrofon, myślenie i mowę sima. Mikrofon i głośnik trzyma tylko okno na ekranie (`qwe:mode`): po przejściu do widgetu apka wycisza swój mikrofon, widget otwiera własny i zgłasza się przez WS `voice` z `desktop: true`, więc każda wypowiedź idzie w trybie pulpitu; po powrocie do apki widget zwalnia mikrofon, a apka bierze głos z powrotem. Głos włącza / wyłącza przycisk mikrofonu w polu polecenia.
+- ↗ / „Popraw” / „Otwórz w apce” otwiera okno główne dokładnie na tej rozmowie; panel boczny z zadaniem tylko, gdy zadanie jeszcze trwa albo nie wyszło — po skończonej robocie powrót wygląda jak z traya.
 
 ## Tray i menu
 
-Pokaż/schowaj widget · Polecenie… · Otwórz simbot · Nowa rozmowa · Wstrzymaj wszystko · Zatrzymaj wszystko · Ustawienia · Zakończ. Prawy klik na kropce = to samo menu. Ikona traya ma stany: idle, mruga, pracuje, czeka (`assets/tray-*Template.png`).
+Przejdź do widgetu / Otwórz simbot · Polecenie… · Nowa rozmowa · Wstrzymaj wszystko · Zatrzymaj wszystko · Ustawienia · Zakończ. Prawy klik na kropce: podobne menu z „Otwórz simbot” i „Schowaj widget”. Ikona traya ma stany: idle, mruga, pracuje, czeka (`assets/tray-*Template.png`).
 
 **Ustawienia** (`~/Library/Application Support/simbot/desktop.json`):
 
 | Ustawienie | Wartości |
 |---|---|
-| Gdy agent czeka na Ciebie | pokaż i rozwiń widget (domyślnie) · pokaż kropkę · tylko ikona |
+| Gdy agent czeka na Ciebie (w trybie widgetu) | rozwiń widget (domyślnie) · tylko plakietka na kropce · tylko ikona |
 | Uruchamiaj przy logowaniu | tak / nie |
 | Startuj bez okna (tylko widget) | tak / nie |
 | Komputer: ekran agenta | aktywny (z oknem na wierzchu) albo konkretny monitor |
@@ -104,8 +122,9 @@ Dom usera (`QWE_HOME`): w repo korzeń repo, w spakowanej aplikacji `~/Library/A
 | Skrót | Działanie | Zmienna |
 |---|---|---|
 | `⌥Space` | polecenie w widgecie z dowolnego miejsca | `QWE_SHORTCUT_WIDGET` |
-| `⌃⌥Esc` | zatrzymaj wszystko (cancel aktywnych tasków) | `QWE_SHORTCUT_STOP` |
-| `⌘⇧W` | pokaż / schowaj widget | — |
+| `⌃⌥Esc` | zatrzymaj wszystko: `stop` w każdej rozmowie, która nie jest w spoczynku | `QWE_SHORTCUT_STOP` |
+| `⌘⇧W` | przełącz apka ⇄ widget | — |
+| `⌘↵` (w polu wiadomości) | wyślij i przejdź do widgetu („Na pulpicie”) | — |
 | `⌘N` / `⌘K` | nowa rozmowa / szukaj rozmowy | — |
 
 ## Helper Swift i tryb desktop

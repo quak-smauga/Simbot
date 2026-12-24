@@ -1,6 +1,6 @@
 // CARDS — zadania w chacie. W timeline: kompaktowy wiersz (.trow) + rozwijane szczegóły (mobile).
 // Na desktopie szczegóły idą do panelu obok (work) — `onFocus(card)` dostaje tę samą pełną treść (.full).
-// Model karty budowany z eventów agent servera: task.* · plan.* · step.* · tool.* · web.* · computer.*
+// Model karty budowany z eventów agent servera: task.* · plan.* · step.* · tool.* · web.* · process.*
 import { shell } from './highlight.js';
 import { icon } from './icons.js';
 import { keepScroll, scrollBox, stepList } from './steps.js';
@@ -24,15 +24,11 @@ const argOf = a => goalText(a && (a._ || a.query || a.task || a.goal));
 const STATE_PL = { queued: 'w kolejce', running: 'pracuje', waiting_user: 'czeka na Ciebie', paused: 'pauza', succeeded: 'gotowe', partial: 'częściowo', failed: 'błąd', cancelled: 'anulowane', pending: 'budzę agenta' };
 const STEP_PL = { pending: '·', running: '…', completed: '✓', partial: '⚠', failed: '✗', skipped: '–', waiting_user: '⏸' };
 const REASON_PL = { LOGIN_REQUIRED: '🔐 Zaloguj się', CONFIRM_ACTION: '⚠️ Potwierdź', CAPTCHA: '🧩 Captcha', USER_CONTROL: '🖱 Masz kontrolę', OTHER: '✋ Potrzebna pomoc' };
-const KIND_PL = { 'process.exec': 'terminal', 'process.observe': 'terminal · podgląd', 'process.terminate': 'terminal · stop', 'web.query': 'szukam', web: 'szukam w sieci', 'computer.run': 'przeglądarka', 'memory.search': 'przypominam sobie', understand: 'rozumiem zadanie', plan: 'plan' };
-// computer.run to dwa różne środowiska: wbudowana przeglądarka (domyślnie) i cały komputer usera (target="desktop") — w UI nazywamy je osobno
-const isDesktop = (args, t) => (t && t.mode ? t.mode === 'desktop' : String((args && args.target) || '').trim().toLowerCase() === 'desktop');
+const KIND_PL = { 'process.exec': 'terminal', 'process.observe': 'terminal · podgląd', 'process.terminate': 'terminal · stop', 'web.query': 'szukam', web: 'szukam w sieci', 'desktop.observe': 'pulpit · zrzut', 'desktop.enter': 'przechodzę na pulpit', 'desktop.exit': 'wracam do rozmowy', 'desktop.click': 'pulpit · klik', 'desktop.hold': 'pulpit · trzymam', 'desktop.move': 'pulpit · kursor', 'desktop.drag': 'pulpit · przeciąganie', 'desktop.scroll': 'pulpit · scroll', 'desktop.type': 'pulpit · pisanie', 'desktop.press': 'pulpit · klawisz', 'desktop.open': 'pulpit · aplikacja', 'desktop.wait': 'pulpit · czekam', 'memory.search': 'przypominam sobie', understand: 'rozumiem zadanie', plan: 'plan' };
 // narzędzia MCP: mcp.<serwer>.<narzędzie> → „serwer · narzędzie”; ogólne (mcp.call/read/prompt/tools) biorą serwer z atrybutu
 const MCP_PL = { 'mcp.read': 'zasób', 'mcp.prompt': 'prompt', 'mcp.tools': 'lista narzędzi' };
 const mcpKind = (name, args) => { const a = args || {}; if (name === 'mcp.call') return `${a.server || 'mcp'} · ${a.tool || '?'}`; if (MCP_PL[name]) return `${a.server || 'mcp'} · ${MCP_PL[name]}`; const m = /^mcp\.([^.]+)\.(.+)$/.exec(name); return m ? `${m[1]} · ${m[2]}` : name; };
-// <browser> (run) to computer.run w przeglądarce na kontrakcie runu — te same eventy computer.*, więc w karcie to jedno narzędzie
-const toolName = n => (n === 'browser' ? 'computer.run' : n);
-const kindName = (name, args, t) => (name === 'computer.run' ? (isDesktop(args, t) ? 'komputer' : 'przeglądarka') : name.startsWith('mcp.') ? mcpKind(name, args || (t && t.args)) : KIND_PL[name] || name);
+const kindName = (name, args, t) => (name.startsWith('mcp.') ? mcpKind(name, args || (t && t.args)) : KIND_PL[name] || name);
 /** Narzędzia chat servera (bez agenta): karta minimalna — bez panelu obok, wynik w rozwinięciu pod wierszem. */
 const LOCAL = new Set(['memory.search', 'understand']);
 // understand: znaczenie zadania przed planem — status po polsku i kolor kropki na karcie
@@ -86,7 +82,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   }
   function toolFor(card, key, name) {
     let t = card.tools.get(key);
-    if (!t) { t = { key, name, at: Date.now(), status: 'running', log: [], shots: [], wsteps: [], final: null, results: null, progress: null, result: null, ok: null, goal: null, query: null, url: null, title: null }; card.tools.set(key, t); card.order.push(key); }
+    if (!t) { t = { key, name, at: Date.now(), status: 'running', log: [], wsteps: [], final: null, results: null, progress: null, result: null, ok: null, goal: null, query: null, url: null, title: null }; card.tools.set(key, t); card.order.push(key); }
     return t;
   }
   const key = e => e.stepId || e.name;
@@ -118,8 +114,8 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     if (type === 'tool.call' && e.block) {
       pending = newCard();
       pending.callId = e.callId; pending.kind = e.block.kind; pending.bot = e.bot || null;
-      if (e.block.kind === 'direct') pending.calls = e.block.calls.map(c => ({ ...c, name: toolName(c.name) }));
-      else pending.steps = (e.block.steps || []).map(s => ({ ...s, name: toolName(s.name), status: 'pending' }));
+      if (e.block.kind === 'direct') pending.calls = e.block.calls.map(c => ({ ...c }));
+      else pending.steps = (e.block.steps || []).map(s => ({ ...s, status: 'pending' }));
       pending.local = pending.calls.length > 0 && pending.calls.every(c => LOCAL.has(c.name));
       if (pending.local) { pending.state = 'running'; pending.el.classList.add('local'); locals.push(pending); render(pending); return true; }
       locals.push(pending);
@@ -154,15 +150,15 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
       case 'task.waiting': card.state = 'waiting_user'; card.waiting = { reason: e.reason, message: e.message, screenshotId: e.screenshotId, url: e.url, action: e.action, details: e.details, deny: e.deny === true, code: e.code, danger: e.danger === true, place: e.place, cwd: e.cwd }; if (!card.el.classList.contains('open')) { card.el.classList.add('open'); card.autoOpen = true; } if (!isTerm(card)) focus(card, 'ask'); break;
       case 'task.resumed': card.state = 'running'; card.waiting = null; if (card.autoOpen) { card.el.classList.remove('open'); card.autoOpen = false; } break;
       case 'task.paused': card.state = 'paused'; break;
-      // partial = narzędzie oddało wynik, ale nie wszystko się udało (computer.run: niespełnione wymagania) — to nie „błąd”
+      // partial = narzędzie oddało wynik, ale nie wszystko się udało (subagent: niespełnione wymagania) — to nie „błąd”
       case 'task.succeeded': { const bad = (e.parts || []).filter(p => !p.ok); card.state = e.ok !== false ? 'succeeded' : bad.length && bad.every(p => p.status === 'partial') ? 'partial' : 'failed'; } card.parts = e.parts || []; card.waiting = null; card.ms = ts(e) - card.startedAt; termSettle(card); break;
       case 'task.failed': card.state = 'failed'; card.error = e.error; card.waiting = null; termSettle(card); break;
       case 'task.cancelled': card.state = 'cancelled'; card.waiting = null; break;
-      case 'plan.started': card.kind = 'plan'; card.steps = (e.steps || []).map(s => ({ ...s, name: toolName(s.name), status: 'pending', args: (card.steps.find(x => x.id === s.id) || {}).args })); break;
+      case 'plan.started': card.kind = 'plan'; card.steps = (e.steps || []).map(s => ({ ...s, status: 'pending', args: (card.steps.find(x => x.id === s.id) || {}).args })); break;
       case 'step.started': { const s = card.steps.find(x => x.id === e.stepId) || (card.steps.push({ id: e.stepId, name: e.name, after: [] }), card.steps.at(-1)); s.status = 'running'; s.args = e.args || s.args; break; }
       case 'step.completed': case 'step.failed': case 'step.skipped': { const s = card.steps.find(x => x.id === e.stepId); if (s) { s.status = type.split('.')[1]; s.ms = e.ms; s.error = e.error; } break; }
-      case 'tool.call': { const t = toolFor(card, key({ ...e, name: toolName(e.name) }), toolName(e.name)); t.args = e.args; t.status = 'running'; t.at = ts(e); break; }
-      case 'tool.result': { const t = toolFor(card, key({ ...e, name: toolName(e.name) }), toolName(e.name)); t.status = e.ok ? 'completed' : 'failed'; t.ok = e.ok; t.ms = e.ms; if (e.error) t.log.push({ err: e.error }); break; }
+      case 'tool.call': { const t = toolFor(card, key(e), e.name); t.args = e.args; t.status = 'running'; t.at = ts(e); break; }
+      case 'tool.result': { const t = toolFor(card, key(e), e.name); t.status = e.ok ? 'completed' : 'failed'; t.ok = e.ok; t.ms = e.ms; if (e.error) t.log.push({ err: e.error }); break; }
       // web.* z name "web" = subagent <web> (lista kroków w t.wsteps); bez name = pojedyncze web.query
       case 'web.started': { const t = webTool(card, e); t.query = e.query; if (t.name === 'web') { t.goal = e.query; t.at = ts(e); } else t.progress = 'szukam…'; break; }
       case 'web.progress': { const t = webTool(card, e); if (t.name === 'web') { const cur = t.wsteps.at(-1); if (cur && cur.status === 'running') cur.progress = e.message; } else t.progress = e.message; break; }
@@ -189,26 +185,6 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
         else { st.ok = e.ok; st.chars = e.chars; st.text = e.text; st.title = e.title; st.status = e.ok ? 'done' : 'failed'; }
         break;
       }
-      case 'computer.started': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.goal = e.goal; t.mode = e.mode; break; }
-      case 'computer.observation': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.url = e.url; t.title = e.title; if (e.screenshotId) { t.shots.push({ id: e.screenshotId, url: e.url, title: e.title }); if (t.shots.length > 12) t.shots.shift(); } break; }
-      case 'computer.action': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); const last = t.log.at(-1); if (last && last.step === e.step && last.label === e.label) { last.status = e.status; last.error = e.error; if (e.outcome) last.outcome = e.outcome; } else t.log.push({ step: e.step, label: e.label, status: e.status, error: e.error, think: e.think, at: ts(e) }); if (t.log.length > 40) t.log.shift(); break; }
-      case 'computer.completed': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.result = e.result; t.partial = e.status === 'partial'; t.ok = !t.partial; break; }
-      case 'computer.verify': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); const miss = (e.unmet || []).map(u => `${u.title}${u.why ? ` (${u.why})` : ''}`).join('; '); t.log.push({ label: e.repair ? `🔎 weryfikacja: jeszcze nie koniec — brakuje: ${miss}. Wykonawca dostaje ${e.steps || 'kilka'} kroków na poprawkę` : e.ok && !miss ? '🔎 weryfikacja: wszystkie wymagania potwierdzone' : `🔎 weryfikacja: ${e.ok ? 'niepotwierdzone' : 'nie wszystko zrobione'} — ${miss}`, status: 'completed', at: ts(e) }); break; }
-      case 'computer.failed': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.result = e.error; t.ok = false; break; }
-      case 'computer.cancelled': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.result = 'anulowane przez Ciebie — sim dostał raport z tego, co zdążył zrobić'; t.ok = false; break; }
-      case 'computer.note': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.log.push({ label: `📝 ${e.text}`, status: 'completed', at: ts(e) }); if (t.log.length > 40) t.log.shift(); break; }
-      case 'computer.plan': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.plan = { stages: e.stages || [], budget: e.budget, est: e.estimatedSteps }; t.log.push({ label: e.alreadyDone ? '🧭 cel już spełniony na ekranie — nic do klikania' : `🧭 ${e.replan ? 'nowy plan' : 'plan'}: ${(e.stages || []).length} etap(y) · ~${e.estimatedSteps} kroków (limit ${e.budget})${e.why ? ` — ${e.why}` : ''}`, status: 'completed', at: ts(e) }); break; }
-      case 'computer.stage': {
-        const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run');
-        // done = zaliczony (auto: przez executor z warunku planu, by = dowód) · unconfirmed = zadanie skończone bez zaliczenia etapu · skipped = stare zapisy
-        const status = ['done', 'unconfirmed', 'unmet'].includes(e.status) ? e.status : 'skipped';
-        const st = t.plan?.stages.find(x => x.id === e.id); if (st) { st.status = status; st.by = e.by; st.why = e.why; }
-        const nx = t.plan?.stages.find(x => x.id === e.next); if (nx && nx.status !== 'done') nx.status = 'doing';
-        t.log.push({ label: status === 'done' ? `✓ etap ${e.id}: ${e.title}${e.auto ? ` — zaliczony automatycznie${e.by ? ` (${e.by})` : ''}` : e.by && e.by !== 'decydent' ? ` — ${e.by}` : ''}` : status === 'unconfirmed' ? `? etap ${e.id} niepotwierdzony: ${e.title}${e.why ? ` — ${e.why}` : ''}` : status === 'unmet' ? `✗ etap ${e.id} niezrobiony: ${e.title}${e.why ? ` — ${e.why}` : ''}` : `– etap ${e.id} pominięty: ${e.title}`, status: 'completed', at: ts(e) });
-        break;
-      }
-      case 'computer.resumed': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.log.push({ label: '▶ wznowione — sprawdzam, co się zmieniło', status: 'completed', at: ts(e) }); break; }
-      case 'computer.loop': { const t = toolFor(card, key({ ...e, name: 'computer.run' }), 'computer.run'); t.log.push({ label: `🔁 ${e.description}${e.strategyChange ? ' — zmieniam strategię' : ''}`, status: 'failed', error: 'pętla', at: ts(e) }); break; }
       case 'process.started': { const t = procTool(card, e); const r = procRun(t, e.id); Object.assign(r, { command: e.command, cwd: e.cwd, place: e.place, status: 'running', at: ts(e) }); termOpen(card, e); break; }
       case 'process.output': { const t = procTool(card, e); const r = procRun(t, e.id); if (e.offset >= r.next) { r.out += e.text; r.next = e.next || r.next; if (r.out.length > OUT_MAX) { r.out = r.out.slice(-OUT_MAX / 2); r.cut = true; } } break; }
       case 'process.exited': {
@@ -230,7 +206,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   }
 
   // ── widoki ──
-  function mainTool(card) { return [...card.tools.values()].find(t => t.name === 'computer.run') || [...card.tools.values()][0] || null; }
+  function mainTool(card) { return [...card.tools.values()][0] || null; }
   function kindOf(card) {
     if (card.kind === 'plan') return `plan · ${card.steps.length}`;
     const tools = [...card.tools.values()];
@@ -251,22 +227,15 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     }
     const t = mainTool(card);
     if (card.state === 'waiting_user' && card.waiting) return `${REASON_PL[card.waiting.reason] || 'potrzebna pomoc'} — ${card.waiting.message}`;
-    if (t && t.name === 'computer.run') {
-      const last = t.log.at(-1);
-      if (['running', 'paused'].includes(card.state) && last) return last.label;
-      if (t.result) return t.result;
-      if (t.title) return t.title;
-    }
     if (t && t.name === 'web') { const cur = webItems(t, card).at(-1); return (t.final && t.final.result) || (cur && cur.label) || t.goal || ''; }
     if (t && t.name === 'web.query') return t.results ? `${t.results.length} wyn. · ${t.query}` : t.progress || t.query || '';
     const arg = goalText(card.calls[0] && card.calls[0].args && card.calls[0].args._);
     return arg || STATE_PL[card.state] || '';
   }
 
-  /** Kroki karty jako linie: { label, bad, skipped, ms | at+end }. computer.run rozpisany na akcje z logu. */
+  /** Kroki karty jako linie: { label, bad, skipped, ms | at+end }. Subagent <web> rozpisany na swoje kroki. */
   function linesOf(card) {
     const toolLines = (t, label) => {
-      if (t && t.name === 'computer.run' && t.log.length) return t.log.map((a, i) => ({ label: a.err || a.label, bad: !!a.err || a.status === 'failed', at: a.at, end: t.log[i + 1] && t.log[i + 1].at, act: !!a.step }));
       if (t && t.name === 'web') return webItems(t, card).map(i => ({ label: i.label, at: i.at, end: i.end, bad: i.status === 'failed', act: !i.virtual }));
       if (t && t.name === 'web.query') return [{ label: t.results ? `${t.query} · ${t.results.length} wyn.` : `szukam: ${t.query || argOf(t.args)}`, ms: t.ms, at: t.at }];
       return [{ label, ms: t && t.ms, at: t && t.at, bad: !!t && t.ok === false }];
@@ -277,8 +246,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
         if (s.status === 'pending') continue;
         const t = s.id ? card.tools.get(s.id) : null;
         const arg = argOf(s.args) || (t && (t.goal || t.query)) || '';
-        if (s.status === 'running' && t && t.name === 'computer.run' && t.log.length) L.push(...toolLines(t));
-        else L.push({ label: `${kindName(s.name, s.args, t)}${arg ? `: ${arg}` : ''}`, ms: s.ms, bad: s.status === 'failed', skipped: s.status === 'skipped' });
+        L.push({ label: `${kindName(s.name, s.args, t)}${arg ? `: ${arg}` : ''}`, ms: s.ms, bad: s.status === 'failed', skipped: s.status === 'skipped' });
       }
     } else {
       const tools = [...card.tools.values()];
@@ -294,8 +262,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
   function stepsHtml(card) {
     const chev = `<span class="tst__chev">${icon('chevron-right', 14)}</span>`;
     const t = mainTool(card);
-    const shot = t && t.shots && t.shots.at(-1);
-    const lastShot = shot ? shot.id : card.shotIds && card.shotIds.at(-1);
+    const lastShot = card.shotIds && card.shotIds.at(-1);
     const thumb = lastShot ? `<img class="tst__thumb" src="${shotUrl(lastShot)}" alt="" />` : '';
     const ended = ['succeeded', 'partial', 'failed', 'cancelled'].includes(card.state);
     if (card.local) {
@@ -309,7 +276,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
       // „N kroków” = akcje wykonawcy; notatki, etapy i plan to wpisy w przebiegu, nie kroki
       const n = L.filter(l => l.act !== false).length;
       // częściowo: ile wymagań (etapów planu) potwierdzonych — klik pokazuje, czego brakuje
-      const reqs = (t && t.plan && t.plan.stages) || (t && t.final && t.final.reqs) || [];
+      const reqs = (t && t.final && t.final.reqs) || [];
       const part = reqs.length ? ` · ${reqs.filter(q => q.status === 'done' || q.status === 'met').length}/${reqs.length} wymagań` : '';
       const txt = card.state === 'succeeded' ? `${kindOf(card)}${n > 1 ? ` · ${n} ${plural(n)}` : ''}` : card.state === 'partial' ? `${kindOf(card)} · częściowo${part}` : card.state === 'failed' ? `${kindOf(card)} · ${card.error || (t && t.result) || 'błąd'}` : `${kindOf(card)} · anulowane`;
       return row(`tst--end tst--${card.state}`, card.state === 'succeeded' ? '✓' : card.state === 'partial' ? '⚠' : card.state === 'failed' ? '✗' : '–', txt, card.ms != null ? ms(card.ms) : '', thumb + chev);
@@ -463,7 +430,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     if (t) inner += renderTool(t, status, card);
     else if (status === 'running' || status === 'pending') inner += skeleton({ lines: 2 });
     if (status === 'skipped' && s.error) inner += `<div class="step__line">${esc(s.error)}</div>`;
-    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 500))}${part.text.length > 500 ? '…' : ''}</div>`;
+    if (part && part.text && (!t || (t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 500))}${part.text.length > 500 ? '…' : ''}</div>`;
     return `<div class="step" data-s="${status}"><div class="step__icon">${STEP_PL[status] || '·'}</div><div>${inner}</div></div>`;
   }
   function renderTool(t, status, card) {
@@ -473,11 +440,6 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     if (t.name === 'web.query') {
       if (!t.results) h += status === 'running' ? `<div class="step__line"><span class="spinner"></span>${esc(t.progress || 'szukam…')}</div>${skeleton({ lines: 3 })}` : '';
       else h += `<ul class="results">${t.results.map(r => `<li><span class="ok">${r.read ? '✓' : ''}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><small>${esc(hostOf(r.url))}</small></li>`).join('') || '<li><small>brak wyników</small></li>'}</ul>`;
-    } else if (t.name === 'computer.run') {
-      const shot = t.shots.at(-1);
-      h += shot ? `<div class="shot"><img src="${shotUrl(shot.id)}" alt="" loading="lazy" /><div class="shot__url">${esc(shot.title ? `${shot.title} — ` : '')}${esc(shot.url || '')}</div></div>` : status === 'running' ? skeleton({ lines: 1, block: true }) : '';
-      if (t.log.length) h += `<div class="actions">${t.log.slice(-5).map(a => a.err ? `<div class="err">✗ ${esc(a.err)}</div>` : `<div class="${a.status === 'started' ? 'cur' : a.status === 'failed' ? 'err' : ''}">${a.step ? `${a.step}. ` : ''}${esc(a.label)}${a.status === 'failed' ? ` — ${esc(a.error || 'błąd')}` : a.status === 'started' ? ' …' : ''}${a.think ? ` <span class="think">· ${esc(a.think)}</span>` : ''}</div>`).join('')}</div>`;
-      if (t.result) h += `<div class="result${t.ok ? '' : t.partial ? ' part' : ' bad'}">${esc(t.result)}</div>`;
     } else if (t.log.length) h += `<div class="actions">${t.log.slice(-5).map(a => `<div>${esc(a.label || a.err)}</div>`).join('')}</div>`;
     return h;
   }
@@ -561,7 +523,7 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     if (t) inner += renderToolFull(t, status, card);
     else if (status === 'running' || status === 'pending') inner += skeleton({ lines: 2 });
     if (status === 'skipped' && s.error) inner += `<div class="step__line">${esc(s.error)}</div>`;
-    if (part && part.text && (!t || (t.name !== 'computer.run' && t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 1200))}${part.text.length > 1200 ? '…' : ''}</div>`;
+    if (part && part.text && (!t || (t.name !== 'web' && !t.runs && !t.unavailable && !(t.name === 'web.query' && t.results)))) inner += `<div class="result${part.ok ? '' : ' bad'}">${esc(part.text.slice(0, 1200))}${part.text.length > 1200 ? '…' : ''}</div>`;
     return `<div class="fstep${solo ? ' fstep--solo' : ''}" data-s="${status}">${solo ? '' : `<div class="fstep__dot">${STEP_PL[status] || '·'}</div>`}<div>${inner}</div></div>`;
   }
   function renderToolFull(t, status, card) {
@@ -571,23 +533,9 @@ export function createCards({ container, onControl, onFocus, shotUrl, avatarFor,
     if (t.name === 'web.query') {
       if (!t.results) h += status === 'running' ? `<div class="step__line"><span class="spinner"></span>${esc(t.progress || 'szukam…')}</div>${skeleton({ lines: 3 })}` : '';
       else h += `<ul class="results">${t.results.map(r => `<li><span class="ok">${r.read ? '✓' : ''}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><small>${esc(hostOf(r.url))}</small></li>`).join('') || '<li><small>brak wyników</small></li>'}</ul>`;
-    } else if (t.name === 'computer.run') {
-      const shot = t.shots.at(-1);
-      h += shot ? `<div class="shot" data-shot><img src="${shotUrl(shot.id)}" alt="" /><div class="shot__url">${esc(shot.title ? `${shot.title} — ` : '')}${esc(shot.url || '')}</div></div>` : status === 'running' ? skeleton({ lines: 1, block: true }) : '';
-      if (t.plan?.stages.length) h += `<div class="flog">${t.plan.stages.map(st => `<div class="${st.status === 'doing' ? 'cur' : ''}"><span>${st.status === 'done' ? '✓' : st.status === 'unconfirmed' ? '?' : st.status === 'unmet' ? '✗' : st.status === 'skipped' ? '–' : st.status === 'doing' ? '→' : '·'}</span><span>${esc(st.title)}${st.status === 'done' && st.by ? `<div class="think">zaliczony: ${esc(st.by)}</div>` : st.status === 'unconfirmed' ? `<div class="think">niepotwierdzone${st.why ? `: ${esc(st.why)}` : ''}</div>` : st.status === 'unmet' ? `<div class="think">niezrobione${st.why ? `: ${esc(st.why)}` : ''}</div>` : st.doneWhen ? `<div class="think">zrobione, gdy: ${esc(st.doneWhen)}</div>` : ''}</span></div>`).join('')}</div>`;
-      if (t.shots.length > 1) h += `<div class="shots">${t.shots.map((sh, i) => `<img src="${shotUrl(sh.id)}" alt="" class="${i === t.shots.length - 1 ? 'on' : ''}" data-url="${esc(sh.url || '')}" data-title="${esc(sh.title || '')}" loading="lazy" />`).join('')}</div>`;
-      if (t.log.length) h += `<div class="flog">${t.log.map(a => a.err ? `<div class="err"><span>✗</span><span>${esc(a.err)}</span></div>` : `<div class="${a.status === 'started' ? 'cur' : a.status === 'failed' ? 'err' : ''}"><span>${a.step || ''}</span><span>${esc(a.label)}${a.status === 'failed' ? ` — ${esc(a.error || 'błąd')}` : a.status === 'started' ? ' …' : ''}${a.think ? `<div class="think">${esc(a.think)}</div>` : ''}${a.outcome && a.status !== 'failed' ? `<div class="think outcome">→ ${esc(a.outcome.length > 240 ? a.outcome.slice(0, 240) + '…' : a.outcome)}</div>` : ''}</span></div>`).join('')}</div>`;
-      if (t.result) h += `<div class="result${t.ok ? '' : t.partial ? ' part' : ' bad'}">${esc(t.result)}</div>`;
     } else if (t.log.length) h += `<div class="flog">${t.log.map(a => `<div><span></span><span>${esc(a.label || a.err)}</span></div>`).join('')}</div>`;
     return h;
   }
-  // miniatury w panelu: klik = podmiana dużego zrzutu
-  document.addEventListener('click', e => {
-    const img = e.target.closest('.shots img'); if (!img) return;
-    const box = img.closest('.fstep')?.querySelector('[data-shot]'); if (!box) return;
-    box.querySelector('img').src = img.src; box.querySelector('.shot__url').textContent = `${img.dataset.title ? img.dataset.title + ' — ' : ''}${img.dataset.url}`;
-    img.parentElement.querySelectorAll('img').forEach(x => x.classList.toggle('on', x === img));
-  });
 
   return {
     handle,

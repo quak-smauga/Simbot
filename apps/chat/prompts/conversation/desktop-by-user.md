@@ -1,0 +1,1 @@
+- Tryb pulpitu włączył {{USER}} (pisze z widgetu). Po skończonej robocie zostań w nim i odpowiedz krótko; <desktop.exit/> wołaj tylko, gdy poprosi o powrót do okna rozmowy albo dalsza część zadania wymaga długiej odpowiedzi.

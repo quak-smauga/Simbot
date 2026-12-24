@@ -18,7 +18,7 @@ export interface AgentManifest {
   description?: string;
   runtime?: { base?: string };
   capabilities: {
-    /** Wbudowane paczki z monorepo: "web", "computer" → @qwe/plugin-<name>. */
+    /** Wbudowane paczki z monorepo: "web", "skills" → @qwe/plugin-<name>. */
     builtin?: string[];
     /** Folder z lokalnymi pluginami (każdy podfolder = capability). */
     plugins?: string;
@@ -28,6 +28,8 @@ export interface AgentManifest {
     /** Serwery MCP (nazwy z <data>/mcp.json), do których ten sim ma dostęp. */
     mcp?: string[];
   };
+  /** Czy sim może sam przejść w tryb pulpitu (narzędzie desktop.enter). Domyślnie tak; `false` wyłącza. */
+  desktop?: boolean;
   dependencies?: { npm?: string[]; system?: string[] };
   model?: { provider?: "anthropic"; chat?: string; executor?: string };
   server?: { port?: number };
@@ -133,6 +135,11 @@ export function loadAgentSpec(agentDir: string): AgentSpec {
   const manifest = readManifest(dir);
   const caps: CapabilityRef[] = [];
   for (const name of manifest.capabilities.builtin ?? []) {
+    // sim może mieć w manifeście capability, której już nie ma (np. usunięty "computer") — pomijamy, zamiast wywracać start
+    if (!existsSync(resolve(import.meta.dirname, "..", "..", "..", "plugins", name))) {
+      console.warn(`[manifest] ${manifest.name}: pomijam nieznaną wbudowaną capability "${name}"`);
+      continue;
+    }
     const d = builtinPluginDir(name);
     caps.push({ kind: "builtin", ref: name, dir: d, descriptor: readCapabilityYaml(d) });
   }
@@ -220,7 +227,7 @@ export function createAgent(root: string, name: string, opts: { description?: st
     version: "0.1.0",
     description: opts.description ?? "",
     runtime: { base: "qwe/agent-runtime:0.1.0" },
-    capabilities: { builtin: opts.builtin ?? ["web", "computer", "skills"], plugins: "./plugins", packages: [], skills: "./skills" },
+    capabilities: { builtin: opts.builtin ?? ["web", "skills"], plugins: "./plugins", packages: [], skills: "./skills" },
     dependencies: { npm: [], system: [] },
     model: { provider: "anthropic" },
     persona: "./persona.md",

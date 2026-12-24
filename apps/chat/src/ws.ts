@@ -12,6 +12,9 @@ const MIRROR = new Set<keyof ChatEvents>([
   "agent.state", "agent.thinking", "agent.error", "bot.turn", "mention.user",
   "say.start", "say.text", "say.end", "voice.end",
   "tool.call", "tool.result",
+  "desktop.mode",
+  "session.stopped",
+  "desktop.screen",
   "user.text", "user.heard", "user.level", "user.command",
   "assistant.message", "reply.done", "reply.removed", "session.voice", "session.title", "session.members", "session.workflow", "files.changed", "memory.saved", "log", "mention.absent", "chain.limit", "tools.limit",
 ]);
@@ -98,12 +101,13 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
       activeTaskId: session.activeTaskId,
     });
 
+    let shell = false;
     ws.on("message", (data, isBinary) => {
       if (isBinary) {
         session.pushAudio(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
         return;
       }
-      let msg: { t?: string; text?: string; files?: string[]; on?: boolean; sayId?: string; op?: "pause" | "resume" | "cancel" | "deny"; taskId?: string; bot?: string; messageId?: string; workflowId?: string | null };
+      let msg: { t?: string; text?: string; files?: string[]; on?: boolean; sayId?: string; desktop?: boolean; op?: "pause" | "resume" | "cancel" | "deny"; taskId?: string; bot?: string; messageId?: string; workflowId?: string | null };
       try {
         msg = JSON.parse(data.toString());
       } catch {
@@ -113,10 +117,12 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
         switch (msg.t) {
           case "text": {
             const files = Array.isArray(msg.files) ? msg.files.filter((f) => typeof f === "string").slice(0, 50) : [];
-            if (msg.text?.trim() || files.length) session.sendText((msg.text ?? "").trim(), files);
+            if (msg.text?.trim() || files.length) session.sendText((msg.text ?? "").trim(), files, msg.desktop === true);
             break;
           }
           case "voice":
+            // głos z widgetu = tryb pulpitu (sim widzi ekran przy każdej wypowiedzi); z apki = zwykła rozmowa
+            session.voiceDesktop = !!msg.on && msg.desktop === true;
             bus.emit("session.voice", { on: !!msg.on });
             break;
           case "played":
@@ -124,6 +130,14 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
             break;
           case "interrupt":
             bus.emit("user.interrupt", {});
+            break;
+          case "shell":
+            // okno aplikacji Simbot (Electron): tylko z nim sim może sam przejść w tryb pulpitu
+            if (!shell) session.shells++;
+            shell = true;
+            break;
+          case "stop":
+            session.stop();
             break;
           case "reset":
             bus.emit("session.reset", {});
@@ -158,6 +172,7 @@ export function attachWs(wss: WebSocketServer, hub: SessionHub) {
       }
     });
     ws.on("close", () => {
+      if (shell) session.shells--;
       offs.forEach((off) => off());
       session.clients--;
       hub.files.release(session.id);

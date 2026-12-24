@@ -29,8 +29,8 @@ const specs = listAgents(cfg.agentsDir);
 // Bez simów (świeża instalacja): runtime z wbudowanymi capability, żeby sim dodany później w UI od razu miał narzędzia.
 const fallback = (): ReturnType<typeof loadAgentSpec> => {
   if (existsSync(join(cfg.agentDir, "AgentManifest.yaml"))) return loadAgentSpec(cfg.agentDir);
-  const caps = ["web", "computer", "skills"].map((name) => ({ kind: "builtin" as const, ref: name, dir: builtinPluginDir(name), descriptor: readCapabilityYaml(builtinPluginDir(name)) }));
-  return { dir: cfg.agentsDir, manifest: { apiVersion: "qwe/v1", kind: "Agent", name: "qwe", version: "0.1.0", capabilities: { builtin: ["web", "computer", "skills"] } }, capabilities: caps, skills: [], persona: "", memory: [] };
+  const caps = ["web", "skills"].map((name) => ({ kind: "builtin" as const, ref: name, dir: builtinPluginDir(name), descriptor: readCapabilityYaml(builtinPluginDir(name)) }));
+  return { dir: cfg.agentsDir, manifest: { apiVersion: "qwe/v1", kind: "Agent", name: "qwe", version: "0.1.0", capabilities: { builtin: ["web", "skills"] } }, capabilities: caps, skills: [], persona: "", memory: [] };
 };
 const spec = specs.find((s) => s.manifest.name === cfg.defaultAgent) ?? specs[0] ?? fallback();
 if (!specs.length) specs.push(spec);
@@ -43,7 +43,10 @@ const initialSel = ((): LlmSelection | null => {
   }
 })();
 const llm = createLlm({ apiKey: cfg.anthropicKey, chatModel: cfg.chatModel, executorModel: cfg.executorModel, mock: cfg.mock, chatThinking: cfg.chatThinking, ollamaUrl: cfg.ollamaUrl, ollamaNumCtx: cfg.ollamaNumCtx, selection: initialSel });
-const capabilities = await loadCapabilities(specs, { mock: cfg.mock, dataDir: cfg.dataDir, agentsDir: cfg.agentsDir, env: process.env, llm, log });
+// Pulpit to tryb rozmowy (widget), nie capability z manifestu — narzędzia desktop.* są dla każdego sima, chat dokłada je do promptu w trybie pulpitu.
+const ALWAYS = ["desktop"].filter((name) => existsSync(join(builtinPluginDir(name), "capability.yaml")));
+const always = { ...spec, capabilities: ALWAYS.map((name) => ({ kind: "builtin" as const, ref: name, dir: builtinPluginDir(name), descriptor: readCapabilityYaml(builtinPluginDir(name)) })) };
+const capabilities = await loadCapabilities([...specs, always], { mock: cfg.mock, dataDir: cfg.dataDir, agentsDir: cfg.agentsDir, env: process.env, llm, log });
 
 // Serwery MCP: jeden menedżer na proces, połączenia żyją między zadaniami. Zmiana stanu/katalogu → event mcp.catalog (chat odświeża prompty).
 const mcp = new McpManager({
@@ -90,6 +93,13 @@ r.post("/api/tasks", async (q, res) => {
   if (!(b?.kind === "direct" && b.calls?.length) && !(b?.kind === "plan" && b.steps?.length)) return json(res, { error: "wymagane block: {kind:'direct',calls:[…]} | {kind:'plan',steps:[…]}" }, 400);
   const task = rt.submit(b, { sessionId: body.sessionId, requestedBy: body.requestedBy, agent: body.agent, understanding: body.understanding && typeof body.understanding === "object" ? body.understanding : undefined });
   json(res, { taskId: task.id, state: task.state }, 202);
+});
+// Odczyt poza zadaniem (bez taska i eventów) — tylko narzędzia z listy: nic, co zmienia stan.
+const QUIET = new Set(["desktop.observe"]);
+r.post("/api/call", async (q, res) => {
+  const body = await readJson<{ sessionId?: string; agent?: string; name?: string; args?: Record<string, string> }>(q);
+  if (!body.name || !QUIET.has(body.name)) return json(res, { error: `dozwolone: ${[...QUIET].join(", ")}` }, 400);
+  json(res, await rt.callQuiet({ name: body.name, args: body.args ?? {} }, { sessionId: body.sessionId, agent: body.agent }));
 });
 r.get("/api/tasks", (q, res) => json(res, { tasks: rt.list().filter((t) => !q.query.get("sessionId") || t.sessionId === q.query.get("sessionId")).slice(0, 100) }));
 r.get("/api/tasks/:id", (q, res) => {

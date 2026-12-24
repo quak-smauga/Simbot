@@ -33,7 +33,9 @@ await test("prompty: każdy plik z prompts/ składa się bez pustych znaczników
   const spec = { manifest: { name: "sima" }, capabilities: [], skills: [{ name: "deploy", description: "", body: "kosztuje $1 i {{COŚ}}" }], persona: "# Sima" };
   const sys = buildSystemPrompt(spec as never, user);
   assert.match(sys, /Jesteś simem o nazwie @sima/);
-  assert.match(sys, /- <understand \/>[\s\S]*- <memory\.search>[\s\S]*- <files\.list>[\s\S]*- <camera\.look>/);
+  assert.match(sys, /- <understand \/>[\s\S]*- <memory\.search>[\s\S]*- <files\.list>[\s\S]*- <camera\.look>[\s\S]*- <desktop\.enter\/>[\s\S]*otwórz bez potwierdzenia[\s\S]*confirm="true"/);
+  // wyłącznik w ustawieniach sima: bez desktop.enter w prompcie
+  assert.doesNotMatch(buildSystemPrompt({ ...spec, manifest: { name: "sima", desktop: false } } as never, user), /desktop\.enter/);
   assert.match(sys, /kosztuje \$1 i \{\{COŚ\}\}/); // wartość wstawiona do promptu nie jest już skanowana
   assert.deepEqual(sys.match(/\{\{[A-Z_]+\}\}/g), ["{{MEMORY}}"]);
   assert.equal(memoryPrompt("sima", "Kacper", { user: ["a"], sim: ["b"] }), "## Co wiesz o Kacper\nWspólna pamięć wszystkich simów — fakty zebrane z wcześniejszych rozmów.\n- a\n\n## Twoje notatki z pracy (tylko @sima)\n- b");
@@ -45,7 +47,7 @@ await test("prompty: każdy plik z prompts/ składa się bez pustych znaczników
   assert.match(room, /W rozmowie są też inne simy: @ksiegowy \(faktury\)\.\nWiadomości w tej rozmowie widzisz jako <msg/);
   assert.match(room, /Kamera jest włączona[^\n]*\n## Workflow tej rozmowy: Faktury\nKrok 1\n\nKrok 2\n## Ostatnie wcześniejsze rozmowy[^\n]*\n- 2026-12-01 · x$/);
   // reszta plików: każdy da się złożyć, gdy dostanie swoje wartości
-  const vars = { USER: "Kacper", USER_CALL: "Kacper", USER_SLUG: "kacper", BOT: "sima", ROLE: "", LINES: "- a", SKILLS: "s", MEMBERS: "", ROOM: "", OTHERS: "@x", NAME: "n", BODY: "b", SUMMARY: "s", BUDGET: 6, NOW: "dziś", TOOLS: "t", MAX_HOPS: 6, MEMORY: "m" };
+  const vars = { USER: "Kacper", USER_CALL: "Kacper", USER_SLUG: "kacper", BOT: "sima", ROLE: "", LINES: "- a", SKILLS: "s", MEMBERS: "", ROOM: "", OTHERS: "@x", NAME: "n", BODY: "b", SUMMARY: "s", BUDGET: 6, NOW: "dziś", TIME: "12:00:00", WHY: "brak mostu", EXIT: "- wyjście", TOOLS: "t", MAX_HOPS: 6, MEMORY: "m" };
   const dir = join(import.meta.dirname, "..", "prompts");
   const slugs = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3).split("\\").join("/"));
   assert.ok(slugs.length >= 28, `plików: ${slugs.length}`);
@@ -69,6 +71,128 @@ await test("data i godzina: strefa usera (nie UTC), dzień tygodnia; idą w ogon
   assert.equal(seen.length, 1);
   assert.match(seen[0]!.tail!, /^\[teraz: \p{L}+, \d+ \p{L}+ \d{4}, \d\d:\d\d \([^)]+\)\][^\n]*\n\[tryb: TEKST/u);
   assert.doesNotMatch(seen[0]!.system + seen[0]!.extra, /teraz:/); // poza prefiksem z cache
+});
+
+await test("tryb pulpitu: zrzut przed każdym krokiem — pełny za punktem cache, w historii nagłówek z miniaturą; narzędzia w kontekście rozmowy", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "qwe-desk-"));
+  const rows: (MessageRow & { seq: number })[] = [];
+  const add = (role: MessageRow["role"], author: string, content: string, meta?: object) => (rows.push({ ...msg(role, author, content, meta), seq: rows.length + 1, created_at: new Date().toISOString() }), rows[rows.length - 1]!);
+  const store = { lastSeq: () => rows.length, messagesSince: (_s: string, after = 0) => rows.filter((r) => r.seq > after), getSummary: () => ({ summary: "", seq: 0 }), addMessage: (_s: string, role: MessageRow["role"], author: string, content: string, meta?: object) => add(role, author, content, meta) };
+  add("user", "kacper", "kliknij Do koszyka", { desktop: true });
+  let n = 0;
+  const calls: { name: string; args: Record<string, string> }[] = [];
+  const link = {
+    call: async (name: string, args: Record<string, string>) => {
+      calls.push({ name, args });
+      n++;
+      writeFileSync(join(dir, `shot_full${n}.jpg`), `FULL${n}`);
+      writeFileSync(join(dir, `shot_small${n}.jpg`), `SMALL${n}`);
+      return { ok: true, text: `EKRAN: ekran · zrzut 1280×800 px\nNA WIERZCHU: Brave\nELEMENTY aktywnego okna:\n[1] button „Do koszyka” · 384,420 (krok ${n})`, data: { images: [`shot_full${n}`], thumb: `shot_small${n}`, head: "EKRAN: ekran · zrzut 1280×800 px\nNA WIERZCHU: Brave" } };
+    },
+    submit: async () => ({ ok: true, state: "succeeded", parts: [{ name: "desktop.click", ok: true, text: "Klik w (384, 420)." }] }),
+  };
+  type Part = string | { kind: string; data: Buffer };
+  const seen: { history: { role: string; parts?: Part[] }[]; tailParts?: Part[] }[] = [];
+  const llm = {
+    stream: async (_sys: string, history: { role: string; parts?: Part[] }[], say: (d: string) => void, o: { tailParts?: Part[] }) => {
+      seen.push({ history: structuredClone(history), tailParts: o.tailParts });
+      const text = seen.length === 1 ? '<nativeapi><desktop.click x="384" y="420"/>' : "Dodane do koszyka.";
+      say(text);
+      return { text, usage: { input: 1, output: 1 }, stopReason: "end_turn" };
+    },
+  };
+  const events: string[] = [];
+  const runner = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: (name: string) => void events.push(name) }, llm, link, store, shotsDir: dir, caps: () => ({ vision: true }), desktop: () => true, system: () => "SYS", context: () => "CTX", voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  assert.equal(await runner.respond("typed"), "Dodane do koszyka.");
+  assert.equal(seen.length, 2);
+  assert.deepEqual(calls, [{ name: "desktop.observe", args: { thumb: "640" } }, { name: "desktop.observe", args: { thumb: "640" } }]);
+  // aktualny ekran: nagłówek, pełny obraz, elementy — za punktem cache, osobno w każdym kroku
+  const text = (p: Part[]) => p.filter((x): x is string => typeof x === "string").join("\n");
+  const images = (p: Part[]) => p.flatMap((x) => (typeof x === "string" ? [] : [Buffer.from(x.data).toString()]));
+  for (const [i, s] of seen.entries()) {
+    assert.match(text(s.tailParts!), /^AKTUALNY EKRAN \(\d\d:\d\d:\d\d\)/);
+    assert.match(text(s.tailParts!), new RegExp(`Do koszyka” · 384,420 \\(krok ${i + 1}\\)`));
+    assert.deepEqual(images(s.tailParts!), [`FULL${i + 1}`]);
+  }
+  // historia: tylko miniatury i nagłówki (bez listy elementów), a to, co model widział w kroku 1, w kroku 2 jest bajt w bajt takie samo
+  const flat = (h: { role: string; parts?: Part[] }[]) => h.flatMap((t) => (t.parts ?? []).map((p) => `${t.role}:${typeof p === "string" ? p : `<${Buffer.from(p.data).toString()}>`}`));
+  const h1 = flat(seen[0]!.history);
+  const h2 = flat(seen[1]!.history);
+  assert.deepEqual(h2.slice(0, h1.length), h1);
+  assert.deepEqual(h2.filter((x) => /^user:<[A-Z]+\d>$/.test(x)), ["user:<SMALL1>", "user:<SMALL2>"]);
+  assert.doesNotMatch(h2.join("\n"), /ELEMENTY|FULL/);
+  assert.match(h2.join("\n"), /\[ekran o \d\d:\d\d:\d\d — wcześniejszy, miniatura do porównania\]\nEKRAN: ekran/);
+  assert.equal(rows.filter((r) => r.role === "tool" && r.meta?.includes('"screen"')).length, 2);
+  assert.equal(events.filter((e) => e === "desktop.screen").length, 2);
+
+  // okno miniatur przesuwa się skokami (co 4), nie o jedną na krok — inaczej cache historii nie trafiałby nigdy
+  const shown = async (count: number) => {
+    while (rows.filter((r) => r.meta && JSON.parse(r.meta).screen).length < count) {
+      const k = rows.length;
+      writeFileSync(join(dir, `shot_t${k}.jpg`), `T${k}`);
+      add("tool", "sima", "[ekran]", { screen: { thumb: `shot_t${k}` } });
+    }
+    return runner.history().flatMap((t) => (t.parts ?? []).filter((p) => typeof p !== "string")).length;
+  };
+  assert.deepEqual([await shown(8), await shown(9), await shown(12), await shown(13)], [8, 5, 8, 5]);
+
+  // most niedostępny → notka zamiast ekranu, bez wiersza w historii
+  const off = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: () => {} }, llm, link: { call: async () => ({ ok: false, status: "unavailable", text: "Aplikacja simbot nie działa." }) }, store, desktop: () => true, system: () => "SYS", context: () => "CTX", voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  const before = rows.length;
+  seen.length = 1; // następna odpowiedź modelu bez bloku
+  await off.respond("typed");
+  assert.match(text(seen[1]!.tailParts!), /^AKTUALNY EKRAN: niedostępny — Aplikacja simbot nie działa\./);
+  assert.equal(rows.length, before + 1); // tylko odpowiedź sima
+
+  // stop: anulowane zadanie kończy turę w trybie pulpitu (sim nie dostaje głosu, więc nie wyśle następnego bloku);
+  // cancel() w trakcie zadania anuluje je w agencie i przerywa turę; po skończonym zadaniu Esc znów przerywa myślenie
+  const control: string[] = [];
+  let release!: (r: unknown) => void;
+  const slow = { ...link, control: async (id: string, op: string) => (control.push(`${op}:${id}`), release({ ok: false, state: "cancelled", parts: [] }), {}), submit: (_b: unknown, _s: string, _a: string, onId: (id: string) => void) => (onId("task_1"), new Promise((r) => (release = r))) };
+  const stopper = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: () => {} }, llm, link: slow, store, desktop: () => true, system: () => "SYS", context: () => "CTX", voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  seen.length = 0; // pierwsza odpowiedź modelu znów z blokiem desktop.click
+  const turn = stopper.respond("typed");
+  while (!stopper.activeTaskId) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(stopper.interrupt(), true); // Esc nie rusza zadania w toku
+  stopper.cancel();
+  await turn;
+  assert.deepEqual(control, ["cancel:task_1"]);
+  assert.equal(seen.length, 1); // po stopie model nie został zawołany drugi raz
+  assert.equal(stopper.activeTaskId, null);
+  // „Anuluj” na samej karcie zadania (bez stop): w trybie pulpitu też koniec tury
+  const carded = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: () => {} }, llm, link: { ...link, submit: async () => ({ ok: false, state: "cancelled", parts: [] }) }, store, desktop: () => true, system: () => "SYS", context: () => "CTX", voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  seen.length = 0;
+  await carded.respond("typed");
+  assert.equal(seen.length, 1);
+  // poza trybem pulpitu sim po anulowaniu mówi, co zdążył zrobić (jak dawniej)
+  const plain = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: () => {} }, llm, link: { ...link, submit: async () => ({ ok: false, state: "cancelled", parts: [] }) }, store, desktop: () => false, system: () => "SYS", context: () => "CTX", voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  seen.length = 0;
+  await plain.respond("typed");
+  assert.equal(seen.length, 2);
+
+  // sim sam wchodzi w tryb (desktop.enter) i wychodzi (desktop.exit) w jednej turze: zrzuty tylko między nimi, kontekst rozmowy odświeżony
+  let mode = false;
+  const flips: boolean[] = [];
+  const script = ['<nativeapi><desktop.enter/>', '<nativeapi><desktop.click x="1" y="1"/>', "<nativeapi><desktop.exit/>", "Zrobione."];
+  const steps: { extra: string; screen: boolean }[] = [];
+  const llm2 = { stream: async (_s: string, _h: unknown, say: (d: string) => void, o: { systemExtra?: string; tailParts?: unknown[] }) => (steps.push({ extra: o.systemExtra ?? "", screen: !!o.tailParts?.length }), say(script[steps.length - 1]!), { text: script[steps.length - 1]!, usage: { input: 1, output: 1 }, stopReason: "end_turn" }) };
+  const link2 = { ...link, submit: async (b: { calls: { name: string }[] }) => ({ ok: true, state: "succeeded", parts: b.calls.map((c) => ({ name: c.name, ok: true, text: "ok" })) }) };
+  const self = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: () => {} }, llm: llm2, link: link2, store, desktop: () => mode, onDesktop: (on: boolean) => (flips.push(on), (mode = on)), system: () => "SYS", context: () => (mode ? "PULPIT" : "APKA"), voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  assert.equal(await self.respond("typed"), "Zrobione.");
+  assert.deepEqual(flips, [true, false]);
+  assert.deepEqual(steps, [{ extra: "APKA", screen: false }, { extra: "PULPIT", screen: true }, { extra: "PULPIT", screen: true }, { extra: "APKA", screen: false }]);
+  // odmowa usera (ok=false) nie zmienia trybu
+  const denied = new BotRunner({ sessionId: "s", bot: "sima", bus: { emit: () => {} }, llm: { stream: async (_s: string, _h: unknown, say: (d: string) => void) => { const t = flips.length++ === 2 ? '<nativeapi><desktop.enter confirm="true"/>' : "Ok, nie ruszam."; say(t); return { text: t, usage: { input: 1, output: 1 }, stopReason: "end_turn" }; } }, link: { ...link, submit: async () => ({ ok: false, state: "succeeded", parts: [{ name: "desktop.enter", ok: false, status: "denied", text: "nie" }] }) }, store, desktop: () => mode, onDesktop: () => assert.fail("tryb nie może się zmienić"), system: () => "SYS", context: () => "CTX", voice: () => "", reply: () => ({ maxTokens: 100 }) } as never);
+  await denied.respond("typed");
+
+  // prompt: zasady i narzędzia tylko w trybie pulpitu, bez desktop.observe; poza trybem ani słowa
+  const conv = (desktop: boolean) => conversationPrompt({ bot: "sima", members: [{ name: "sima", description: "" }], user: { ...DEFAULT_USER, name: "Kacper" }, desktop });
+  assert.match(conv(true), /## Tryb pulpitu[\s\S]*<desktop\.click x=[\s\S]*<desktop\.type /);
+  assert.doesNotMatch(conv(true), /<desktop\.observe|<desktop\.enter/);
+  assert.match(conv(true), /<desktop\.exit\/> — koniec pracy[\s\S]*włączył Kacper \(pisze z widgetu\)/);
+  assert.match(conversationPrompt({ bot: "sima", members: [{ name: "sima", description: "" }], user: { ...DEFAULT_USER, name: "Kacper" }, desktop: true, desktopBy: "sim" }), /włączyłeś sam \(desktop\.enter\)/);
+  assert.doesNotMatch(conv(false), /desktop\.|Tryb pulpitu/);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 await test("understand: prośba = ostatnia wiadomość usera w całości; historia przed nią bez wyników narzędzi, sim bez bloku <nativeapi>", () => {

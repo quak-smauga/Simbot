@@ -15,7 +15,8 @@ sources:
 | Tool | Capability | Gdzie się wykonuje | Stan |
 |---|---|---|---|
 | [`web.query`](/capabilities/web/) | `web` (`plugins/web`) | agent | Działa |
-| [`computer.run`](/capabilities/computer/) | `computer` (`plugins/computer`) | agent (+ helper dla `target="desktop"`) | Przeglądarka: działa · desktop: częściowo |
+| [`computer.run`](/capabilities/computer/) | `computer` — usunięte z kodu (2026-12-24) | — | Wycofane |
+| [`desktop.*`](/capabilities/desktop/) | plugin `desktop` (`plugins/desktop`) — tryb rozmowy, nie capability sima | agent + helper Swift; zrzut co krok robi chat | Eksperymentalne — bez próby z prawdziwym modelem |
 | [`skill.save`](/capabilities/skills/) | `skills` (`plugins/skills`) | agent | Działa |
 | [`process.exec` · `observe` · `terminate`](/capabilities/process/) | `process` (`plugins/process`) | agent → [piaskownica](/components/sandbox/) (kontener rozmowy; zgoda zależy od miejsca pracy) | Działa — świeże |
 | [`memory.search`](/capabilities/memory/) | — (narzędzie lokalne) | chat server | Działa |

@@ -11,8 +11,14 @@
 //                                  frontmost + ekran + zrzut (JPEG base64) + elementy AX aktywnego okna + tekst
 //   click {x,y,button?,count?}     x,y = punkty globalne        move {x,y}     drag {x,y,toX,toY}
 //   scroll {x?,y?,dx?,dy?}         type {text}                  key {combo:"cmd+shift+n"}
-//   press {element}                AXPress (fallback: klik w środek)   setValue {element,value}   focus {element}
+//   press {element,mouse?,button?,count?}  AXPress (fallback albo mouse:true: klik myszą w środek)   setValue {element,value}   focus {element}
 //   openApp {name|bundleId}        openURL {url}
+//   look {dx,dy,ms?}               ruch WZGLĘDNY myszy (punkty) rozłożony na małe kroki z deltą — tak czytają mysz gry 3D;
+//                                  przy trzymanym przycisku idzie jako przeciąganie (rysowanie)
+//   trace {points:[[x,y]…],speed?} prowadzi kursor po punktach (punkty globalne) ze stałą prędkością (pt/ms); przy trzymanym
+//                                  przycisku rysuje — wciśnięcie i puszczenie robi wołający (down / up)
+//   down {key|button}              wciska i TRZYMA klawisz (także shift/ctrl/alt/cmd) albo przycisk myszy (left|right)
+//   up {key|button|all:true}       puszcza; all = wszystko, co trzymamy (także przy zamknięciu helpera)
 // Każde zdarzenie, które helper generuje, ma znacznik w eventSourceUserData — da się odróżnić od ruchów usera.
 import AppKit
 import ApplicationServices
@@ -234,6 +240,7 @@ func activateVerified(bundleId: String?, name: String?) -> [String: Any] {
 // ───────── wejście (mysz, klawiatura) ─────────
 func post(_ e: CGEvent?) {
   guard let e else { return }
+  if !heldFlags.isEmpty { e.flags.insert(heldFlags) } // trzymany shift / ctrl / alt / cmd niesie każde zdarzenie (shift + klik)
   e.setIntegerValueField(.eventSourceUserData, value: SYNTHETIC_MARK)
   e.post(tap: .cghidEventTap)
 }
@@ -304,6 +311,79 @@ func key(_ combo: String) throws {
   post(d); usleep(20000); post(u)
 }
 
+// ───────── trzymanie klawiszy / przycisków i ruch względny (gry, rysowanie) ─────────
+let MODKEYS: [String: CGKeyCode] = ["shift": 56, "ctrl": 59, "control": 59, "alt": 58, "option": 58, "opt": 58, "cmd": 55, "command": 55]
+var heldKeys = Set<CGKeyCode>()
+var heldFlags: CGEventFlags = []
+let MODFLAGS: [CGKeyCode: CGEventFlags] = [56: .maskShift, 59: .maskControl, 58: .maskAlternate, 55: .maskCommand]
+var heldButtons = Set<String>()
+func keyCode(_ name: String) throws -> CGKeyCode {
+  let n = name.lowercased().trimmingCharacters(in: .whitespaces)
+  if let c = KEYCODES[n] ?? MODKEYS[n] { return c }
+  throw HelperError("nieznany klawisz „\(name)”")
+}
+func setKey(_ c: CGKeyCode, down: Bool) {
+  if let f = MODFLAGS[c] { if down { heldFlags.insert(f) } else { heldFlags.remove(f) } }
+  let e = CGEvent(keyboardEventSource: nil, virtualKey: c, keyDown: down)
+  if MODFLAGS[c] != nil { e?.flags = heldFlags } // puszczenie modyfikatora: zdarzenie już bez jego flagi
+  post(e)
+  if down { heldKeys.insert(c) } else { heldKeys.remove(c) }
+}
+func setButton(_ b: String, down: Bool) throws {
+  guard b == "left" || b == "right" else { throw HelperError("przycisk: left albo right") }
+  let p = CGEvent(source: nil)?.location ?? .zero
+  let type: CGEventType = b == "right" ? (down ? .rightMouseDown : .rightMouseUp) : (down ? .leftMouseDown : .leftMouseUp)
+  post(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: b == "right" ? .right : .left))
+  if down { heldButtons.insert(b) } else { heldButtons.remove(b) }
+}
+func releaseAll() {
+  for b in heldButtons { try? setButton(b, down: false) }
+  for c in heldKeys { setKey(c, down: false) }
+}
+/// Ruch względny: kroki po kilka punktów, każdy z deltą (gra z przechwyconym kursorem czyta deltę, nie pozycję).
+func look(dx: Double, dy: Double, ms: Double) {
+  let n = max(1, Int((max(abs(dx), abs(dy)) / 8).rounded(.up)))
+  let pause = UInt32(max(2000, min(40000, ms * 1000 / Double(n))))
+  var sentX = 0, sentY = 0
+  for i in 1...n {
+    let tx = Int((dx * Double(i) / Double(n)).rounded()), ty = Int((dy * Double(i) / Double(n)).rounded())
+    let sx = tx - sentX, sy = ty - sentY
+    sentX = tx; sentY = ty
+    if sx == 0 && sy == 0 { continue }
+    let cur = CGEvent(source: nil)?.location ?? .zero
+    let right = heldButtons.contains("right") && !heldButtons.contains("left")
+    let type: CGEventType = heldButtons.contains("left") ? .leftMouseDragged : right ? .rightMouseDragged : .mouseMoved
+    let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: cur.x + Double(sx), y: cur.y + Double(sy)), mouseButton: right ? .right : .left)
+    e?.setIntegerValueField(.mouseEventDeltaX, value: Int64(sx))
+    e?.setIntegerValueField(.mouseEventDeltaY, value: Int64(sy))
+    post(e)
+    usleep(pause)
+  }
+}
+
+/// Kursor po odcinkach do kolejnych punktów, stała prędkość; typ zdarzenia zależy od trzymanego przycisku.
+func trace(_ pts: [CGPoint], speed: Double) {
+  for p in pts {
+    let from = CGEvent(source: nil)?.location ?? p
+    let dist = hypot(p.x - from.x, p.y - from.y)
+    let n = max(1, Int((dist / 5).rounded(.up)))
+    let pause = UInt32(max(1500, min(30000, dist / Double(n) / speed * 1000)))
+    var prev = from
+    for i in 1...n {
+      let t = Double(i) / Double(n)
+      let q = CGPoint(x: from.x + (p.x - from.x) * t, y: from.y + (p.y - from.y) * t)
+      let right = heldButtons.contains("right") && !heldButtons.contains("left")
+      let type: CGEventType = heldButtons.contains("left") ? .leftMouseDragged : right ? .rightMouseDragged : .mouseMoved
+      let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: q, mouseButton: right ? .right : .left)
+      e?.setIntegerValueField(.mouseEventDeltaX, value: Int64((q.x - prev.x).rounded()))
+      e?.setIntegerValueField(.mouseEventDeltaY, value: Int64((q.y - prev.y).rounded()))
+      post(e)
+      prev = q
+      usleep(pause)
+    }
+  }
+}
+
 // ───────── komendy ─────────
 func run(_ cmd: String, _ a: [String: Any]) async throws -> Any {
   switch cmd {
@@ -348,12 +428,30 @@ func run(_ cmd: String, _ a: [String: Any]) async throws -> Any {
     post(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
     return ["ok": true]
   case "type": typeText((a["text"] as? String) ?? ""); return ["ok": true]
+  case "look":
+    let dx = (a["dx"] as? NSNumber)?.doubleValue ?? 0, dy = (a["dy"] as? NSNumber)?.doubleValue ?? 0
+    look(dx: dx, dy: dy, ms: min(3000, max(0, (a["ms"] as? NSNumber)?.doubleValue ?? 120)))
+    return ["ok": true]
+  case "trace":
+    let pts = ((a["points"] as? [[NSNumber]]) ?? []).filter { $0.count >= 2 }.map { CGPoint(x: $0[0].doubleValue, y: $0[1].doubleValue) }
+    guard !pts.isEmpty else { throw HelperError("trace: brak punktów") }
+    trace(pts, speed: min(5, max(0.1, (a["speed"] as? NSNumber)?.doubleValue ?? 1)))
+    return ["ok": true]
+  case "down", "up":
+    let down = cmd == "down"
+    if !down && (a["all"] as? Bool) == true { releaseAll(); return ["ok": true] }
+    if let k = a["key"] as? String { setKey(try keyCode(k), down: down) }
+    else if let b = a["button"] as? String { try setButton(b, down: down) }
+    else { throw HelperError("\(cmd): podaj key albo button") }
+    return ["ok": true]
   case "key": try key((a["combo"] as? String) ?? ""); return ["ok": true]
   case "press":
     let el = try cached(a)
-    if AXUIElementPerformAction(el, kAXPressAction as CFString) == .success { return ["ok": true, "via": "ax"] }
+    // mouse: true = prawdziwy klik w środek (AXPress nie niesie trzymanych klawiszy ani prawego przycisku / dwukliku)
+    let mouse = (a["mouse"] as? Bool) == true
+    if !mouse && AXUIElementPerformAction(el, kAXPressAction as CFString) == .success { return ["ok": true, "via": "ax"] }
     guard let f = frameOf(el) else { throw HelperError("element bez ramki") }
-    click(at: CGPoint(x: f.midX, y: f.midY))
+    click(at: CGPoint(x: f.midX, y: f.midY), right: (a["button"] as? String) == "right", count: (a["count"] as? Int) ?? 1)
     return ["ok": true, "via": "click"]
   case "focus":
     let el = try cached(a)
@@ -397,6 +495,7 @@ DispatchQueue.global().async {
       do { send(["id": id, "ok": true, "result": try await run(cmd, args)]) } catch { send(["id": id, "ok": false, "error": "\(error)"]) }
     }
   }
+  releaseAll() // rodzic zamknął stdin — nic nie zostaje wciśnięte
   exit(0)
 }
 send(["event": "ready", "pid": Int(getpid())])

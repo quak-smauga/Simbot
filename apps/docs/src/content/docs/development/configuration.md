@@ -94,6 +94,8 @@ Limit odpowiedzi i myślenie zmienione w UI (menu tokenów obok modelu, `PUT /ap
 | `QWE_COMPUTER_MAX_STEPS` | `25` | twardy limit kroków w przeglądarce |
 | `QWE_COMPUTER_DESKTOP_MAX_STEPS` | `30` | twardy limit kroków na desktopie |
 | `QWE_COMPUTER_PLANNER` | `1` | `0` = bez plannera (sama pętla decydenta) |
+| `QWE_DESKTOP_MAX_SIDE` | `1280` | `desktop.*`: dłuższy bok zrzutu w pikselach |
+| `QWE_DESKTOP_SETTLE_MS` | `350` | `desktop.*`: pauza po akcji (ms) |
 | `QWE_DESKTOP_URL`, `QWE_DESKTOP_TOKEN` † | — | most desktopowy; ustawia Electron (albo `data/desktop-bridge.json`) |
 
 ## Serwery i dane

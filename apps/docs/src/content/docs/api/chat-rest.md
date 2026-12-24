@@ -36,7 +36,7 @@ CRUD dookoła folderów `agents/<name>`.
 | `GET` | `/api/bots` | — | `{ bots[], sima, builtinAvailable }` (Sima osobno) |
 | `POST` | `/api/bots` | `{ name, description?, persona?, look?, builtin? }` | tworzy sima → 201 |
 | `GET` | `/api/bots/:name` | — | widok sima |
-| `PATCH` | `/api/bots/:name` | `{ description?, persona?, look?, builtin?, memoryEnabled?, model? }` | edycja |
+| `PATCH` | `/api/bots/:name` | `{ description?, persona?, look?, builtin?, desktop?, memoryEnabled?, model? }` | edycja. `desktop: false` — sim nie przechodzi sam w tryb pulpitu |
 | `DELETE` | `/api/bots/:name` | — | usuwa sima; rozmowy zostają, sim z nich znika. Simy nie da się usunąć |
 | `POST` | `/api/bots/:name/skills` | `{ name, body, description? }` | zapisuje / nadpisuje skill |
 | `DELETE` | `/api/bots/:name/skills/:skill` | — | usuwa skill |
@@ -103,7 +103,7 @@ Wybór z przycisku modelu pod polem wiadomości. Zapis w `settings` (`llm`), prz
 | `PUT` | `/api/sessions/:id/terminal` | `{ root?, ask? }` | wybór miejsca pracy: `root` = ścieżka folderu (`~` dozwolone), `null` albo `""` = folder rozmowy; `ask` = pytaj przed każdym poleceniem (`null` = domyślnie). Zły folder → 400 `{ error }`. Zwraca to samo co `GET`. Tylko z UI |
 | `GET` | `/api/sessions/:id/runs/:run/log?from=` | — | log polecenia terminala od bajtu `from` (tekst); nagłówki `x-next-offset`, `x-log-size`, `x-run-status`. Nieznany przebieg → 404, piaskownica niedostępna → 502 `{ error, code }` |
 | `POST` | `/api/sessions/:id/runs/:run/stop` | — | przerywa polecenie terminala („Stop” na karcie) → `{ id, status, exitCode }`. Tylko z UI |
-| `POST` | `/api/sessions/:id/control` | `{ op: "pause" \| "resume" \| "cancel", taskId? }` | sterowanie zadaniem (bez `taskId` — aktywne zadanie rozmowy) |
+| `POST` | `/api/sessions/:id/control` | `{ op: "pause" \| "resume" \| "cancel" \| "stop", taskId? }` | sterowanie zadaniem (bez `taskId` — aktywne zadanie rozmowy). `stop` = cała tura, także między krokami, gdy żadne zadanie nie biegnie → `{ state: "stopped" }` |
 
 Odpowiedź `GET /api/sessions/:id` (przed nią **sprzątanie tasków**, `src/reconcile.ts`): task z eventami bez końca (`task.succeeded|failed|cancelled`) chat sprawdza w agencie (`GET /api/tasks/:id`). Agent go nie zna (404) albo nie odpowiada, a ostatni event jest sprzed startu chatu → dopisany `task.failed { error: "przerwane — serwer został wyłączony w trakcie zadania", interrupted: true }`. Agent zna go jako skończony → dopisany jego koniec. Pracujący zostaje. Bez tego karta po wyłączeniu serwera w trakcie zadania wisiała jako „pracuje” z rosnącym czasem.
 

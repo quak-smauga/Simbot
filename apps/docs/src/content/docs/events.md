@@ -65,7 +65,7 @@ Typowana mapa `ChatEvents` w `apps/chat/src/events.ts`. Eventy agenta są re-emi
 |---|---|
 | user | `user.utterance` · `user.heard` · `user.text` · `user.level` · `user.interrupt` · `user.command` |
 | sim | `agent.state` · `bot.turn` · `agent.thinking` · `agent.error` · `reply.done` (`messageId`, `bot`, `usage?`: `cache` · `fresh` · `output`, `cut?`: `limit`, `reason`: `limit` · `context`) · `reply.removed` · `assistant.message` · `mention.user` · `mention.absent` · `chain.limit` · `tools.limit` |
-| narzędzia | `tool.call` · `tool.result` (po stronie chatu: `callId`, `taskId`, `bot`, `found`, `shots`, `understanding`) |
+| narzędzia | `tool.call` · `tool.result` (po stronie chatu: `callId`, `taskId`, `bot`, `found`, `shots`, `understanding`) · `session.stopped` (`bot` — Stop zatrzymał trwającą turę; niezapisywany) · `desktop.mode` (`on`, `bot` — sim sam wszedł w tryb pulpitu albo z niego wyszedł; okna przełączają się apka ⇄ widget; niezapisywany) · `desktop.screen` (tryb pulpitu: zrzut, który sim dostał przed krokiem — `bot`, `shot`, `thumb`, `app`, `window`) |
 | mowa | `say.start` · `say.text` · `say.end` · `voice.chunk` · `voice.end` · `voice.played` · `voice.abort` |
 | rozmowa | `session.voice` · `session.title` · `session.reset` · `session.members` · `session.workflow` · `files.changed` · `memory.saved` |
 

@@ -7,6 +7,62 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-24 — ruch względny, przeciąganie po punktach i `desktop.hold` (gry, rysowanie)
+
+- `desktop.drag` przyjmuje teraz `points` (2–200 punktów, jedno pociągnięcie — także rysowanie łamanej); stare `x`, `y`, `to_x`, `to_y` usunięte. Helper: komenda `trace`.
+- `desktop.click` i `desktop.drag` mają `hold="…"` (klik / przeciąganie z wciśniętym klawiszem); helper dokłada trzymane modyfikatory do każdego zdarzenia.
+- `desktop.move` ma wariant względny (`dx`, `dy`); nowe narzędzie `desktop.hold` (trzymanie klawiszy / przycisku myszy przez zadany czas, opcjonalnie z ruchem).
+- Helper: komendy `look`, `down`, `up`; wymaga przebudowania (`pnpm --filter @qwe/desktop helper`).
+
+## 2026-12-24 — głos w widgecie i karta zgody
+
+- Widget z włączonym głosem pokazuje torus zamiast kropki i sam trzyma mikrofon oraz głośnik; apka oddaje je, gdy się chowa, i bierze z powrotem po powrocie. Nowy kanał IPC `qwe:mode`.
+- WS `voice` ma pole `desktop`: wypowiedzi z widgetu idą w trybie pulpitu, z apki — jako zwykła rozmowa (wcześniej głos nie zmieniał trybu).
+- Stan spoczynku idzie za głosem: wyłączenie głosu zmienia `listening` na `idle` od razu.
+- Karta zgody w widgecie pokazuje całą treść do zatwierdzenia i ma „Zezwól” / „Odrzuć”; `desktop.type` w aplikacji chronionej wysyła do zgody pełny wpisywany tekst (`code`), a nie skrót.
+
+## 2026-12-24 — sim sam przechodzi w tryb pulpitu (`desktop.enter` / `desktop.exit`)
+
+- **Nowe narzędzia** w pluginie `desktop`: `desktop.enter` (opcjonalnie `confirm="true"` — pytanie do usera) i `desktop.exit`. Chat po udanym wyniku przełącza tryb w środku tury; okna idą za eventem `desktop.mode`.
+- **Każdy sim ma `desktop.enter` w prompcie systemowym.** Wyłącznik: `desktop: false` w `AgentManifest.yaml` (nowe pole), w UI ustawienia sima → „pulpit”; `PATCH /api/bots/:name` przyjmuje `desktop`.
+- WS: okna Electrona wysyłają `{ t: "shell" }`; w przeglądarce `desktop.enter` wraca jako błąd.
+- Mock: „wejdź na pulpit” → `desktop.enter` (z „zapytaj” — `confirm`), po nim `desktop.exit`.
+- Opis `understand` nie wspomina już o „przeglądarce/komputerze” starego `computer.run`.
+
+## 2026-12-24 — Stop zatrzymuje całą turę
+
+- Przy narzędziach wołanych wprost (tryb pulpitu: jeden blok = jedno krótkie zadanie) dotychczasowy Stop anulował najwyżej bieżące zadanie, a sim szedł dalej następnym blokiem. Do tego `activeTaskId` runnera zostawał po pierwszym zadaniu, więc `interrupt` do końca tury nic nie przerywał.
+- **Nowe**: WS `{ t: "stop" }` i `op: "stop"` w `POST /api/sessions/:id/control` → `Session.stop()`: koniec myślenia, mowy, łańcucha simów i zadania w toku.
+- Stop wołają: przycisk wysyłki w apce, przycisk **Stop** na karcie widgetu (zawsze widoczny podczas pracy), `⌃⌥Esc` / „Zatrzymaj wszystko” (każda rozmowa poza spoczynkiem, nie tylko `working`), komenda głosowa anulowania.
+- `desktop.open` czeka (do 5 s) na okno aplikacji / załadowaną stronę, zanim odda wynik.
+- „Otwórz w apce” w widgecie nie otwiera już panelu bocznego z ostatnim skończonym zadaniem — tylko z trwającym albo nieudanym.
+- Stop w trakcie tury wysyła event `session.stopped`; widget pokazuje kartę „Zatrzymane” zamiast cicho zwijać się do kropki.
+- W trybie pulpitu anulowane zadanie kończy turę. Poza nim sim po anulowaniu nadal mówi, co zdążył zrobić. Esc (`interrupt`) bez zmian: ucisza, nie rusza zadania w toku.
+
+## 2026-12-24 — tryb pulpitu: zrzut co krok i `desktop.*` w turze
+
+- **Wiadomość z widgetu albo przez „Na pulpicie” to tura w trybie pulpitu** (WS `text.desktop`, `meta.desktop`). Szczegóły: [desktop.* → Tryb pulpitu](/capabilities/desktop/#tryb-pulpitu).
+- **Chat robi zrzut przed każdym wywołaniem modelu**: pełny obraz i elementy okna za punktem cache (`StreamOptions.tailParts`, nowe w `@qwe/core`), w historii nagłówek z miniaturą 640 px (`meta.screen`).
+- **Agent**: `POST /api/call` — narzędzie poza zadaniem (bez taska i eventów), dziś tylko `desktop.observe`. Plugin `desktop` ładowany zawsze, niezależnie od manifestów.
+- **`desktop` nie jest już capability do włączenia na simie** — zniknął z listy w ustawieniach sima i z promptu systemowego; narzędzia opisuje `prompts/conversation/desktop.md` tylko w trybie pulpitu.
+- `desktop.observe` przyjmuje `thumb` i oddaje `data.thumb` oraz `data.head`. Nowy event czatu `desktop.screen`.
+
+## 2026-12-24 — apka albo widget („Na pulpicie ⌘↵”)
+
+- **Okno główne i widget są wymienne**: pokazanie jednego chowa drugie. Znika przełącznik „Widget” w nagłówku rozmowy i ustawienie `widgetVisible`. Zamknięcie okna głównego zostawia widget.
+- **Przejście apka → widget**: przycisk „Na pulpicie ⌘↵” obok wysyłki (tylko Electron) wysyła wiadomość i chowa okno; widget od razu pokazuje pracę. Powrót: ↗ w karcie widgetu, „Otwórz w apce” przy wyniku, `⌘⇧W`, tray, Dock. Szczegóły: [Desktop → Apka albo widget](/components/desktop/#apka-albo-widget).
+- **IPC**: nowe `toDesktop(sessionId, working)` / `app:to-desktop` i kanał `qwe:desktop`; znikają `toggleWidget()` / `app:toggle-widget` i `qwe:widget-visible`.
+- Karta „gotowe” w widgecie nie zwija się sama i ma przyciski „Następne polecenie” / „Otwórz w apce”. Gdy apka jest otwarta, „agent czeka na Ciebie” nie pokazuje widgetu.
+- **UI nie zna już `computer.*`**: karty, panel, widget, dashboard agenta i zapis eventów rozmowy (`PERSIST_AGENT`) — usunięte. Zapisane rozmowy z `computer.run` pokażą te wywołania jako zwykłą kartę narzędzia.
+
+## 2026-12-24 — `computer.run` i `<browser>` usunięte, nowa capability `desktop`
+
+- **Znika capability `computer`**: `computer.run` (przeglądarka Playwright i `target="desktop"`), subagent `<browser>`, planner, decydent, executor. Plugin leży poza gitem w `backup/plugins/computer`, do porównań. Razem z nim: zależność od Playwrighta (obraz runtime nie instaluje już Chromium, `stage.mjs` nie kopiuje `playwright`), zmienne `QWE_COMPUTER_*`, `QWE_PLANNER_MODEL`, `QWE_EXECUTOR_DESKTOP_MODEL`, sekcja „Przeglądarka i komputer” w prompcie sima i gałęzie `computer.run` w mocku LLM.
+- **Nowa capability `desktop`** (`plugins/desktop`): `desktop.observe`, `click`, `move`, `drag`, `scroll`, `type`, `press`, `open`, `wait` — proste akcje wołane wprost przez sima, na tym samym moście do `qwe-helper`. Współrzędne to piksele ostatniego zrzutu. Szczegóły: [desktop.*](/capabilities/desktop/). Jeszcze niewpięta w tryb widgetu ani w prompt; do włączenia per sim.
+- Domyślne capability nowego sima: `web`, `skills` (było `web`, `computer`, `skills`). Sim, który ma w manifeście nieistniejącą wbudowaną capability, ładuje się dalej — `loadAgentSpec` ją pomija z ostrzeżeniem w logu, zamiast rzucać błędem.
+- Nowe zmienne: `QWE_DESKTOP_MAX_SIDE`, `QWE_DESKTOP_SETTLE_MS`.
+- Zostało na później: UI nadal umie odtworzyć karty i eventy `computer.*` z zapisanych rozmów; reszta docsów (poza stroną `desktop.*`) opisuje jeszcze `computer.run`.
+
 ## 2026-12-18 — milestone'y usunięte, plan = `<plan>` z `after`
 
 - **Znika blok `<milestone>`** i cały tor `kind: "milestones"`: parser, walidacja, executor, ocena `EVALUATE`, `data-in`, `run-if`, `parallel`, `Task.result.state` / `report`. `NativeBlock` to teraz `direct` albo `plan`. Jedynym planem jest DAG z `after`: kroki niezależne idą równolegle, zależne czekają.

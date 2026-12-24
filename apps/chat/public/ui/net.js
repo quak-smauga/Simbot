@@ -6,7 +6,7 @@ export function connect({ sessionId, onEvent, onVoice, onStatus }) {
     function open() {
         ws = new WebSocket(url); ws.binaryType = 'arraybuffer';
         onStatus('łączę…', 'wait');
-        ws.onopen = () => { retry = 800; onStatus('online', 'ok'); };
+        ws.onopen = () => { retry = 800; onStatus('online', 'ok'); if (window.qwe) ws.send(JSON.stringify({ t: 'shell' })); }; // okno aplikacji Simbot: sim może sam przejść w tryb pulpitu
         ws.onmessage = ev => {
             if (ev.data instanceof ArrayBuffer) { onVoice(unpackVoice(ev.data)); return; }
             let msg; try { msg = JSON.parse(ev.data); } catch { return; }
@@ -19,9 +19,10 @@ export function connect({ sessionId, onEvent, onVoice, onStatus }) {
     const sendJson = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
     return {
         text: text => sendJson({ t: 'text', text }),
-        voice: on => sendJson({ t: 'voice', on }),
+        voice: (on, desktop) => sendJson({ t: 'voice', on, ...(desktop ? { desktop: true } : {}) }),
         played: sayId => sendJson({ t: 'played', sayId }),
         interrupt: () => sendJson({ t: 'interrupt' }),
+        stop: () => sendJson({ t: 'stop' }),
         reset: () => sendJson({ t: 'reset' }),
         control: (op, taskId) => sendJson({ t: 'control', op, taskId }),
         send: sendJson,

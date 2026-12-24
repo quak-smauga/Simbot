@@ -42,10 +42,12 @@ Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/eve
 
 | Wiadomość | Działanie |
 |---|---|
-| `{ t: "text", text, files? }` | wiadomość usera (dispatch `@`). `files` = ścieżki względne w korzeniu plików rozmowy (najpierw `POST /api/sessions/:id/files`), maks. 50; sam `files` bez tekstu też przechodzi |
-| `{ t: "voice", on }` | włącz / wyłącz głos |
+| `{ t: "text", text, files?, desktop? }` | wiadomość usera (dispatch `@`). `desktop: true` = [tryb pulpitu](/capabilities/desktop/#tryb-pulpitu) (wysyła widget i „Na pulpicie”); brak flagi go wyłącza. `files` = ścieżki względne w korzeniu plików rozmowy (najpierw `POST /api/sessions/:id/files`), maks. 50; sam `files` bez tekstu też przechodzi |
+| `{ t: "voice", on, desktop? }` | włącz / wyłącz głos; `desktop: true` wysyła widget, gdy trzyma mikrofon — wypowiedzi usera idą wtedy w trybie pulpitu (bez niego: zwykła rozmowa) |
 | `{ t: "played", sayId }` | klient odtworzył kwestię |
-| `{ t: "interrupt" }` | Stop / Esc: przerwij mowę i myślenie, zakończ łańcuch sim→sim (zadanie komputera trwa) |
+| `{ t: "interrupt" }` | Esc: przerwij mowę i myślenie, zakończ łańcuch sim→sim (zadanie agenta w toku trwa) |
+| `{ t: "shell" }` | okno aplikacji Simbot (Electron) zgłasza się po połączeniu — tylko wtedy sim może sam przejść w tryb pulpitu (`desktop.enter`) |
+| `{ t: "stop" }` | Stop (przycisk w apce i widgecie): koniec całej tury — myślenie, mowa, łańcuch simów **i** zadanie agenta w toku; sim nie wyśle następnego bloku narzędzi |
 | `{ t: "chain.continue" }` | „Kontynuuj” — wznów łańcuch zatrzymany na limicie (`chain.limit`) |
 | `{ t: "tools.continue", bot }` | „Kontynuuj” — sim, który wyczerpał budżet narzędzi (`tools.limit`), dostaje nowy i pracuje dalej |
 | `{ t: "reply.retry", messageId }` | „powtórz” pod uciętą odpowiedzią: usuwa ją (`reply.removed`) i ten sam sim odpowiada od nowa. Tylko ostatnia wiadomość rozmowy z `meta.cut` |

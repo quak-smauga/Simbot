@@ -3,7 +3,7 @@ title: computer.run
 description: Jedno narzędzie, dwa osobne środowiska — przeglądarka wbudowana (Playwright) i cały pulpit macOS. Planner, pętla observe → decide → act, human-in-the-loop, raport.
 sidebar:
   order: 3
-status: implemented
+status: deprecated
 sources:
   - plugins/computer/src/index.ts
   - plugins/computer/src/executor.ts
@@ -14,6 +14,10 @@ sources:
   - plugins/computer/capability.yaml
   - packages/core/src/subagent.ts
 ---
+
+:::caution[Usunięte z kodu 2026-12-24]
+`computer.run` i subagent `<browser>` nie istnieją już w kodzie (plugin leży poza gitem w `backup/plugins/computer`). Ta strona opisuje stan sprzed usunięcia. Pulpit obsługuje teraz [desktop.*](/capabilities/desktop/).
+:::
 
 Agent opisuje **cel i oczekiwany rezultat**, nie kliknięcia. Executor ma własną pętlę na tańszym modelu (`QWE_EXECUTOR_MODEL`).
 

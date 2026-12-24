@@ -2,16 +2,16 @@
 // UI działa też w zwykłej przeglądarce: tam `window.qwe` po prostu nie istnieje.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CHANNELS = new Set(['qwe:session', 'qwe:command', 'qwe:open-session', 'qwe:new', 'qwe:find', 'qwe:stopped', 'qwe:collapse', 'qwe:attention', 'qwe:widget-visible', 'qwe:keys']);
+const CHANNELS = new Set(['qwe:session', 'qwe:command', 'qwe:open-session', 'qwe:new', 'qwe:find', 'qwe:stopped', 'qwe:collapse', 'qwe:attention', 'qwe:desktop', 'qwe:keys', 'qwe:mode']);
 
 contextBridge.exposeInMainWorld('qwe', {
   desktop: true,
   platform: process.platform,
   /** okno główne → main: która rozmowa jest otwarta (widget idzie za nią) */
   setSession: id => ipcRenderer.send('app:set-session', id || null),
-  /** pokaż / schowaj widget (okno główne zostaje) */
-  toggleWidget: () => ipcRenderer.send('app:toggle-widget'),
-  /** okno główne na tej rozmowie i tym zadaniu (handoff z widgetu) */
+  /** apka → widget („Na pulpicie”): okno główne się chowa, zostaje widget; working = polecenie właśnie wysłane w tej rozmowie */
+  toDesktop: (sessionId, working) => ipcRenderer.send('app:to-desktop', { sessionId: sessionId || null, working: !!working }),
+  /** widget → apka: okno główne na tej rozmowie i tym zadaniu, widget znika */
   openMain: (sessionId, taskId) => ipcRenderer.send('app:open-main', { sessionId: sessionId || null, taskId: taskId || null }),
   stopAll: () => ipcRenderer.send('app:stop-all'),
   /** klucze API w pęku kluczy macOS — UI dostaje tylko stan (ustawiony, końcówka), nigdy wartość */

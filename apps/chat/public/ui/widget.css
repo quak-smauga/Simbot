@@ -1,4 +1,4 @@
-/* WIDGET — kropka → pigułka → karta. Okno Electrona jest przezroczyste i ma dokładnie rozmiar treści + margines na cień,
+/* WIDGET (tryb pulpitu: widać go zamiast okna głównego) — kropka → karta. Okno Electrona jest przezroczyste i ma dokładnie rozmiar treści + margines na cień,
    więc wszystko, co widać, rysuje .w (body jest przezroczyste). Tokeny z app.css (motyw wspólny z oknem głównym). */
 html, body.wbody { background: transparent !important; height: auto; }
 body.wbody {
@@ -19,6 +19,11 @@ html[data-theme="dark"] .w { --card: rgba(26, 27, 26, 0.97); }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 0 0 6px color-mix(in srgb, var(--ink) 3%, transparent);
   transition: transform 0.2s var(--ease);
 }
+/* torus zajmuje ok. 1/3 płótna — płótno jest większe od miejsca i wystaje ujemnym marginesem */
+.wkropka { width: 96px; height: 96px; flex: none; margin: -30px; display: block; pointer-events: none; }
+.wdot .wkropka { width: 104px; height: 104px; margin: -26px; }
+.wcmd .wkropka { width: 76px; height: 76px; margin: -21px -24px; }
+.wcmd .ib.on { color: var(--q-green); }
 .wdot:hover { transform: scale(1.06); }
 .wdot:active { transform: scale(0.95); }
 .wdot .qlogo { --s: 26px; }
@@ -52,8 +57,7 @@ html[data-theme="dark"] .w { --card: rgba(26, 27, 26, 0.97); }
 .whead__sub[data-s="paused"] i { background: var(--ink-3); }
 .whead__sub[data-s="done"] i { background: var(--q-green); }
 .whead__sub[data-s="failed"] i { background: var(--q-red); }
-.whead .ib, .wdone__btns .ib { width: 28px; height: 28px; color: var(--ink-3); cursor: pointer; }
-.wdone__btns { display: flex; gap: 2px; }
+.whead .ib { width: 28px; height: 28px; color: var(--ink-3); cursor: pointer; }
 .whead .ib:hover { color: var(--ink); }
 
 /* postęp: segmenty kroków planu albo pasek kroków komputera */
@@ -86,6 +90,11 @@ html[data-theme="dark"] .w { --card: rgba(26, 27, 26, 0.97); }
 @keyframes w-attn { 50% { box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35), 0 0 0 4px color-mix(in srgb, var(--q-yellow) 22%, transparent); } }
 .wq { font-size: 16.5px; font-weight: 650; line-height: 1.3; }
 .wmsg { font-size: 13.5px; color: var(--ink-2); margin-top: -4px; }
+.wmsg--danger { color: var(--q-red); font-weight: 600; }
+.wcodebox { position: relative; }
+.wcode { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(8 * 1.5em + 20px); overflow-y: auto; overscroll-behavior: contain; user-select: text; }
+.wcode .ps { color: var(--ink-3); user-select: none; }
+.wcode__more { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 12px 7px; border-radius: 0 0 12px 12px; background: linear-gradient(transparent, var(--soft) 62%); font-size: 11.5px; font-weight: 600; color: var(--ink-2); text-align: center; cursor: pointer; }
 .wrows { margin: 0; background: var(--soft); border-radius: 12px; font-size: 14px; }
 .wrows > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--line); }
 .wrows > div:first-child { border-top: 0; }
@@ -96,6 +105,8 @@ html[data-theme="dark"] .w { --card: rgba(26, 27, 26, 0.97); }
 /* ── 2 · polecenie ── */
 .wcard--cmd { width: 420px; padding: 10px 10px 10px 12px; gap: 10px; }
 .wcmd { display: flex; align-items: flex-start; gap: 10px; }
+.wcmd .ib { width: 34px; height: 38px; color: var(--ink-3); flex: none; cursor: pointer; }
+.wcmd .ib:hover { color: var(--ink); }
 .wcmd .qlogo { --s: 24px; margin-top: 7px; }
 .wcmd textarea { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; resize: none; font-size: 15px; line-height: 1.45; padding: 7px 0; max-height: 140px; user-select: text; -webkit-user-select: text; }
 .wcmd textarea::placeholder { color: var(--ink-3); }
@@ -109,7 +120,11 @@ html[data-theme="dark"] .w { --card: rgba(26, 27, 26, 0.97); }
 button.wchip:hover { background: var(--soft-2); color: var(--ink); }
 
 /* ── 6 · gotowe ── */
-.wcard--done { width: 380px; flex-direction: row; align-items: flex-start; gap: 12px; padding: 14px; cursor: grab; }
+.wcard--done { width: 380px; padding: 14px; }
+.wdone__top { display: flex; align-items: flex-start; gap: 12px; cursor: grab; }
+.wdone__top .ib { width: 28px; height: 28px; color: var(--ink-3); cursor: pointer; flex: none; }
+.wdone__top .ib:hover { color: var(--ink); }
+.wcard--done .wbtns .btn { gap: 7px; }
 .wcard--done .avatar { --s: 38px; }
 .wdone { flex: 1; min-width: 0; }
 .wdone__t { font-weight: 650; font-size: 15px; line-height: 1.3; }

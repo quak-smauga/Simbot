@@ -65,6 +65,7 @@ memory:
 | `capabilities.packages` | string[] | capability jako paczki npm (`@acme/qwe-plugin-x@^1`) |
 | `capabilities.skills` | ścieżka | folder skilli |
 | `capabilities.mcp` | string[] | [serwery MCP](/capabilities/mcp/) (nazwy z `data/mcp.json`), do których sim ma dostęp |
+| `desktop` | boolean | czy sim może sam przejść w [tryb pulpitu](/capabilities/desktop/#desktopenter--desktopexit) (`desktop.enter`). Domyślnie `true`; `false` wyłącza |
 | `dependencies.npm/system` | string[] | zależności sima (oprócz zależności pluginów) |
 | `model` | `{ provider, chat?, executor? }` | override modeli |
 | `server.port` | number | port agenta w kontenerze |

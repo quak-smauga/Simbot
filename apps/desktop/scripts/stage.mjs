@@ -5,13 +5,12 @@
 //   runtime/apps/agent/dist/index.js     agent — jeden plik (+ mcp)
 //   runtime/apps/agent/public/
 //   runtime/plugins/<nazwa>/dist/index.js + capability.yaml   wbudowane capability (loader importuje dist)
-//   runtime/node_modules/playwright{,-core}   jedyna zależność poza bundlem (binarki, dynamiczne require)
 //   runtime/apps/desktop/helper/build/qwe-helper   helper Swift
 //   runtime/agents/                      domyślne simy (examples/) — kopiowane do domu usera przy pierwszym starcie
 // Uruchamia je binarka Electrona w trybie Node (ELECTRON_RUN_AS_NODE) — Node 24 z node:sqlite, bez osobnego Node w paczce.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const DESKTOP = resolve(import.meta.dirname, '..');
@@ -30,7 +29,7 @@ writeFileSync(join(OUT, 'package.json'), JSON.stringify({ name: 'simbot-runtime'
 // require() w zależnościach CJS (ws, linkedom…) potrzebuje prawdziwego require w ESM
 const common = {
   bundle: true, platform: 'node', format: 'esm', target: 'node22', conditions: ['development'], logLevel: 'warning', legalComments: 'none',
-  external: ['playwright', 'playwright-core', 'bufferutil', 'utf-8-validate', 'fsevents'],
+  external: ['bufferutil', 'utf-8-validate', 'fsevents'],
   banner: { js: "import { createRequire as __qweCreateRequire } from 'node:module'; const require = __qweCreateRequire(import.meta.url);" },
 };
 const entries = [
@@ -47,13 +46,6 @@ copy('apps/chat/public');
 copy('apps/chat/prompts');
 copy('apps/agent/public');
 for (const n of readdirSync(join(REPO, 'plugins'))) copy(`plugins/${n}/capability.yaml`);
-
-// ── playwright: z magazynu pnpm (prawdziwe katalogi, bez dowiązań) ──
-const pwDir = realpathSync(join(REPO, 'plugins', 'computer', 'node_modules', 'playwright'));
-const pwCore = realpathSync(join(pwDir, '..', 'playwright-core'));
-cpSync(pwDir, join(OUT, 'node_modules', 'playwright'), { recursive: true, dereference: true });
-cpSync(pwCore, join(OUT, 'node_modules', 'playwright-core'), { recursive: true, dereference: true });
-log('playwright + playwright-core');
 
 // ── helper Swift (budujemy, jeśli go nie ma) ──
 const helper = join(DESKTOP, 'helper', 'build', 'qwe-helper');

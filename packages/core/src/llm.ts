@@ -1,5 +1,5 @@
 // LLM — adapter dla chatu (stream) i executorów capability (json). Dwóch dostawców: Anthropic i Ollama (lokalnie).
-// Dwa sloty: „chat” (rozmowa) i „tools” (zadania: computer, streszczenia, tytuły, pamięć). Wybór z UI (LlmSelection)
+// Dwa sloty: „chat” (rozmowa) i „tools” (zadania: subagenci, streszczenia, tytuły, pamięć). Wybór z UI (LlmSelection)
 // przełącza się w locie; bez wyboru — modele z env (QWE_CHAT_MODEL / QWE_EXECUTOR_MODEL), jak dawniej. Tryb mock bez klucza.
 import Anthropic from "@anthropic-ai/sdk";
 import { OllamaClient } from "./ollama.js";
@@ -28,6 +28,8 @@ export interface StreamOptions {
   systemExtra?: string;
   /** Notka na samym końcu (za punktem cache): zmienna co turę, np. tryb głos/tekst. Doklejana do ostatniej wiadomości usera. */
   tail?: string;
+  /** Kawałki za punktem cache, przed `tail` — to, co zmienia się co krok i nie ma zostać w historii (tryb pulpitu: aktualny zrzut ekranu w pełnej rozdzielczości). */
+  tailParts?: (string | Media)[];
   /** Cache także historii: cache_control na ostatniej wiadomości (kolejna tura czyta prefiks z cache). */
   cacheHistory?: boolean;
   /** Myślenie przed odpowiedzią w tej turze; puste = ustawienie adaptera (`LlmConfig.chatThinking`). */
@@ -82,7 +84,7 @@ export interface LlmAdapter {
   caps?(slot: LlmSlotName): ModelCaps;
   /** Strumień tekstu (chat). Zwraca pełny tekst i stop_reason. */
   stream(system: string, history: Turn[], onDelta: (d: string) => void, opts?: StreamOptions): Promise<{ text: string; stopReason: string | null; usage: LlmUsage }>;
-  /** Jedna odpowiedź jako JSON (executor computer itp.). Rzuca, jak nie da się sparsować. */
+  /** Jedna odpowiedź jako JSON (decydent subagenta itp.). Rzuca, jak nie da się sparsować. */
   json<T = unknown>(system: string, history: Turn[], opts?: JsonOptions): Promise<{ value: T; raw: string; usage: LlmUsage }>;
 }
 
@@ -263,9 +265,10 @@ export function toMessages(history: Turn[], opts: StreamOptions): Anthropic.Mess
     const blocks = last.content as (Anthropic.TextBlockParam | Anthropic.ImageBlockParam)[];
     blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: { type: "ephemeral" } };
   }
-  if (opts.tail) {
-    if (last && last.role === "user") (last.content as Anthropic.TextBlockParam[]).push({ type: "text", text: opts.tail });
-    else msgs.push({ role: "user", content: [{ type: "text", text: opts.tail }] });
+  const extra = [...(opts.tailParts ?? []), ...(opts.tail ? [opts.tail] : [])].filter((p) => typeof p !== "string" || p.trim()).map((p) => (typeof p === "string" ? { type: "text" as const, text: p } : mediaBlock(p)));
+  if (extra.length) {
+    if (last && last.role === "user") (last.content as Anthropic.ContentBlockParam[]).push(...extra);
+    else msgs.push({ role: "user", content: extra });
   }
   return msgs;
 }
@@ -306,8 +309,8 @@ export function extractJson<T = unknown>(raw: string): T {
 }
 
 /**
- * --mock: skrypt bez API. Każde pytanie z "?" / "szukaj" / "sprawdź" → web.query; "zbadaj"/"ustal" → subagent <web>; "wejdź"/"otwórz"/"komputer" → computer.run;
- * "zrozum"/"przygotuj"/"zaplanuj" → <understand />; "plan"/"i potem" → plan (search → computer). Po <nativeresult> → podsumowuje. Delty słowo po słowie, żeby TTS/UI dostały strumień.
+ * --mock: skrypt bez API. „wejdź na pulpit” → desktop.enter (z „zapytaj” — confirm), po nim desktop.exit. Każde pytanie z "?" / "szukaj" / "sprawdź" → web.query; "zbadaj"/"ustal" → subagent <web>; ;
+ * "zrozum"/"przygotuj"/"zaplanuj" → <understand />; "plan"/"i potem" → plan (dwa wyszukiwania, drugie po pierwszym). Po <nativeresult> → podsumowuje. Delty słowo po słowie, żeby TTS/UI dostały strumień.
  */
 function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<LlmAdapter, "stream" | "json"> {
   return {
@@ -318,16 +321,21 @@ function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<
         // tura usera może być sklejona z wypowiedziami innych simów („@x: …”) — mock patrzy na ostatni akapit
         const last = whole.includes("<nativeresult") ? whole : (whole.split(/\n\n+/).pop() ?? whole).replace(/^@[a-z0-9-]+:\s*/i, "").replace(/@[a-z0-9-]+\.[a-z]+/gi, "").trim();
         let text: string;
-        if (last.includes("<nativeresult")) {
+        if (/name="desktop\.enter"[^>]*ok="true"/.test(last)) {
+          text = `Jestem na pulpicie i widzę ekran. W trybie testowym nic nie klikam — wracam.\n<nativeapi>\n  <desktop.exit/>\n</nativeapi>`;
+        } else if (/name="desktop\.exit"/.test(last)) {
+          text = "Wróciłam z pulpitu do rozmowy.";
+        } else if (last.includes("<nativeresult")) {
           const mem = /name="memory\.search"[^>]*>\s*([\s\S]{0,300})/.exec(last);
-          const m = /name="computer\.run"[^>]*>\s*([\s\S]{0,220})/.exec(last);
           const und = /name="understand"[^>]*status="([a-z_]+)"[^>]*>([\s\S]*?)<\/nativeresult>/.exec(last);
           const line = (k: string) => (und ? new RegExp(`^${k}:\\s*(.+)$`, "m").exec(und[2])?.[1] : undefined);
           const ask = und ? /PYTANIA DO USERA:\n- (.+)/.exec(und[2])?.[1] : undefined;
-          text = und ? (und[1] === "ready" ? `Rozumiem tak: ${line("INTERPRETACJA") ?? "jasne"}. W trybie testowym na tym kończę.` : `Zanim zacznę: ${ask ?? "co dokładnie mam zrobić?"}`) : mem ? `Pamiętam: ${mem[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)}` : m ? `Zrobione. ${m[1].split("\n")[0].trim()} Pytaj dalej.` : "Mam. Z tego, co znalazłem, wynika, że to tryb testowy, więc nic prawdziwego nie wiem, ale strumień działa jak trzeba.";
+          text = und ? (und[1] === "ready" ? `Rozumiem tak: ${line("INTERPRETACJA") ?? "jasne"}. W trybie testowym na tym kończę.` : `Zanim zacznę: ${ask ?? "co dokładnie mam zrobić?"}`) : mem ? `Pamiętam: ${mem[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)}` : "Mam. Z tego, co znalazłem, wynika, że to tryb testowy, więc nic prawdziwego nie wiem, ale strumień działa jak trzeba.";
         } else if (/ostatnio|wcześniej|pamiętasz|mówiliśmy|rozmawialiśmy/i.test(last)) {
           const q = last.replace(/[?.!,]/g, "").replace(/\b(pamiętasz|ostatnio|wcześniej|mówiliśmy|rozmawialiśmy|o|co|jak)\b/gi, "").trim().slice(0, 60);
           text = `Chwila, przypomnę sobie.\n<nativeapi>\n  <memory.search>${q}</memory.search>\n</nativeapi>`;
+        } else if (/wejdź na pulpit|wejdz na pulpit/i.test(last)) {
+          text = `Przechodzę na pulpit.\n<nativeapi>\n  <desktop.enter${/zapytaj|potwierd/i.test(last) ? ' confirm="true"' : ""}/>\n</nativeapi>`;
         } else if (/zapamiętaj jak|zapamietaj jak|następnym razem/i.test(last)) {
           text = `Jasne, zapisuję to sobie jako workflow.\n<nativeapi>\n  <skill.save name="mock-workflow" description="skill testowy z mocka">1. Wejdź na stronę.\n2. Kliknij to, co trzeba.\n3. Przed wysłaniem zapytaj Kacpra.</skill.save>\n</nativeapi>`;
         } else if (/zrozum|przygotuj|zaplanuj|ogarnij/i.test(last)) {
@@ -339,9 +347,7 @@ function mockLlm(over: Partial<Pick<LlmAdapter, "stream" | "json">> = {}): Pick<
           text = `Jasne, zbadam to porządnie.\n<nativeapi>\n  <web>${q}\n    <req>podana konkretna odpowiedź</req>\n    <req>podane źródło</req>\n    <data id="wynik">odpowiedź w jednym zdaniu</data>\n  </web>\n</nativeapi>`;
         } else if (/plan|potem|a następnie/i.test(last)) {
           const q = last.replace(/[?.!]/g, "").trim().slice(0, 60) || "qwe";
-          text = `Dobra, najpierw poszukam, potem wejdę na stronę.\n<nativeapi>\n  <plan>\n    <web.query id="s1">${q}</web.query>\n    <computer.run id="c1" after="s1">Otwórz pierwszy znaleziony adres i powiedz, co jest na stronie.</computer.run>\n  </plan>\n</nativeapi>`;
-        } else if (/wejdź|otwórz|komputer|kliknij|zaloguj|przeglądark/i.test(last)) {
-          text = `Jasne, biorę komputer.\n<nativeapi>\n  <computer.run>${last.trim()}</computer.run>\n</nativeapi>`;
+          text = `Dobra, najpierw poszukam, potem doczytam.\n<nativeapi>\n  <plan>\n    <web.query id="s1">${q}</web.query>\n    <web.query id="s2" after="s1">${q} szczegóły</web.query>\n  </plan>\n</nativeapi>`;
         } else if (/\?|szukaj|sprawd|co to|kto to|ile/i.test(last)) {
           const q = last.replace(/[?.!]/g, "").trim().slice(0, 60) || "qwe";
           text = `Spoko, zaraz sprawdzę ${q.toLowerCase()}, chwila.\n<nativeapi>\n  <web.query>${q}</web.query>\n</nativeapi>`;

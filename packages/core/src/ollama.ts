@@ -125,7 +125,7 @@ export class OllamaClient {
 
   async stream(model: string, system: string, history: Turn[], onDelta: (d: string) => void, opts: StreamOptions = {}): Promise<{ text: string; stopReason: string | null; usage: LlmUsage }> {
     const o = await this.options(model, opts.maxTokens ?? 1200, opts.stopSequences);
-    const messages = toOllamaMessages([system, opts.systemExtra].filter(Boolean).join("\n\n"), history, opts.tail);
+    const messages = toOllamaMessages([system, opts.systemExtra].filter(Boolean).join("\n\n"), history, opts.tail, opts.tailParts);
     const r = await this.post("/api/chat", { model, messages, stream: true, ...o.think, options: o.options }, opts.signal);
     if (!r.ok || !r.body) throw new Error(`ollama ${model}: ${r.status} ${await r.text().catch(() => "")}`);
     let text = "";
@@ -165,7 +165,7 @@ export class OllamaClient {
 const t2s = (t: Turn) => t.content;
 
 /** Historia → wiadomości Ollamy: tekst sklejony, obrazy w `images` (base64). PDF-ów Ollama nie czyta — zostaje notka. */
-export function toOllamaMessages(system: string, history: Turn[], tail?: string) {
+export function toOllamaMessages(system: string, history: Turn[], tail?: string, tailParts: (string | Media)[] = []) {
   const msgs: { role: string; content: string; images?: string[] }[] = [{ role: "system", content: system }];
   for (const t of history) {
     const parts = t.parts?.length ? t.parts : [t.content];
@@ -179,10 +179,13 @@ export function toOllamaMessages(system: string, history: Turn[], tail?: string)
     }
     msgs.push({ role: t.role, content: text.join("\n\n"), ...(images.length ? { images } : {}) });
   }
-  if (tail) {
-    const last = msgs[msgs.length - 1];
-    if (last && last.role === "user") last.content += "\n\n" + tail;
-    else msgs.push({ role: "user", content: tail });
+  const tailText = [...tailParts.filter((p): p is string => typeof p === "string" && !!p.trim()), ...(tail ? [tail] : [])].join("\n\n");
+  const tailImages = tailParts.flatMap((p) => (typeof p !== "string" && p.kind === "image" ? [p.data.toString("base64")] : []));
+  if (tailText || tailImages.length) {
+    let last = msgs[msgs.length - 1];
+    if (!last || last.role !== "user") msgs.push((last = { role: "user", content: "" }));
+    last.content = [last.content, tailText].filter(Boolean).join("\n\n");
+    if (tailImages.length) last.images = [...(last.images ?? []), ...tailImages];
   }
   return msgs;
 }
