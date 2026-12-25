@@ -75,8 +75,7 @@ function reduce(t, m) {
 
 // ───────── widoki ─────────
 /** Powrót do apki: zawsze ten sam znak i podpis (ikona okna + „Apka”), żeby nie mylił się z „otwórz link”. */
-const KEYS_APP = '<span class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>W</kbd></span>'; // klawisze jak w menu apki (.keys z app.css)
-const backHtml = (cls = '', keys = false) => `<button class="wback${cls}" data-act="open" title="Wróć do apki, do tej rozmowy (⌘⇧W)">${icon('app-window', 15)}Apka${keys ? KEYS_APP : ''}</button>`;
+const backHtml = (cls = '') => `<button class="wback${cls}" data-act="open" title="Wróć do apki, do tej rozmowy (⌘⇧W)">${icon('app-window', 15)}Apka</button>`;
 /** Nagłówek karty = uchwyt do przeciągania. Przyciski: zwiń do kropki · wróć do apki (widget znika, okno wraca na tym zadaniu). */
 function headHtml(task, sub, s) {
   return `<div class="whead" data-drag><span data-av></span>
@@ -121,13 +120,13 @@ const VIEWS = {
     const c = t && botOf(t.bot)?.look?.color;
     const b = badge();
     const tip = { waiting: 'czeka na Ciebie', error: 'błąd — kliknij, żeby zobaczyć', call: 'ktoś Cię woła', paused: 'wstrzymane', working: 'pracuje' }[b] || 'polecenie (⌥Space)';
-    return `<div class="wdotwrap">${backHtml(' wpill', true)}<button class="wdot${t ? ' wdot--sim' : ''}" data-drag data-act="${t || W.error ? 'expand' : 'command'}" data-badge="${b}" title="simbot — ${tip} · przeciągnij, żeby przesunąć · prawy klik: menu" style="${c ? `--c:${esc(c)}` : ''}">${t ? '<span data-av></span>' : '<span data-logo></span>'}${t?.state === 'running' || t?.state === 'queued' ? '<i class="wdot__ring"></i>' : ''}<i class="wdot__badge"></i></button></div>`;
+    return `<div class="wdotwrap">${backHtml(' wpill')}<button class="wdot${t ? ' wdot--sim' : ''}" data-drag data-act="${t || W.error ? 'expand' : 'command'}" data-badge="${b}" title="simbot — ${tip} · przeciągnij, żeby przesunąć · prawy klik: menu" style="${c ? `--c:${esc(c)}` : ''}">${t ? '<span data-av></span>' : '<span data-logo></span>'}${t?.state === 'running' || t?.state === 'queued' ? '<i class="wdot__ring"></i>' : ''}<i class="wdot__badge"></i></button></div>`;
   },
   command() {
     const target = W.target || lead();
     const others = W.members.length > 1;
     return `<div class="wcard wcard--cmd"><div class="wcmd" data-drag><span data-logo></span><div class="wedit"><textarea id="cmd" rows="1" placeholder="Co zrobić? Enter wysyła" spellcheck="false"></textarea></div>${W.session ? `<button class="ib${W.voice ? ' on' : ''}" data-act="voice" title="${W.voice ? 'Zakończ głos' : 'Głos: mów do sima, on widzi ekran'}">${icon('mic', 16)}</button>` : ''}<button class="wsend" data-act="send" title="Wyślij (Enter)" disabled>${icon('arrow-up', 18)}</button></div>
-      <div class="wchips">${others ? `<button class="wchip" data-act="target" title="Zmień sima"><span data-chipav></span>@${esc(target)}</button>` : `<span class="wchip"><span data-chipav></span>@${esc(target)}</span>`}${W.session ? '' : '<span class="wchip">nowa rozmowa</span>'}<span class="wchip" title="Tryb pulpitu: sim dostaje zrzut ekranu przed każdym krokiem i może na nim działać">${icon('app-window', 14)}widzi ekran</span><span class="wsp"></span>${backHtml('', true)}</div></div>`;
+      <div class="wchips">${others ? `<button class="wchip" data-act="target" title="Zmień sima"><span data-chipav></span>@${esc(target)}</button>` : `<span class="wchip"><span data-chipav></span>@${esc(target)}</span>`}${W.session ? '' : '<span class="wchip">nowa rozmowa</span>'}<span class="wchip" title="Tryb pulpitu: sim dostaje zrzut ekranu przed każdym krokiem i może na nim działać">${icon('app-window', 14)}widzi ekran</span><span class="wsp"></span>${backHtml()}</div></div>`;
   },
   working() {
     const t = W.task;
@@ -162,7 +161,7 @@ const VIEWS = {
   done() {
     const d = W.done || {};
     return `<div class="wcard wcard--done${d.bad ? ' bad' : ''}"><div class="wdone__top" data-drag><span data-av></span><div class="wdone"><div class="wdone__t">${esc(d.title || 'Gotowe')}</div>${d.text ? `<div class="wdone__p">${esc(d.text)}</div>` : ''}${d.sticky ? '' : '<div class="wdone__hint" data-hint>zwija się za chwilę · najedź, żeby zatrzymać</div>'}</div><button class="ib" data-act="collapse" title="Zwiń do kropki (Esc)">${icon('minimize-2', 15)}</button></div>
-      <div class="wbtns"><button class="btn" data-act="command">Następne polecenie</button><button class="btn btn--primary" data-act="open">${icon('app-window', 15)}Otwórz w apce${KEYS_APP}</button></div></div>`;
+      <div class="wbtns"><button class="btn" data-act="command">Następne polecenie</button><button class="btn btn--primary" data-act="open">${icon('app-window', 15)}Otwórz w apce</button></div></div>`;
   },
 };
 
@@ -215,9 +214,12 @@ function render(enter = false) {
   root.querySelectorAll('[data-av]').forEach(el => el.replaceWith(avatar(W.view === 'done' ? W.done?.bot : t?.bot || lead(), W.view === 'compact' ? 34 : 36, avState)));
   root.querySelectorAll('[data-chipav]').forEach(el => el.replaceWith(avatar(W.target || lead(), 16)));
   root.querySelectorAll('[data-otherav]').forEach(el => el.replaceWith(avatar(el.getAttribute('data-otherav'), 18, 'working')));
-  if (enter) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
+  // wejście gra tylko przy zmianie kształtu; zwykła przebudowa (np. głos przejął mikrofon chwilę po pokazaniu) wstawia nowe
+  // dzieci, a z klasą `enter` animacja ruszyłaby od nowa — karta „pojawiała się” drugi raz
+  root.classList.remove('enter');
+  if (enter) { void root.offsetWidth; root.classList.add('enter'); }
   if (W.view === 'command') { wireCommand(); if (keep) { const ta = root.querySelector('#cmd'); ta.value = keep.v; ta.dispatchEvent(new Event('input')); if (keep.f) ta.focus(); } }
-  else V.wave && V.wave.stop();
+  else { V.wave && V.wave.stop(); V.waveOn = false; }
   wireCode();
   fit();
 }
@@ -358,12 +360,14 @@ function wireCommand() {
     const on = voiceLive() && !ta.value;
     ta.placeholder = on ? '' : 'Co zrobić? Enter wysyła';
     ta.classList.toggle('is-wave', on);
-    if (!on) { V.waveEl && V.waveEl.remove(); V.wave && V.wave.stop(); return; }
+    if (!on) { V.waveEl && V.waveEl.remove(); V.wave && V.wave.stop(); V.waveOn = false; return; }
+    // przenikanie tylko przy przejściu „nie było → jest”; przebudowa karty wpina to samo płótno od nowa i bez tego falka mrugała drugi raz
+    const fresh = !V.waveOn; V.waveOn = true;
     if (!V.waveEl) {
       V.waveEl = document.createElement('canvas'); V.waveEl.className = 'wwave';
       V.wave = createWave(V.waveEl, { getState: () => W.chatState, getLevel: st => (st === 'speaking' ? (V.player ? V.player.level() : 0) : V.level * 6), getColor: () => botOf(W.target || lead())?.look?.color || '' });
     }
-    ta.parentElement.append(V.waveEl); V.wave.start();
+    V.waveEl.classList.toggle('is-in', fresh); ta.parentElement.append(V.waveEl); V.wave.start();
   };
   ta.addEventListener('input', wave); wave();
   ta.addEventListener('input', size);

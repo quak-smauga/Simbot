@@ -263,7 +263,7 @@ body[data-nav="open"] .nav { transform: none; }
 
 /* scena — głos z kilkoma simami: kafelek na sima, kropka mała w rogu (żywa tylko, gdy mikrofon słucha) */
 .voice.multi:not(.full) { height: 268px; }
-.voice.full.multi { display: grid; } /* ogólne .full (karty zadań) robi z panelu flex — scena potrzebuje siatki panelu */
+.voice.full { display: grid; } /* ogólne .full (karty zadań) robi z panelu flex — panel głosu potrzebuje siatki: pasek z „zmniejsz” u góry, także przy jednym simie */
 .voice.multi canvas { grid-row: auto; position: absolute; right: 12px; bottom: 10px; width: 64px; height: 64px; filter: none; opacity: 0.28; transition: opacity 0.4s; z-index: 1; }
 .voice.multi[data-state="listening"] canvas { opacity: 1; }
 .voice.full.multi canvas { right: 24px; bottom: 24px; width: 96px; height: 96px; }

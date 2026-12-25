@@ -43,7 +43,7 @@ Pokazanie jednego okna chowa drugie (`showMain()` woła `hideWidget()`, `showWid
 | apka: **przycisk widgetu** (ikona przy strzałce wysyłki) albo `⌘↵`, z treścią | wysyła wiadomość jak zwykle i chowa okno | widget od razu na karcie „pracuje” w tej rozmowie |
 | apka: to samo przy pustym polu | chowa okno | sim pracuje → karta „pracuje”; spoczynek → pole polecenia w widgecie |
 | apka: zamknięcie okna (`⌘W`, czerwone światło) | chowa okno, runtime pracuje dalej | nic na ekranie; zostaje ikona w pasku menu i Dock (klik otwiera apkę) |
-| widget: **„Apka”** w nagłówku karty, w polu polecenia i przy kropce (po najechaniu), **„Otwórz w apce ⌘⇧W”** przy wyniku | `openMain(sessionId, taskId)` | apka na tej rozmowie, widget znika; zadanie w panelu bocznym tylko, gdy jeszcze trwa albo nie wyszło |
+| widget: **„Apka”** w nagłówku karty, w polu polecenia i przy kropce (po najechaniu), **„Otwórz w apce”** przy wyniku | `openMain(sessionId, taskId)` | apka na tej rozmowie, widget znika; zadanie w panelu bocznym tylko, gdy jeszcze trwa albo nie wyszło |
 | sim: `<desktop.enter/>` / `<desktop.exit/>` | event `desktop.mode` | apka → widget na karcie „pracuje” / widget → apka ([szczegóły](/capabilities/desktop/#desktopenter--desktopexit)) |
 | gdziekolwiek: `⌘⇧W`, tray, klik w Docku | przełączenie | apka ⇄ widget (Dock zawsze otwiera apkę) |
 | gdziekolwiek: `⌥Space` | polecenie w widgecie | apka się chowa |

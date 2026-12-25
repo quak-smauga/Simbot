@@ -30,12 +30,10 @@ body.wbody[data-side="right"] { display: flex; justify-content: flex-end; }
 .w[data-side="left"] .wdotwrap { flex-direction: row-reverse; }
 .wback { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; border-radius: 9px; background: var(--soft); color: var(--ink-2); font-size: 13px; font-weight: 600; flex: none; white-space: nowrap; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .wback:hover { background: var(--soft-2); color: var(--ink); }
-.wback .keys, .wbtns .keys { margin-left: 4px; gap: 2px; }
-.wback .keys kbd, .wbtns .keys kbd { min-width: 19px; height: 19px; padding: 0 4px; border-radius: 5px; font-size: 11.5px; }
-.wbtns .btn--primary .keys kbd { background: color-mix(in srgb, var(--bg) 16%, transparent); color: inherit; }
 /* pole polecenia przy włączonym głosie: słupki nad pustym polem (wave.js); fokus zostaje w polu, więc pisanie działa od razu */
 .wedit { flex: 1; min-width: 0; position: relative; display: flex; }
-.wwave { position: absolute; left: 0; right: 0; top: 1px; width: 100%; height: 36px; pointer-events: none; animation: w-fade var(--pop) var(--ease); }
+.wwave { position: absolute; left: 0; right: 0; top: 1px; width: 100%; height: 36px; pointer-events: none; }
+.wwave.is-in { animation: w-fade var(--pop) var(--ease); }
 .wcmd textarea.is-wave { caret-color: transparent; }
 .wcmd .ib.on { position: relative; }
 .wcmd .ib.on::after { content: ''; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 1.5px solid var(--q-green); opacity: 0.5; animation: w-mic 1.3s ease-in-out infinite; pointer-events: none; }
