@@ -29,7 +29,7 @@ flowchart LR
 | Chat server | `127.0.0.1:QWE_CHAT_PORT` | tylko ten komputer — bez zmian |
 | Serwer kamery | `0.0.0.0:QWE_CAM_PORT` (domyślnie `3443`), HTTPS | telefon w sieci lokalnej, **tylko z tokenem** |
 
-Serwer kamery wstaje dopiero po włączeniu kamery w UI (menu ⋯ → „Kamera z telefonu”) i gaśnie po wyłączeniu albo z chat serverem. Obsługuje wyłącznie:
+Serwer kamery wstaje dopiero po włączeniu kamery w UI (menu przy imieniu → Kamera) i gaśnie po wyłączeniu albo z chat serverem. Obsługuje wyłącznie:
 
 | Metoda | Ścieżka | Opis |
 |---|---|---|

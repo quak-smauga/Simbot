@@ -7,6 +7,31 @@ sidebar:
 
 Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: nowy proces, nowy kanał, zmiana kontraktu, nowa capability, nowy event w katalogu. Najnowsze na górze.
 
+## 2026-12-25 — serwery MCP: nowy widok i sprawdzanie, czy żyją
+
+- `POST /api/mcp/check` (chat i agent): `ping` połączonych serwerów HTTP. Woła go tylko otwarta zakładka ustawień, co 10 s.
+- Serwer HTTP, który padł w trakcie wywołania, dostaje stan `error`, a wynik narzędzia `status="unavailable"`. Wcześniej zostawał „połączony”.
+- `denied` w stanie serwera (HTTP 401/403); `tools[].params` w `GET /api/mcp` to teraz obiekty z typem i opisem, nie same nazwy (`tools[].required` usunięte).
+- `PUT /api/mcp/:name` z samym `sims` zmienia dostęp bez łączenia od nowa.
+- Zakładka „Serwery MCP”: lista z włącznikiem, strona serwera i formularz w tym samym oknie zamiast drugiego okna.
+
+## 2026-12-25 — zamknięcie okna nie otwiera widgetu
+
+- Czerwona kropka i `⌘W` tylko chowają okno główne; runtime pracuje dalej, zostaje pasek menu i Dock. Nowy tryb `hidden` w `qwe:mode`: schowana apka zwalnia mikrofon i głośnik.
+
+## 2026-12-25 — serwery MCP łączą się w tle
+
+- `PUT /api/mcp/:name` i `POST /api/mcp/:name/reconnect` odpowiadają od razu stanem `connecting`; wynik przez `mcp.status`. Wcześniej żądanie (i okno w UI) czekało na agenta i handshake.
+- Agent porzuca próbę połączenia, gdy serwer zmieni się albo zniknie w jej trakcie.
+- Nowy `test-mcp.mjs`: serwer HTTP z opóźnieniem (`--wolno`) i tokenem (`--token`).
+
+## 2026-12-25 — okno ustawień i szukanie ⌘K
+
+- Strony „Workflowy” i „Serwery MCP” oraz okna profilu, kamery i kluczy są teraz zakładkami jednego okna ustawień (`settings.js`). `#mcp` i `#workflows` dalej działają — otwierają zakładkę. Wspólna pamięć o userze przeszła z profilu do zakładki „Wiedza”.
+- Pole „Szukaj rozmowy” zastąpiła paleta ⌘K (`search.js`); `qwe:find` otwiera ją zamiast pokazywać pole.
+- Motyw „jak w systemie”: IPC `app:theme` przyjmuje też `system`; nowy klucz `qwe.themePref`, `qwe.theme` trzyma motyw wynikowy.
+- Sima ma swoją kartę (`#sim/sima`), bez usuwania.
+
 ## 2026-12-24 — ruch względny, przeciąganie po punktach i `desktop.hold` (gry, rysowanie)
 
 - `desktop.drag` przyjmuje teraz `points` (2–200 punktów, jedno pociągnięcie — także rysowanie łamanej); stare `x`, `y`, `to_x`, `to_y` usunięte. Helper: komenda `trace`.

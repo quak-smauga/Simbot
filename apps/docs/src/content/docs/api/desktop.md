@@ -33,7 +33,7 @@ Jedyny most UI ↔ Electron, wyłącznie dla operacji desktopowych; dane i tak i
 | `toDesktop(sessionId, working)` | `app:to-desktop` | apka → widget: okno główne się chowa. `working: true` = w tej rozmowie właśnie poszło polecenie (widget pokazuje pracę), inaczej widget otwiera pole polecenia. Przyjmowane tylko z okna głównego |
 | `openMain(sessionId, taskId)` | `app:open-main` | widget → apka: okno główne na tej rozmowie i zadaniu, widget znika |
 | `stopAll()` | `app:stop-all` | anuluj wszystkie aktywne zadania |
-| `setTheme(t)` | `app:theme` | motyw UI → `nativeTheme` (vibrancy) |
+| `setTheme(t)` | `app:theme` | motyw UI (`light` \| `dark` \| `system`) → `nativeTheme` (vibrancy); `system` = motyw macOS |
 | `resize(w, h)` | `widget:resize` | rozmiar treści widgetu |
 | `focus()` / `release()` / `hide()` | `widget:focus` / `release` / `hide` | fokus i chowanie widgetu |
 | `menu()` | `widget:menu` | menu kontekstowe (jak tray) |
@@ -47,7 +47,7 @@ Jedyny most UI ↔ Electron, wyłącznie dla operacji desktopowych; dane i tak i
 
 Kanały `widget:*` main przyjmuje **tylko z okna widgetu** (`fromWidget(e)`), a `secrets:*` i `perms:*` **tylko z okna głównego** (`fromMain(e)`).
 
-Kanały main → UI (`on`): `qwe:session`, `qwe:command`, `qwe:open-session`, `qwe:new`, `qwe:find`, `qwe:stopped`, `qwe:collapse`, `qwe:attention`, `qwe:mode` (`{ mode: "app" | "widget" }` — do obu okien przy każdym przełączeniu i po załadowaniu strony: mikrofon i głośnik trzyma tylko okno na ekranie), `qwe:desktop` (`{ sessionId, working }` — do widgetu po `toDesktop`), `qwe:keys` (otwórz „Klucze API”). Inne nazwy są ignorowane.
+Kanały main → UI (`on`): `qwe:session`, `qwe:command`, `qwe:open-session`, `qwe:new`, `qwe:find`, `qwe:stopped`, `qwe:collapse`, `qwe:attention`, `qwe:mode` (`{ mode: "app" | "widget" | "hidden" }` — do obu okien przy każdym przełączeniu i po załadowaniu strony: mikrofon i głośnik trzyma tylko okno na ekranie; `hidden` = okno apki zamknięte, widget schowany), `qwe:desktop` (`{ sessionId, working }` — do widgetu po `toDesktop`), `qwe:keys` (otwórz ustawienia na „Klucze API”), `qwe:find` otwiera paletę szukania. Inne nazwy są ignorowane.
 
 ## Desktop bridge
 

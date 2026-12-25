@@ -79,6 +79,8 @@ export interface McpServerStatus {
   transport: "stdio" | "http";
   state: McpState;
   error?: string;
+  /** Serwer odrzucił autoryzację (HTTP 401/403) — do poprawy token, nie adres. */
+  denied?: boolean;
   tools: number;
   resources: number;
   prompts: number;

@@ -57,10 +57,11 @@ Tylko z własnego UI: `Host` lokalny, `Origin` (jeśli jest) równy `Host` — i
 
 | Metoda | Ścieżka | Body | Opis |
 |---|---|---|---|
-| `GET` | `/api/mcp` | — | `{ servers[], agent }`. Serwer: `name`, `transport`, `config` (wartości `env`/`headers` zamaskowane), `state` (`connected` · `connecting` · `error` · `disabled` · `idle` · `sleeping` = agent śpi), `error`, `serverInfo`, `instructions`, `tools[]`, `resources[]`, `prompts[]`, `sims[]`. Nie budzi agenta. |
-| `PUT` | `/api/mcp/:name` | `{ config, sims? }` | dodaje / zmienia serwer, zapisuje `data/mcp.json`, budzi agenta i łączy → `{ server, agent }`. `sims` ustawia `capabilities.mcp` w manifestach. Maska w `env`/`headers` = bez zmian. |
+| `GET` | `/api/mcp` | — | `{ servers[], agent }`. Serwer: `name`, `transport`, `config` (wartości `env`/`headers` zamaskowane), `state` (`connected` · `connecting` · `error` · `disabled` · `idle` · `sleeping` = agent śpi), `error`, `denied` (HTTP 401/403), `serverInfo`, `instructions`, `tools[]` (`params[]`: `name`, `type`, `enum`, `description`, `required`), `resources[]`, `prompts[]`, `sims[]`. Nie budzi agenta. |
+| `POST` | `/api/mcp/check` | — | jak `GET`, ale agent najpierw sprawdza `ping`-iem połączone serwery HTTP. UI woła to tylko przy otwartej zakładce. Nie budzi agenta. |
+| `PUT` | `/api/mcp/:name` | `{ config?, sims? }` | dodaje / zmienia serwer, zapisuje `data/mcp.json`, odpowiada od razu → `{ server, agent }` ze stanem `connecting`; agent budzi się i łączy w tle (wynik: WS `mcp.status`). `sims` ustawia `capabilities.mcp` w manifestach; samo `{ sims }` zmienia tylko dostęp, bez łączenia (404, gdy nie ma serwera). Maska w `env`/`headers` = bez zmian. |
 | `DELETE` | `/api/mcp/:name` | — | usuwa serwer z konfiguracji i z manifestów simów |
-| `POST` | `/api/mcp/:name/reconnect` | — | zamyka i łączy od nowa → `{ server, agent }` |
+| `POST` | `/api/mcp/:name/reconnect` | — | zamyka i łączy od nowa w tle → `{ server, agent }` ze stanem `connecting` |
 
 `PATCH /api/bots/:name` przyjmuje też `mcp: string[]` (serwery sima).
 

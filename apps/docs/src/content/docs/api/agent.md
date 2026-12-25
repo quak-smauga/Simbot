@@ -63,8 +63,9 @@ Payload każdego zdarzenia SSE to [`AgentEvent`](/events/). Chat trzyma **jedno*
 
 | Metoda | Ścieżka | Opis |
 |---|---|---|
-| `GET` | `/api/mcp` | `{ servers: McpServerStatus[] }` — `name`, `transport`, `state`, `error`, liczba narzędzi / zasobów / promptów |
+| `GET` | `/api/mcp` | `{ servers: McpServerStatus[] }` — `name`, `transport`, `state`, `error`, `denied`, liczba narzędzi / zasobów / promptów |
 | `POST` | `/api/mcp/reload` | czyta `data/mcp.json` od nowa: łączy nowe i zmienione, zamyka usunięte; czeka na wynik połączeń |
+| `POST` | `/api/mcp/check` | `ping` do połączonych serwerów HTTP; martwy → `error` (i event `mcp.catalog`). Zwraca `{ servers }` |
 | `POST` | `/api/mcp/:name/reconnect` | jeden serwer od nowa; 404, gdy brak |
 
 Narzędzia `mcp.*` nie są w rejestrze capability — runtime pyta o nie menedżera (`dynamicTool`). Patrz [Serwery MCP](/capabilities/mcp/).

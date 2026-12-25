@@ -9,8 +9,8 @@ const OPTIONAL = ['ELEVENLABS_API_KEY', 'TAVILY_API_KEY', 'BRAVE_API_KEY'];
 /** Pokazać powitanie? Aplikacja desktopowa, bez --mock, a simy nie mają żadnego modelu (brak klucza i nie wybrano Ollamy). */
 export const needsWelcome = app => !!window.qwe?.secrets && !app.config.mock && app.config.llm === 'mock' && !localStorage.getItem(SKIP);
 
-/** mode: 'welcome' (kroki: klucz → uprawnienia, nie da się zamknąć) | 'keys' (sam formularz kluczy, z menu). */
-export async function keysDialog(app, { mode = 'keys' } = {}) {
+/** mode: 'welcome' (kroki: klucz → uprawnienia, nie da się zamknąć) | 'keys' (sam formularz kluczy). `host` = rysuj w zakładce ustawień zamiast w modalu. */
+export async function keysDialog(app, { mode = 'keys', host = null } = {}) {
   const st = await window.qwe.secrets.status();
   if (!st) return;
   const welcome = mode === 'welcome';
@@ -23,18 +23,17 @@ export async function keysDialog(app, { mode = 'keys' } = {}) {
       <small class="muted">${esc(k.hint || '')}${k.source === 'app' ? ` · <button type="button" class="linkbtn" data-rm="${name}">usuń</button>` : ''}</small></label>`;
   };
 
-  return modal((box, close) => {
+  const render = (box, close) => {
     const values = {};
     const keyStep = () => {
-      box.innerHTML = `<h3>${welcome ? 'Cześć! Tu Simbot.' : 'Klucze API'}</h3>
-        <p>${welcome ? 'Żeby simy mogły myśleć, potrzebują modelu. Wklej klucz Anthropic — resztę można dodać później.' : 'Klucze trzyma pęk kluczy macOS (zaszyfrowane), nie plik w repo. Po zapisie Simbot uruchomi się ponownie w tle.'}</p>
+      box.innerHTML = `${host ? '' : `<h3>Cześć! Tu Simbot.</h3>
+        <p>Żeby simy mogły myśleć, potrzebują modelu. Wklej klucz Anthropic — resztę można dodać później.</p>`}
         <div class="form">${row('ANTHROPIC_API_KEY')}
           <details class="keys__more"${OPTIONAL.some(n => keys[n].set) ? ' open' : ''}><summary>Głos i wyszukiwarka (opcjonalnie)</summary><div class="form">${OPTIONAL.map(row).join('')}</div></details></div>
         ${welcome ? '<p class="muted keys__alt">Masz modele lokalne w Ollamie? <button type="button" class="linkbtn" data-skip>Pomiń klucz</button> i wybierz model pod polem wiadomości.</p>' : ''}
-        <div class="modal__foot"><span class="muted" id="kErr"></span>${welcome ? '' : '<button class="btn" data-c>Anuluj</button>'}<button class="btn btn--primary" data-ok>${welcome ? 'Dalej' : 'Zapisz'}</button></div>`;
+        <div class="modal__foot"><span class="muted" id="kErr"></span><button class="btn btn--primary" data-ok>${welcome ? 'Dalej' : 'Zapisz'}</button></div>`;
       const err = box.querySelector('#kErr');
       const okBtn = box.querySelector('[data-ok]');
-      box.querySelector('[data-c]')?.addEventListener('click', () => close(undefined));
       box.querySelector('[data-skip]')?.addEventListener('click', () => { localStorage.setItem(SKIP, '1'); permStep(); });
       box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { values[b.dataset.rm] = ''; b.closest('small').textContent = 'zostanie usunięty po zapisie'; });
       box.querySelectorAll('input[data-k]').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') okBtn.click(); });
@@ -85,5 +84,7 @@ export async function keysDialog(app, { mode = 'keys' } = {}) {
     };
 
     keyStep();
-  }, { locked: welcome, wide: true });
+  };
+  if (host) { if (host.isConnected) render(host, () => host.isConnected && keysDialog(app, { host })); return; }
+  return modal(render, { locked: true, wide: true });
 }

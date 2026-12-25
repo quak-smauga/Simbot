@@ -23,6 +23,10 @@ export class McpError extends Error {
     super(message);
   }
 }
+/** Serwera nie ma pod adresem (sieć, proces padł) — połączenie jest martwe, w odróżnieniu od błędu, którym serwer odpowiedział. */
+export class McpUnreachable extends McpError {}
+/** HTTP 401/403. */
+export class McpDenied extends McpError {}
 /** Serwer HTTP zapomniał sesji (404) — trzeba zrobić initialize od nowa. */
 class SessionExpired extends Error {}
 
@@ -71,6 +75,11 @@ export class McpClient {
   }
   get alive(): boolean {
     return !this.closed && !!this.init && (this.transport === "http" || !!this.child);
+  }
+
+  /** Czeka na odpowiedź serwera — jednowątkowy serwer może wtedy nie odpowiedzieć na ping. */
+  get busy(): boolean {
+    return this.pending.size > 0;
   }
 
   // ───────── lifecycle ─────────
@@ -274,13 +283,13 @@ export class McpClient {
     } catch (e) {
       this.streams.delete(ac);
       const cause = ((e as Error).cause as { code?: string } | undefined)?.code;
-      throw new McpError(`serwer nie odpowiada pod ${this.o.config.url} (${cause ?? (e as Error).message})`);
+      throw new McpUnreachable(`serwer nie odpowiada pod ${this.o.config.url} (${cause ?? (e as Error).message})`);
     }
     if (!res.ok) {
       this.streams.delete(ac);
       const body = (await res.text().catch(() => "")).slice(0, 200);
       if (res.status === 404 && this.sessionId && msg.method !== "initialize") throw new SessionExpired("sesja wygasła");
-      if (res.status === 401 || res.status === 403) throw new McpError(`serwer odmówił dostępu (HTTP ${res.status}) — sprawdź nagłówki autoryzacji`);
+      if (res.status === 401 || res.status === 403) throw new McpDenied(`serwer odmówił dostępu (HTTP ${res.status}) — sprawdź nagłówki autoryzacji`);
       // błąd JSON-RPC w treści odpowiedzi HTTP 4xx
       try {
         const j = JSON.parse(body) as RpcMessage;

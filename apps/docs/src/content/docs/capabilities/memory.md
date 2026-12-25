@@ -19,7 +19,7 @@ Po każdym przebiegu — wiadomość usera plus cały łańcuch simów, który z
 - **o userze** → `settings["me.memory"]` — widzą je wszystkie simy,
 - **o pracy sima** → `agents/<sim>/memory.md` — tylko ten sim (`memory.enabled`, limit `memory.max`).
 
-Event `memory.saved { agent, scope: "user" | "sim", added[], removed[] }` → UI pokazuje, co doszło i co wyleciało. Obie listy można edytować w UI (strona sima, profil) i przez REST (`/api/me/memory`, `/api/bots/:name/memory`).
+Event `memory.saved { agent, scope: "user" | "sim", added[], removed[] }` → UI pokazuje, co doszło i co wyleciało. Obie listy można edytować w UI (strona sima, Ustawienia → Wiedza) i przez REST (`/api/me/memory`, `/api/bots/:name/memory`).
 
 Migawka pamięci jest częścią promptu systemowego i odświeża się po 5 minutach bezczynności (cache promptu i tak wygasł).
 

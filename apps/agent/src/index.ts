@@ -10,6 +10,7 @@
 //   GET  /api/screenshots/:id
 //   GET  /api/mcp                    stan serwerów MCP (połączenie, liczba narzędzi)
 //   POST /api/mcp/reload             czyta <data>/mcp.json od nowa i łączy (woła chat po zmianie w UI)
+//   POST /api/mcp/check              ping połączonych serwerów HTTP (otwarta zakładka ustawień)
 //   POST /api/mcp/:name/reconnect    zamyka i łączy jeden serwer od nowa
 //   GET/POST /api/llm                wybrane modele (rozmowa / zadania) — chat server wysyła po starcie agenta i przy każdej zmianie
 //   GET  /dashboard/                 podgląd na żywo (pulse rail)
@@ -139,6 +140,7 @@ r.post("/api/llm", async (q, res) => {
 });
 r.get("/api/mcp", (_q, res) => json(res, { servers: mcp.status() }));
 r.post("/api/mcp/reload", async (_q, res) => json(res, { servers: await mcp.reload() }));
+r.post("/api/mcp/check", async (_q, res) => json(res, { servers: await mcp.check() }));
 r.post("/api/mcp/:name/reconnect", async (q, res) => {
   const s = await mcp.reconnect(q.params.name);
   s ? json(res, { server: s }) : json(res, { error: `brak serwera MCP "${q.params.name}"` }, 404);

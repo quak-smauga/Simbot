@@ -1,4 +1,5 @@
 // DOM — drobiazgi wspólne dla modułów UI: $, esc, @wzmianki, czas, tytuł z emoji, modal, toast.
+import { icon } from './icons.js';
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const isDesktop = () => matchMedia('(min-width: 960px)').matches;
@@ -57,18 +58,25 @@ export function fillMarks(html, text, marks) {
   });
 }
 
-/** Modal: render(box) buduje treść, zwraca Promise z wynikiem (close(value)). `locked` = bez zamykania kliknięciem w tło. */
-export function modal(render, { locked = false, wide = false } = {}) {
+/** Skrót klawiszowy jako klawisze: keys('⌘', 'K'). */
+export const keys = (...k) => `<span class="keys" aria-hidden="true">${k.map(x => `<kbd>${esc(x)}</kbd>`).join('')}</span>`;
+
+/** Modal: render(box) buduje treść, zwraca Promise z wynikiem (close(value)). `locked` = bez zamykania kliknięciem w tło,
+ *  `cls` = wariant okna (set, pal), `closeBtn` = × w rogu, `focus: false` = nie wchodź w pierwsze pole. Modale mogą leżeć
+ *  jeden na drugim (edytor nad ustawieniami) — Esc zamyka tylko wierzchni. */
+export function modal(render, { locked = false, wide = false, cls = '', closeBtn = false, focus = true } = {}) {
   return new Promise(resolve => {
-    const m = document.createElement('div'); m.className = 'modal';
-    const box = document.createElement('div'); box.className = 'modal__box' + (wide ? ' wide' : '');
+    const m = document.createElement('div'); m.className = 'modal' + (cls ? ` modal--${cls}` : '');
+    const back = document.activeElement;
+    const box = document.createElement('div'); box.className = 'modal__box' + (wide ? ' wide' : '') + (cls ? ` ${cls}` : ''); box.tabIndex = -1; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
     m.append(box); document.body.append(m);
-    const close = v => { m.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
-    const onKey = e => { if (e.key === 'Escape' && !locked) close(undefined); };
+    const close = v => { m.remove(); document.removeEventListener('keydown', onKey); if (back?.isConnected && back !== document.body) back.focus({ preventScroll: true }); resolve(v); };
+    const onKey = e => { if (e.key === 'Escape' && !locked && !m.nextElementSibling?.matches('.modal') && !e.defaultPrevented) { e.preventDefault(); close(undefined); } };
     document.addEventListener('keydown', onKey);
     m.addEventListener('click', e => { if (e.target === m && !locked) close(undefined); });
     render(box, close);
-    setTimeout(() => box.querySelector('input,textarea,[autofocus]')?.focus(), 60);
+    if (closeBtn) { const x = document.createElement('button'); x.className = 'ib modal__x'; x.title = 'Zamknij'; x.setAttribute('aria-label', 'Zamknij'); x.innerHTML = icon('x'); x.onclick = () => close(undefined); box.append(x); }
+    if (focus) setTimeout(() => box.querySelector('input,textarea,[autofocus]')?.focus(), 60); else box.focus({ preventScroll: true });
   });
 }
 

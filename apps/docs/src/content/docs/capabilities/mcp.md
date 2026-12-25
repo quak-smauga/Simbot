@@ -14,6 +14,7 @@ sources:
   - apps/chat/src/mcp.ts
   - apps/chat/src/bots.ts
   - robot-mcp.mjs
+  - test-mcp.mjs
   - apps/chat/public/ui/mcp.js
 ---
 
@@ -43,6 +44,10 @@ flowchart LR
 - **Agent** (`McpManager` z `@qwe/mcp`) trzyma połączenia. Jeden klient na serwer, połączenie żyje między zadaniami, więc serwer stdio zachowuje swój stan. Przy zamknięciu agenta podprocesy są zamykane.
 - **Chat** nie łączy się z serwerami. Pisze konfigurację, prosi agenta o `reload` i buduje sekcję promptu z katalogu na dysku — dzięki temu sim zna narzędzia, zanim agent wstanie.
 - Agent łączy serwery w tle przy starcie. Pierwsze wywołanie narzędzia czeka na swoje połączenie; zerwane połączenie jest wznawiane przy następnym wywołaniu.
+- **Zapis nie czeka na połączenie.** `PUT` i `reconnect` w chacie odpowiadają od razu stanem `connecting`; wynik przychodzi przez WS lobby (`mcp.status`) i `GET /api/mcp`. Agent ma 15 s na handshake. Gdy agent w ogóle nie wstanie, serwer ma stan `error` z tym powodem.
+- **Czy serwer HTTP nadal żyje**, sprawdza tylko otwarta zakładka ustawień: co 10 s `POST /api/mcp/check`, a agent wysyła `ping` do połączonych serwerów HTTP (limit 4 s; serwer zajęty wywołaniem jest pomijany). W tle nikt nie odpytuje. Koniec procesu stdio agent widzi od razu.
+- Gdy serwer HTTP padnie w trakcie rozmowy, wywołanie wraca jako `unavailable` z powodem, a serwer dostaje stan `error`; następne wywołanie próbuje połączyć od nowa.
+- Zmiana, usunięcie albo ponowne łączenie serwera w trakcie łączenia porzuca starą próbę: jej klient jest zamykany, a wynik nie nadpisuje nowszego stanu.
 
 ## Konfiguracja: `data/mcp.json`
 
@@ -76,7 +81,7 @@ capabilities:
   mcp: [kwak]
 ```
 
-Ustawia się to w edytorze serwera („simy z dostępem”) albo na stronie sima. Sprawdza to agent przy każdym wywołaniu (czyta manifest na świeżo) — sim bez dostępu dostaje wynik `status="forbidden"`.
+Ustawia się to na stronie serwera („Kto może używać”) albo na stronie sima. Zmiana samego dostępu (`PUT` z samym `sims`) nie łączy serwera od nowa. Sprawdza to agent przy każdym wywołaniu (czyta manifest na świeżo) — sim bez dostępu dostaje wynik `status="forbidden"`.
 
 ## Narzędzia w nativeapi
 
@@ -132,11 +137,29 @@ Nieobsługiwane: OAuth, stary transport HTTP+SSE (dwa endpointy), żądania serw
 
 ## UI
 
-Menu przy imieniu → **Serwery MCP** (`#mcp`): lista ze stanem na żywo, po rozwinięciu narzędzia, zasoby, prompty i simy z dostępem; edytor (polecenie albo URL, zmienne/nagłówki, potwierdzenia, simy). Na stronie sima sekcja „Serwery MCP” z przełącznikami. Karta zadania nazywa się `serwer · narzędzie`.
+Ustawienia (⌘,) → **Serwery MCP** (`#mcp`): trzy widoki w tym samym oknie, `Esc` cofa o jeden.
 
-## Serwer testowy
+- **Lista** — kropka stanu, liczba narzędzi i simy z dostępem, włącznik (`enabled`). Przy błędzie powód i przycisk: „Połącz ponownie” albo „Zmień token”, gdy serwer odrzucił autoryzację (`denied`, HTTP 401/403).
+- **Strona serwera** — Edytuj, Połącz ponownie, Usuń (pyta w miejscu), dostęp simów jednym kliknięciem, narzędzia z parametrami (typ, opis) po rozwinięciu i plakietką „pyta o zgodę” według `confirm`, zasoby, prompty, opis od serwera.
+- **Formularz** — „Adres” albo „Polecenie”, nazwa (podpowiadana, po dodaniu stała), simy; nagłówki / zmienne i zgoda są pod „Więcej opcji”. Pól `cwd` i `timeoutMs` formularz nie pokazuje, ale ich nie kasuje. Po zapisie wraca od razu, a serwer pokazuje „Łączę…”, potem wynik (i dymek).
 
-`kwak-mcp.mjs` w korzeniu repo (stdio albo `--http 3333`): narzędzia `kwaknij`, `rzuc_kostka`, `madrosc_kaczki`, `nakarm_kaczki`, `wkurz_kaczke` (zawsze błąd), zasoby `kwak://staw` i `kwak://regulamin`, prompt `kaczy_debugging`. Używa go selftest `pnpm --filter @qwe/mcp test`.
+Na stronie sima sekcja „Serwery MCP” z przełącznikami. Karta zadania nazywa się `serwer · narzędzie`.
+
+## Serwery testowe
+
+`kwak-mcp.mjs` w korzeniu repo (stdio albo `--http 3333`): narzędzia `kwaknij`, `rzuc_kostka`, `madrosc_kaczki`, `nakarm_kaczki`, `wkurz_kaczke` (zawsze błąd), zasoby `kwak://staw` i `kwak://regulamin`, prompt `kaczy_debugging`.
+
+`test-mcp.mjs` w korzeniu repo (tylko HTTP, tylko `127.0.0.1`) — do sprawdzania samego połączenia. Uruchamiasz go obok i dodajesz w ustawieniach jako adres URL `http://localhost:3335/mcp`.
+
+| Flaga | Co daje |
+|---|---|
+| `--port 4000` | inny port (domyślnie 3335) |
+| `--wolno 6` | handshake trwa 6 s — widać „Łączę…”; powyżej 15 s kończy się błędem |
+| `--token tajne` | wymaga nagłówka `Authorization: Bearer tajne`, inaczej 401 |
+
+Narzędzia: `echo`, `lista_notatek`, `dodaj_notatke`, `usun_notatke` (`destructiveHint` → pytanie o zgodę), `poczekaj` (0–30 s), `blad` (zawsze błąd); zasób `test://notatki`, prompt `podsumuj_notatki`.
+
+Oba serwery uruchamia selftest `pnpm --filter @qwe/mcp test`.
 
 ## Serwer robota
 

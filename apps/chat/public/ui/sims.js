@@ -76,15 +76,16 @@ export function newSimDialog(app, { first = false } = {}) {
 
 /** Strona sima — CRUD/setup. */
 export function renderSimPage(app, name) {
-  const b = app.bots.find(x => x.name === name); if (!b) return;
+  const b = app.allBots().find(x => x.name === name); if (!b) return;
+  const isSima = b === app.sima; // domyślna: bez usuwania, od niej zaczyna się każda nowa rozmowa
   const page = $('page');
   const patch = async body => { try { await api.patch(`/api/bots/${b.name}`, body); } catch (e) { toast(e.message); } await app.loadBots(); };
   const re = () => renderSimPage(app, name);
   page.innerHTML = `<div class="pg">
     <div class="pg__head"><div class="pg__av" id="spAv"></div><div style="flex:1;min-width:220px">
-      <div class="pg__name">${esc(b.name)}<small>@${esc(b.name)}</small></div>
+      <div class="pg__name">${esc(b.name)}<small>@${esc(b.name)}${isSima ? ' · domyślna' : ''}</small></div>
       <input class="pg__desc" id="spDesc" value="${esc(b.description)}" placeholder="Jednym zdaniem: do czego jest ten sim" />
-      <div class="pg__actions"><button class="btn btn--primary" id="spNew">Nowa rozmowa z ${esc(b.name)}</button>${app.current ? `<button class="btn" id="spUse">Dodaj do bieżącej rozmowy</button>` : ''}<button class="btn" id="spLook">${icon('paintbrush', 16)}Wygląd</button></div>
+      <div class="pg__actions"><button class="btn btn--primary" id="spNew">Nowa rozmowa z ${esc(b.name)}</button>${app.current && !app.members.includes(b.name) ? `<button class="btn" id="spUse">Dodaj do bieżącej rozmowy</button>` : ''}<button class="btn" id="spLook">${icon('paintbrush', 16)}Wygląd</button></div>
     </div></div>
 
     <section><h3>Kim jest</h3>
@@ -102,9 +103,9 @@ export function renderSimPage(app, name) {
         <div class="skill__body"><label class="field"><textarea class="mono">${esc(sk.body)}</textarea></label><div class="skill__foot"><button class="btn btn--primary btn--sm" data-save>Zapisz</button><button class="btn btn--sm btn--danger" data-del>Usuń</button></div></div></div>`).join('') : '<div class="muted">Jeszcze nic — sim zapisze skill sam po udanym zadaniu albo gdy powiesz „zapamiętaj, jak to robić”.</div>'}</div></section>
 
     <section><h3>Notatki z pracy <span class="sp"></span><label class="muted" style="display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400"><input type="checkbox" id="spMemOn" ${b.memoryEnabled ? 'checked' : ''}/> zbieraj po każdej turze</label></h3>
-      ${b.memory.length ? `<ul class="memlist">${b.memory.map((m, i) => { const mm = /^(\d{4}-\d{2}-\d{2}) · (.*)$/.exec(m); return `<li><span>${esc(mm ? mm[2] : m)}</span><small>${mm ? mm[1] : ''}</small><button data-mem="${i}" title="Zapomnij">${icon('x', 14)}</button></li>`; }).join('')}</ul>` : '<div class="muted">Pusto. Po każdej turze sim wyciąga to, co przyda mu się w jego roli, i tu to zobaczysz.</div>'}<div class="muted" style="margin-top:8px">Fakty o Tobie (imię, firma, preferencje) trafiają do wspólnej pamięci — zobaczysz je w profilu (menu przy Twoim imieniu).</div></section>
+      ${b.memory.length ? `<ul class="memlist">${b.memory.map((m, i) => { const mm = /^(\d{4}-\d{2}-\d{2}) · (.*)$/.exec(m); return `<li><span>${esc(mm ? mm[2] : m)}</span><small>${mm ? mm[1] : ''}</small><button data-mem="${i}" title="Zapomnij">${icon('x', 14)}</button></li>`; }).join('')}</ul>` : '<div class="muted">Pusto. Po każdej turze sim wyciąga to, co przyda mu się w jego roli, i tu to zobaczysz.</div>'}<div class="muted" style="margin-top:8px">Fakty o Tobie (imię, firma, preferencje) trafiają do wspólnej pamięci — zobaczysz je w Ustawieniach → Wiedza.</div></section>
 
-    <section><h3>Pod maską</h3><div class="muted">${esc(b.dir)} · model: ${esc(b.model.chat || app.config.llm)} · <a href="${esc(app.config.agent.url)}/dashboard/" target="_blank" rel="noopener">dashboard agenta</a> · <button class="danger" id="spDel">usuń sima</button></div></section>
+    <section><h3>Pod maską</h3><div class="muted">${esc(b.dir)} · model: ${esc(b.model.chat || app.config.llm)} · <a href="${esc(app.config.agent.url)}/dashboard/" target="_blank" rel="noopener">dashboard agenta</a>${isSima ? '' : ' · <button class="danger" id="spDel">usuń sima</button>'}</div></section>
   </div>`;
   $('spAv').append(makeAvatar({ ...cfgOf(b.look), id: b.name, state: 'idle' }, 84));
   $('spNew').onclick = () => app.newSession([b.name]);
@@ -124,5 +125,5 @@ export function renderSimPage(app, name) {
   });
   $('spSkillAdd').onclick = async () => { const n = await promptBox('Nowy skill', { placeholder: 'nazwa (małe litery, myślniki)', ok: 'Dodaj' }); if (!n) return; const nn = slug(n); await api.post(`/api/bots/${b.name}/skills`, { name: nn, body: `# ${nn}\n\n1. …` }); await app.loadBots(); re(); page.querySelector(`.skill[data-skill="${nn}"]`)?.classList.add('open'); };
   page.querySelectorAll('[data-mem]').forEach(x => x.onclick = async () => { const lines = b.memory.filter((_, i) => i !== Number(x.dataset.mem)); await api.put(`/api/bots/${b.name}/memory`, { lines }); await app.loadBots(); re(); });
-  $('spDel').onclick = async () => { if (!(await confirmBox(`Usunąć sima „${b.name}”?`, 'Razem z folderem: persona, skille, pamięć. Rozmowy zostają.'))) return; await api.del(`/api/bots/${b.name}`); await app.loadBots(); app.afterSimRemoved(); };
+  if (!isSima) $('spDel').onclick = async () => { if (!(await confirmBox(`Usunąć sima „${b.name}”?`, 'Razem z folderem: persona, skille, pamięć. Rozmowy zostają.'))) return; await api.del(`/api/bots/${b.name}`); await app.loadBots(); app.afterSimRemoved(); };
 }

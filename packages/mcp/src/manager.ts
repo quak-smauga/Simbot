@@ -32,7 +32,7 @@ import {
   type ToolFn,
   type ToolResult,
 } from "@qwe/core";
-import { McpClient } from "./client.js";
+import { McpClient, McpDenied, McpError, McpUnreachable } from "./client.js";
 
 export interface McpManagerOptions {
   dataDir: string;
@@ -53,8 +53,11 @@ interface Entry {
   /** Odcisk konfiguracji — zmiana = nowe połączenie. */
   key: string;
   client: McpClient | null;
+  /** Klient w trakcie łączenia. Inny niż własny = ta próba jest porzucona (zmiana konfiguracji, usunięcie, reconnect). */
+  opening: McpClient | null;
   state: McpState;
   error?: string;
+  denied?: boolean;
   catalog: McpServerCatalog | null;
   connecting: Promise<void> | null;
   since?: string;
@@ -66,6 +69,8 @@ const fail = (text: string, status = "failed"): ToolResult => ({ ok: false, stat
 
 export class McpManager {
   private servers = new Map<string, Entry>();
+  /** Kolejka zmian konfiguracji: drugi reload czyta plik dopiero, gdy pierwszy skończy podmieniać serwery. */
+  private applying: Promise<unknown> = Promise.resolve();
 
   constructor(private o: McpManagerOptions) {}
 
@@ -73,6 +78,15 @@ export class McpManager {
 
   /** Czyta mcp.json od nowa: nowe i zmienione serwery łączy, usunięte i wyłączone zamyka. Czeka na wynik połączeń. */
   async reload(): Promise<McpServerStatus[]> {
+    const applied = this.applying.then(() => this.apply());
+    this.applying = applied.catch(() => {});
+    await Promise.all((await applied).map((j) => j()));
+    this.saveCatalog();
+    return this.status();
+  }
+
+  /** Podmiana serwerów według pliku; zwraca połączenia do zrobienia (poza kolejką — wolny serwer nie blokuje następnej zmiany). */
+  private async apply(): Promise<(() => Promise<void>)[]> {
     const cfg = readMcpConfig(this.o.dataDir).mcpServers;
     const saved = readMcpCatalog(this.o.dataDir);
     for (const [name, e] of [...this.servers]) {
@@ -80,18 +94,17 @@ export class McpManager {
       await this.drop(e);
       this.servers.delete(name);
     }
-    const jobs: Promise<void>[] = [];
+    const jobs: (() => Promise<void>)[] = [];
     for (const [name, config] of Object.entries(cfg)) {
       let e = this.servers.get(name);
       if (!e) {
-        e = { name, config, key: JSON.stringify(config), client: null, state: config.enabled === false ? "disabled" : "idle", catalog: saved[name] ?? null, connecting: null };
+        e = { name, config, key: JSON.stringify(config), client: null, opening: null, state: config.enabled === false ? "disabled" : "idle", catalog: saved[name] ?? null, connecting: null };
         this.servers.set(name, e);
       }
-      if (e.state !== "disabled" && e.state !== "connected") jobs.push(this.ensure(e).catch(() => {}));
+      const entry = e;
+      if (entry.state !== "disabled" && entry.state !== "connected") jobs.push(() => (this.servers.get(name) === entry ? this.ensure(entry).catch(() => {}) : Promise.resolve()));
     }
-    await Promise.all(jobs);
-    this.saveCatalog();
-    return this.status();
+    return jobs;
   }
 
   async reconnect(name: string): Promise<McpServerStatus | null> {
@@ -103,6 +116,36 @@ export class McpManager {
     return this.statusOf(e);
   }
 
+  /**
+   * Czy połączone serwery HTTP nadal odpowiadają (ping). Woła to tylko otwarta zakładka ustawień — w tle nikt nie odpytuje.
+   * Stdio nie wymaga sprawdzania: koniec procesu widać od razu (onClose).
+   */
+  async check(): Promise<McpServerStatus[]> {
+    await Promise.all([...this.servers.values()].map(async (e) => {
+      const c = e.client;
+      if (!c || e.state !== "connected" || c.transport !== "http" || c.busy) return;
+      try {
+        await c.request("ping", {}, { timeoutMs: 4000 });
+      } catch (err) {
+        if (err instanceof McpError && err.code !== undefined) return; // odpowiedział błędem JSON-RPC, więc żyje
+        this.lost(e, c, err as Error);
+      }
+    }));
+    return this.status();
+  }
+
+  /** Połączenie padło: stan błędu z powodem; następne wywołanie narzędzia połączy od nowa. */
+  private lost(e: Entry, client: McpClient, err: Error) {
+    if (e.client !== client) return; // w międzyczasie nowsze połączenie
+    e.client = null;
+    e.state = "error";
+    e.error = err.message;
+    e.denied = err instanceof McpDenied;
+    void client.close().catch(() => {});
+    this.o.log("warn", `[mcp:${e.name}] ${err.message}`);
+    this.changed(e);
+  }
+
   async close() {
     await Promise.all([...this.servers.values()].map((e) => this.drop(e)));
   }
@@ -111,18 +154,19 @@ export class McpManager {
     return [...this.servers.values()].map((e) => this.statusOf(e));
   }
   private statusOf(e: Entry): McpServerStatus {
-    return { name: e.name, transport: mcpTransport(e.config), state: e.state, error: e.error, tools: e.catalog?.tools.length ?? 0, resources: e.catalog?.resources.length ?? 0, prompts: e.catalog?.prompts.length ?? 0, since: e.since };
+    return { name: e.name, transport: mcpTransport(e.config), state: e.state, error: e.error, denied: e.denied || undefined, tools: e.catalog?.tools.length ?? 0, resources: e.catalog?.resources.length ?? 0, prompts: e.catalog?.prompts.length ?? 0, since: e.since };
   }
   private changed(e: Entry) {
     this.o.onChange?.(this.statusOf(e));
   }
 
   private async drop(e: Entry) {
-    const c = e.client;
+    const live = new Set([e.client, e.opening]);
     e.client = null;
+    e.opening = null;
     e.connecting = null;
     if (e.state !== "disabled") e.state = "idle";
-    if (c) await c.close().catch(() => {});
+    await Promise.all([...live].map((c) => c?.close().catch(() => {})));
   }
 
   /** Połączony albo rzuca z powodem. Równoległe wywołania czekają na ten sam handshake. */
@@ -130,13 +174,14 @@ export class McpManager {
     if (e.state === "disabled") return Promise.reject(new Error("serwer jest wyłączony w ustawieniach"));
     if (e.client?.alive && e.state === "connected") return Promise.resolve();
     if (e.connecting) return e.connecting;
-    e.connecting = this.connect(e).finally(() => (e.connecting = null));
-    return e.connecting;
+    const p: Promise<void> = this.connect(e).finally(() => e.connecting === p && (e.connecting = null));
+    return (e.connecting = p);
   }
 
   private async connect(e: Entry) {
     e.state = "connecting";
     e.error = undefined;
+    e.denied = undefined;
     this.changed(e);
     const client = new McpClient({
       name: e.name,
@@ -157,20 +202,33 @@ export class McpManager {
         this.changed(e);
       },
     });
+    e.opening = client;
+    const abandoned = () => {
+      if (e.opening !== client) throw new Error("połączenie przerwane przez zmianę ustawień");
+    };
     try {
       await client.connect();
+      abandoned();
       e.client = client;
       await this.refresh(e, false);
+      abandoned();
+      e.opening = null;
       e.state = "connected";
       e.since = new Date().toISOString();
       this.o.log("info", `[mcp:${e.name}] połączony (${mcpTransport(e.config)}) · ${e.catalog?.serverInfo?.name ?? "?"} ${e.catalog?.serverInfo?.version ?? ""} · narzędzi ${e.catalog?.tools.length ?? 0}, zasobów ${e.catalog?.resources.length ?? 0}, promptów ${e.catalog?.prompts.length ?? 0}`);
       this.saveCatalog();
       this.changed(e);
     } catch (err) {
+      if (e.opening !== client) {
+        await client.close().catch(() => {});
+        throw err; // stan należy już do następnej próby
+      }
+      e.opening = null;
       e.client = null;
       await client.close().catch(() => {});
       e.state = "error";
       e.error = (err as Error).message;
+      e.denied = err instanceof McpDenied;
       this.o.log("warn", `[mcp:${e.name}] nie połączono: ${e.error}`);
       this.changed(e);
       throw err;
@@ -253,10 +311,15 @@ export class McpManager {
     } catch (err) {
       return fail(`Serwer MCP „${name}” jest niedostępny: ${(err as Error).message}`, "unavailable");
     }
+    const client = e.client;
     try {
       return await fn(e);
     } catch (err) {
       if (call.signal.aborted) throw err;
+      if (client && (err instanceof McpUnreachable || err instanceof McpDenied)) {
+        this.lost(e, client, err);
+        return fail(`Serwer MCP „${name}” jest niedostępny: ${err.message}`, "unavailable");
+      }
       return fail(`Serwer MCP „${name}”: ${(err as Error).message}`);
     }
   }

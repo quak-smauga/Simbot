@@ -42,7 +42,7 @@ Pokazanie jednego okna chowa drugie (`showMain()` woła `hideWidget()`, `showWid
 |---|---|---|
 | apka: **„Na pulpicie ⌘↵”** przy strzałce wysyłki, z treścią | wysyła wiadomość jak zwykle i chowa okno | widget od razu na karcie „pracuje” w tej rozmowie |
 | apka: to samo przy pustym polu | chowa okno | sim pracuje → karta „pracuje”; spoczynek → pole polecenia w widgecie |
-| apka: zamknięcie okna (`⌘W`, czerwone światło) | chowa okno | widget jako kropka |
+| apka: zamknięcie okna (`⌘W`, czerwone światło) | chowa okno, runtime pracuje dalej | nic na ekranie; zostaje ikona w pasku menu i Dock (klik otwiera apkę) |
 | widget: **↗** w karcie i w polu polecenia, **„Otwórz w apce”** przy wyniku | `openMain(sessionId, taskId)` | apka na tej rozmowie, widget znika; zadanie w panelu bocznym tylko, gdy jeszcze trwa albo nie wyszło |
 | sim: `<desktop.enter/>` / `<desktop.exit/>` | event `desktop.mode` | apka → widget na karcie „pracuje” / widget → apka ([szczegóły](/capabilities/desktop/#desktopenter--desktopexit)) |
 | gdziekolwiek: `⌘⇧W`, tray, klik w Docku | przełączenie | apka ⇄ widget (Dock zawsze otwiera apkę) |
@@ -74,7 +74,7 @@ stateDiagram-v2
 - **Przeciąganie** za kropkę albo nagłówek; przykleja się do krawędzi, nie wyjeżdża poza ekran; pozycja i monitor zapamiętane, odłączony monitor → wraca na dostępny.
 - **Schowany widget ≠ zatrzymany agent.** Schować go można z menu kontekstowego (zostaje tray).
 - **Zgoda w widgecie** (prośby z „Odrzuć”: polecenie terminala, akcja w aplikacji chronionej, `desktop.enter confirm`): nagłówek z pytaniem, zdanie o tym, co sim chce zrobić, a treść do zatwierdzenia (polecenie, wpisywany tekst) w ramce pismem maszynowym — w całości, zawijana, bez wielokropka; powyżej 8 linii ramka się przewija i pokazuje „jeszcze N linii ↓”. Przyciski „Zezwól ↵” i „Odrzuć” (`control` `resume` / `deny`); przy poleceniu kasującym pliki czerwone ostrzeżenie.
-- **Głos w widgecie**: gdy rozmowa ma włączony głos, kropkę (i awatar w nagłówku kart) zastępuje torus z `kropka.js` — reaguje na mikrofon, myślenie i mowę sima. Mikrofon i głośnik trzyma tylko okno na ekranie (`qwe:mode`): po przejściu do widgetu apka wycisza swój mikrofon, widget otwiera własny i zgłasza się przez WS `voice` z `desktop: true`, więc każda wypowiedź idzie w trybie pulpitu; po powrocie do apki widget zwalnia mikrofon, a apka bierze głos z powrotem. Głos włącza / wyłącza przycisk mikrofonu w polu polecenia.
+- **Głos w widgecie**: gdy rozmowa ma włączony głos, kropkę (i awatar w nagłówku kart) zastępuje torus z `kropka.js` — reaguje na mikrofon, myślenie i mowę sima. Mikrofon i głośnik trzyma tylko okno na ekranie (`qwe:mode`): po przejściu do widgetu apka wycisza swój mikrofon (po zamknięciu okna też), widget otwiera własny i zgłasza się przez WS `voice` z `desktop: true`, więc każda wypowiedź idzie w trybie pulpitu; po powrocie do apki widget zwalnia mikrofon, a apka bierze głos z powrotem. Głos włącza / wyłącza przycisk mikrofonu w polu polecenia.
 - ↗ / „Popraw” / „Otwórz w apce” otwiera okno główne dokładnie na tej rozmowie; panel boczny z zadaniem tylko, gdy zadanie jeszcze trwa albo nie wyszło — po skończonej robocie powrót wygląda jak z traya.
 
 ## Tray i menu
@@ -90,7 +90,7 @@ Przejdź do widgetu / Otwórz simbot · Polecenie… · Nowa rozmowa · Wstrzyma
 | Startuj bez okna (tylko widget) | tak / nie |
 | Komputer: ekran agenta | aktywny (z oknem na wierzchu) albo konkretny monitor |
 | Komputer: uprawnienia | stan i nadawanie: Nagrywanie ekranu, Dostępność |
-| Klucze API… | okno kluczy w aplikacji (to samo co ⋯ → Klucze API) |
+| Klucze API… | ustawienia w aplikacji na zakładce „Klucze API” |
 | Pokaż dane w Finderze | otwiera dom usera (`QWE_HOME`) |
 
 ## Simbot.app (build)

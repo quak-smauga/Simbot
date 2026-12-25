@@ -187,7 +187,7 @@ r.delete("/api/workflows/:id", (q, res) => {
 });
 
 // ───────── serwery MCP ─────────
-registerMcpRoutes(r, { dataDir: cfg.dataDir, bots, link: hub.link, log });
+registerMcpRoutes(r, { dataDir: cfg.dataDir, bots, link: hub.link, lobby: hub.lobby, log });
 registerModelRoutes(r, { llm, store, link: hub.link, reply, hasAnthropicKey: !!cfg.anthropicKey, mock: cfg.mock, log });
 
 // ───────── agent ─────────

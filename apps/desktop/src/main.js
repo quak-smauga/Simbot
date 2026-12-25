@@ -1,9 +1,9 @@
 // QWE DESKTOP — skorupa Electrona nad chat serverem. Runtime (chat + agent) pracuje niezależnie od okien.
-// Widać JEDNO naraz — pokazanie jednego chowa drugie:
+// Widać JEDNO naraz — pokazanie jednego chowa drugie (może nie być widać żadnego):
 //   okno główne  /                         apka: simy, rozmowy, kroki
 //   widget       /widget.html?session=…    tryb pulpitu: kropka (compact) ↔ karta (expanded); schowany ≠ zatrzymany
 //   tray         zawsze dostępny punkt wejścia: przełącz apka ⇄ widget, polecenie, wstrzymaj/zatrzymaj wszystko, ustawienia
-// Apka → widget: „Na pulpicie ⌘↵” w polu wiadomości (app:to-desktop), zamknięcie okna, ⌥Space. Widget → apka: ↗ / „Otwórz w apce”
+// Apka → widget: „Na pulpicie ⌘↵” w polu wiadomości (app:to-desktop), ⌥Space. Widget → apka: ↗ / „Otwórz w apce”
 // (app:open-main), klik w Docku. ⌘⇧W przełącza w obie strony.
 // Skróty globalne: ⌥Space polecenie w widgecie · ⌃⌥Esc zatrzymaj wszystko.
 import { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, screen, session, shell } from 'electron';
@@ -98,10 +98,19 @@ function createMain() {
   const remember = () => { if (!mainWin.isMinimized() && !mainWin.isFullScreen()) { prefs.main = mainWin.getBounds(); savePrefs(); } };
   mainWin.on('resized', remember);
   mainWin.on('moved', remember);
-  // zamknięcie okna nie kończy aplikacji — runtime pracuje dalej; zamiast okna zostaje widget (i tray)
-  mainWin.on('close', e => { if (!quitting) { e.preventDefault(); toWidget(); } });
+  // zamknięcie okna (czerwona kropka, ⌘W) tylko je chowa: runtime pracuje dalej, zostaje pasek menu i Dock; widget się nie pokazuje
+  mainWin.on('close', e => { if (!quitting) { e.preventDefault(); closeMain(); } });
+  for (const ev of ['show', 'hide']) mainWin.on(ev, () => { tellMode(); buildTrayMenu(); });
   mainWin.webContents.on('did-finish-load', tellMode);
   mainWin.on('closed', () => { mainWin = null; });
+}
+/** Schowaj okno główne. Pełny ekran najpierw się zwija — inaczej macOS zostawia pusty czarny pulpit. */
+function closeMain() {
+  // tryb ogłaszamy sami: po wyjściu z pełnego ekranu macOS nie zawsze daje event 'hide'
+  const hide = () => { mainWin?.hide(); tellMode(); buildTrayMenu(); };
+  if (!mainWin.isFullScreen()) return hide();
+  mainWin.once('leave-full-screen', hide);
+  mainWin.setFullScreen(false);
 }
 /** Okno główne: przywróć / odminimalizuj / utwórz — i (opcjonalnie) otwórz dokładnie tę rozmowę i to zadanie. Widget znika: jedno naraz. */
 function showMain(sessionId, taskId) {
@@ -199,9 +208,9 @@ function createWidget() {
 let wantWidget = false; // widget ma być widoczny (także zanim jego okno się załaduje)
 const widgetShown = () => !!widget && widget.isVisible();
 const mainShown = () => !!mainWin && mainWin.isVisible() && !mainWin.isMinimized();
-/** Oba okna wiedzą, które jest na ekranie — mikrofon i głośnik trzyma tylko to widoczne (głos idzie za oknem). */
+/** Oba okna wiedzą, które jest na ekranie — mikrofon i głośnik trzyma tylko to widoczne (głos idzie za oknem); apka schowana do paska menu → żadne. */
 function tellMode() {
-  const mode = wantWidget ? 'widget' : 'app';
+  const mode = wantWidget ? 'widget' : mainWin && !mainWin.isVisible() ? 'hidden' : 'app';
   for (const w of [mainWin, widget]) if (w && !w.isDestroyed()) w.webContents.send('qwe:mode', { mode });
 }
 function showWidget() {
@@ -219,16 +228,15 @@ function hideWidget() {
   buildTrayMenu();
 }
 /** Apka → widget. `working` = w rozmowie właśnie poszło polecenie (widget pokazuje pracę); bez tego otwiera pole polecenia. */
-function toWidget({ sessionId, working = false, command = false } = {}) {
+function toWidget({ sessionId, working = false } = {}) {
   if (sessionId) currentSession = sessionId;
   showWidget();
-  if (!working && !command) return; // samo zamknięcie okna → kropka
   const go = () => widget.webContents.send('qwe:desktop', { sessionId: currentSession, working });
   if (widget.webContents.isLoading()) widget.webContents.once('did-finish-load', () => setTimeout(go, 300)); else go();
   if (!working) widget.focus();
 }
 /** ⌘⇧W: przełącz apka ⇄ widget. */
-const toggleMode = () => (mainShown() ? toWidget({ command: true }) : showMain(currentSession));
+const toggleMode = () => (mainShown() ? toWidget() : showMain(currentSession));
 /** ⌥Space: polecenie w widgecie (apka się chowa); drugi raz zwija. */
 function widgetCommand() {
   showWidget();
@@ -421,7 +429,7 @@ function buildMenu() {
   const send = ch => () => { showMain(); mainWin.webContents.send(ch); };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'simbot', submenu: [{ role: 'about', label: 'O simbot' }, { type: 'separator' }, { label: 'Ustawienia', submenu: settingsMenu() }, { type: 'separator' }, { role: 'hide', label: 'Ukryj simbot' }, { role: 'hideOthers', label: 'Ukryj pozostałe' }, { role: 'unhide', label: 'Pokaż wszystkie' }, { type: 'separator' }, { role: 'quit', label: 'Zakończ simbot' }] },
-    { label: 'Plik', submenu: [{ label: 'Nowa rozmowa', accelerator: 'CmdOrCtrl+N', click: send('qwe:new') }, { label: 'Szukaj rozmowy', accelerator: 'CmdOrCtrl+K', click: send('qwe:find') }, { type: 'separator' }, { role: 'close', label: 'Zamknij okno' }] },
+    { label: 'Plik', submenu: [{ label: 'Nowa rozmowa', accelerator: 'CmdOrCtrl+N', click: send('qwe:new') }, { label: 'Szukaj…', accelerator: 'CmdOrCtrl+K', click: send('qwe:find') }, { type: 'separator' }, { role: 'close', label: 'Zamknij okno' }] },
     { label: 'Edycja', submenu: [{ role: 'undo', label: 'Cofnij' }, { role: 'redo', label: 'Ponów' }, { type: 'separator' }, { role: 'cut', label: 'Wytnij' }, { role: 'copy', label: 'Kopiuj' }, { role: 'paste', label: 'Wklej' }, { role: 'selectAll', label: 'Zaznacz wszystko' }] },
     { label: 'Widok', submenu: [{ role: 'reload', label: 'Odśwież' }, { role: 'toggleDevTools', label: 'Narzędzia dewelopera' }, { type: 'separator' }, { role: 'resetZoom', label: 'Rozmiar rzeczywisty' }, { role: 'zoomIn', label: 'Powiększ' }, { role: 'zoomOut', label: 'Pomniejsz' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Pełny ekran' }] },
     { label: 'Rozmowa', submenu: [{ label: 'Przełącz: apka ⇄ widget', accelerator: 'CmdOrCtrl+Shift+W', click: toggleMode }, { label: 'Polecenie w widgecie', accelerator: SHORTCUT_WIDGET, click: widgetCommand }, { type: 'separator' }, { label: 'Wstrzymaj wszystko', click: pauseAll }, { label: 'Zatrzymaj wszystko', accelerator: SHORTCUT_STOP, click: stopAll }, { type: 'separator' }, { label: 'Widget: narzędzia dewelopera', click: () => widget?.webContents.openDevTools({ mode: 'detach' }) }] },
@@ -437,11 +445,11 @@ ipcMain.on('app:set-session', (e, id) => {
   widget?.webContents.send('qwe:session', id);
 });
 // okno główne → widget: „Na pulpicie” w polu wiadomości (working = polecenie właśnie wysłane w tej rozmowie)
-ipcMain.on('app:to-desktop', (e, { sessionId, working } = {}) => { if (e.sender === mainWin?.webContents) toWidget({ sessionId: sessionId || null, working: !!working, command: !working }); });
+ipcMain.on('app:to-desktop', (e, { sessionId, working } = {}) => { if (e.sender === mainWin?.webContents) toWidget({ sessionId: sessionId || null, working: !!working }); });
 // widget → okno główne (↗, „Otwórz w apce”)
 ipcMain.on('app:open-main', (_e, { sessionId, taskId } = {}) => showMain(sessionId, taskId));
 ipcMain.on('app:stop-all', stopAll);
-ipcMain.on('app:theme', (_e, t) => { if (t === 'dark' || t === 'light') nativeTheme.themeSource = t; });
+ipcMain.on('app:theme', (_e, t) => { if (['dark', 'light', 'system'].includes(t)) nativeTheme.themeSource = t; });
 ipcMain.on('widget:resize', (e, { width, height }) => { if (fromWidget(e)) resizeWidget(width, height); });
 ipcMain.on('widget:focus', e => { if (fromWidget(e)) widget.focus(); });
 ipcMain.on('widget:release', e => { if (fromWidget(e)) widget.blur(); });

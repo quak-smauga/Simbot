@@ -224,5 +224,78 @@ try {
   http.kill();
 }
 
+console.log("mcp — wolny serwer i token (test-mcp.mjs):");
+
+const startTest = async (...args: string[]) => {
+  const p = args[0] === "--port" ? Number(args[1]) : port + 1000 + Math.floor(Math.random() * 900);
+  const child = spawn(process.execPath, [join(REPO_ROOT, "test-mcp.mjs"), ...(args[0] === "--port" ? [] : ["--port", String(p)]), ...args], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise<void>((resolve, reject) => {
+    child.stdout!.on("data", (d) => String(d).includes("serwer testowy") && resolve());
+    child.once("exit", () => reject(new Error("test-mcp zakończył się")));
+  });
+  return { url: `http://127.0.0.1:${p}/mcp`, kill: () => child.kill() };
+};
+const slow = await startTest("--wolno", "1");
+const locked = await startTest("--token", "tajne");
+try {
+  await test("zmiana i usunięcie serwera w trakcie łączenia: stara próba nie nadpisuje stanu i nie zostaje w katalogu", async () => {
+    const m = manager();
+    const save = (mcpServers: Record<string, { url: string; headers?: Record<string, string> }>) => writeMcpConfig(dataDir, { mcpServers });
+    save({ wolny: { url: slow.url } });
+    const first = m.reload();
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(m.status()[0]!.state, "connecting");
+    save({ wolny: { url: locked.url, headers: { Authorization: "Bearer tajne" } } });
+    await m.reload();
+    assert.equal(m.status()[0]!.state, "connected");
+    await first;
+    assert.equal(m.status()[0]!.state, "connected");
+
+    save({ wolny: { url: slow.url } });
+    const again = m.reload();
+    await new Promise((r) => setTimeout(r, 200));
+    save({});
+    const t0 = Date.now();
+    await m.reload();
+    assert.ok(Date.now() - t0 < 800, "usunięcie nie czeka na wolny serwer");
+    await again;
+    assert.deepEqual(m.status(), []);
+    assert.deepEqual(readMcpCatalog(dataDir), {});
+    await m.close();
+  });
+  await test("check: żywy HTTP zostaje połączony; padnięty → error; wywołanie na martwym → unavailable, po powrocie znów działa", async () => {
+    sim("sima", ["kwak", "zywy"]);
+    const m = manager();
+    let live = await startTest();
+    writeMcpConfig(dataDir, { mcpServers: { zywy: { url: live.url } } });
+    await m.reload();
+    assert.equal((await m.check())[0]!.state, "connected");
+    live.kill();
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await m.check())[0]!.state, "error");
+    assert.match(m.status()[0]!.error ?? "", /nie odpowiada/);
+    assert.equal(changes.at(-1), "zywy:error");
+    live = await startTest("--port", new URL(live.url).port);
+    assert.equal((await run(m, "mcp.zywy.echo", { _: '{"tekst":"wrócił"}' })).text, "wrócił");
+    live.kill();
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await run(m, "mcp.zywy.echo", { _: '{"tekst":"x"}' })).status, "unavailable");
+    assert.equal(m.status()[0]!.state, "error");
+    await m.close();
+  });
+  await test("serwer z tokenem: bez nagłówka = error „odmówił dostępu”", async () => {
+    const m = manager();
+    writeMcpConfig(dataDir, { mcpServers: { zamkniety: { url: locked.url } } });
+    const [s] = await m.reload();
+    assert.equal(s!.state, "error");
+    assert.match(s!.error ?? "", /odmówił dostępu/);
+    assert.equal(s!.denied, true);
+    await m.close();
+  });
+} finally {
+  slow.kill();
+  locked.kill();
+}
+
 rmSync(tmp, { recursive: true, force: true });
 console.log(`mcp: ${passed} testów OK`);

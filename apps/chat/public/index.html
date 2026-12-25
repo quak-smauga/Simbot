@@ -20,17 +20,19 @@
         <div class="nav__head">
           <div class="brand" id="brand"><span id="brandLogo"></span><span class="word">simbot</span></div>
           <span class="sp"></span>
+          <button class="ib" id="searchBtn" title="Szukaj (⌘K)" aria-label="Szukaj" data-icon="search"></button>
           <button class="ib" id="navClose" title="Schowaj panel" data-icon="panel-left-close"></button>
         </div>
         <div class="sims" id="sims"></div>
         <button class="newbtn" id="newBtn"><span data-icon="plus"></span>Nowa rozmowa</button>
-        <div class="search" id="searchWrap" hidden><span data-icon="search" data-size="15"></span><input id="search" placeholder="Szukaj rozmowy…" /></div>
         <nav class="convs" id="convs"></nav>
         <div class="nav__empty" id="navEmpty" hidden></div>
         <div class="me" id="me">
-          <div id="meAv" style="width:36px;height:36px;flex:none"></div>
-          <div style="flex:1;min-width:0"><div class="me__name" id="meName">—</div><div class="me__sub" id="meSub" data-agent="down"><i></i><span id="meSubText">agent śpi</span></div></div>
-          <button class="ib" id="meBtn" title="Menu" data-icon="ellipsis"></button>
+          <button class="me__btn" id="meBtn" aria-haspopup="true" aria-expanded="false">
+            <span class="me__av" id="meAv"></span>
+            <span class="me__t"><span class="me__name" id="meName">—</span><span class="me__sub" id="meSub" data-agent="down"><i></i><span id="meSubText">agent śpi</span></span></span>
+            <span class="me__ic" data-icon="chevrons-up-down" data-size="16"></span>
+          </button>
           <div class="menu" id="meMenu" hidden></div>
         </div>
       </div>
@@ -40,14 +42,14 @@
     <main class="main" id="main">
       <header class="head" id="head">
         <button class="ib menuBtn" id="menuBtn" title="Pokaż panel" data-icon="panel-left-open"></button>
-        <div class="head__av" id="headAv"></div>
         <div class="head__t">
-          <div class="head__name" id="titleWrap"><input class="head__input" id="titleInput" value="" placeholder="Nowa rozmowa" spellcheck="false" /><span class="sk sk--title" id="titleSk" hidden></span></div>
-          <div class="head__sub" id="headSub"></div>
+          <div class="head__name" id="titleWrap"><button class="head__title" id="titleBtn" type="button" title="Zmień nazwę"></button><input class="head__input" id="titleInput" aria-label="Tytuł rozmowy" placeholder="Nowa rozmowa" spellcheck="false" autocomplete="off" hidden /><span class="sk sk--title" id="titleSk" hidden></span></div>
+          <div class="head__sub" id="headSub" hidden></div>
         </div>
         <div class="head__btns">
+          <button class="ib" id="whoBtn" aria-haspopup="true" aria-expanded="false"></button>
           <button class="ib fbtn" id="filesBtn" title="Pliki rozmowy (⇧⌘F)" aria-pressed="false" aria-controls="fpanel"><span data-icon="folder" data-size="17"></span></button>
-          <button class="ib" id="ddBtn" title="Rozmowa: simy, workflow" data-icon="ellipsis-vertical"></button>
+          <button class="ib" id="ddBtn" title="Menu rozmowy" aria-label="Menu rozmowy" aria-haspopup="true" aria-expanded="false" data-icon="ellipsis-vertical"></button>
         </div>
         <div class="dd" id="dd" hidden></div>
       </header>

@@ -1,6 +1,6 @@
 // APP — user → simy → rozmowy (jeden sim albo grupa) → @ → powiadomienia. Sidebar (simy + rozmowy), wątek, composer z @,
 // panel work (desktop), głos (kropka), strony: sim / workflowy / puste stany. Lobby WS trzyma listę rozmów na żywo.
-import { $, api, confirmBox, esc, filePill, fillMarks, holdMarks, isDesktop, mentions, setMentionColor, simPill, splitTitle, timeAgo, toast } from './dom.js';
+import { $, api, esc, filePill, fillMarks, holdMarks, isDesktop, mentions, setMentionColor, simPill, splitTitle, timeAgo, toast } from './dom.js';
 import { createEditor } from './editor.js';
 import { md } from './markdown.js';
 import { connect } from './net.js';
@@ -9,21 +9,23 @@ import { createKropka } from './kropka.js';
 import { createStage, toolLabel } from './stage.js';
 import { createCards, skeleton, shimmer } from './cards.js';
 import { keepScroll } from './steps.js';
-import { makeAvatar, mountGroup, setState as setAvatarState, startBlinking } from './avatar.js';
+import { makeAvatar, setState as setAvatarState, startBlinking } from './avatar.js';
 import { makeLogo, blinkLogos } from './logo.js';
 import { cfgOf } from './builder.js';
 import { attachMentions } from './mentions.js';
 import { newSimDialog, renderSimPage } from './sims.js';
-import { profileDialog, renderEmpty, renderWorkflowsPage, workflowEditor } from './pages.js';
+import { profileDialog, renderEmpty } from './pages.js';
 import { keysDialog, needsWelcome } from './welcome.js';
-import { renderMcpPage } from './mcp.js';
+import { layout, openSettings, refreshMcp, renderMeMenu, settingsTabs } from './settings.js';
+import { openSearch } from './search.js';
+import { theme } from './theme.js';
 import { icon } from './icons.js';
+import { AV_STATE, initHead } from './head.js';
 import { initModels, modelCaps } from './models.js';
 import { cutNote, initTokens, setUsage } from './tokens.js';
 import { filesHtml, initAttach } from './attach.js';
 import { initFiles } from './files.js';
 import { initTerminal } from './terminal.js';
-import { cameraDialog } from './camera.js';
 
 // ikony z data-icon (Lucide) — raz na start, potem w szablonach przez icon()
 const hydrateIcons = root => root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon, el.dataset.size ? Number(el.dataset.size) : undefined); el.removeAttribute('data-icon'); });
@@ -32,18 +34,12 @@ initTokens();
 initModels();
 
 const STATE_PL = { idle: 'gotowy', listening: 'słucham', thinking: 'myśli', speaking: 'mówi', working: 'pracuje', waiting_user: 'czeka na Ciebie' };
-const AV_STATE = { idle: 'idle', listening: 'listening', thinking: 'thinking', speaking: 'speaking', working: 'working', waiting_user: 'confused' };
 const timeline = $('timeline'), tl = $('tl'), input = $('input');
 let attach = null; // załączniki (attach.js) — ustawiane przy composerze niżej
 let files = null; // panel plików rozmowy (files.js)
 let terminal = null; // miejsce pracy terminala (terminal.js)
 
-// ───────── motyw ─────────
-const theme = {
-  get: () => localStorage.getItem('qwe.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
-  apply(t) { document.documentElement.dataset.theme = t; localStorage.setItem('qwe.theme', t); window.qwe && window.qwe.setTheme(t); }, // Electron: vibrancy sidebaru idzie za motywem
-};
-theme.apply(theme.get());
+theme.apply();
 // Electron (apps/desktop): preload daje window.qwe — pasek okna, widget, skróty z menu. W przeglądarce nic się nie zmienia.
 const shell = window.qwe || null;
 if (shell) document.documentElement.dataset.shell = 'electron';
@@ -87,7 +83,7 @@ matchMedia('(min-width: 960px)').addEventListener('change', () => nav.init());
 // ───────── stan ─────────
 const app = {
   config: null, bots: [], sima: null, builtinAvailable: [], sessions: [], current: null, members: [], workflow: null, page: 'chat',
-  net: null, lobby: null, state: 'idle', player: null, mic: null, micLevel: 0, kropka: null, voiceOn: false, streaming: null, cards: null, hello: null, lastAuthor: null, filter: '',
+  net: null, lobby: null, state: 'idle', player: null, mic: null, micLevel: 0, kropka: null, voiceOn: false, streaming: null, cards: null, hello: null, lastAuthor: null, asking: null, // asking: id rozmowy, której wiersz pyta „Usunąć?”
 };
 /** Simy widoczne (app.bots) + Sima — domyślna, poza listą simów. */
 app.allBots = () => (app.sima ? [app.sima, ...app.bots] : app.bots);
@@ -125,6 +121,10 @@ async function loadSessions(withSkeleton = false) {
   renderSessions();
 }
 
+app.renderMe = renderMe;
+app.renderSessions = () => renderSessions();
+/** Imię albo awatar usera zmienione w ustawieniach → wątek od nowa, bo rysuje je przy wiadomościach. */
+app.onMeChanged = () => { if (app.page === 'chat' && app.current) openSession(app.current); };
 function renderMe() {
   const me = app.config.me;
   $('meAv').innerHTML = ''; $('meAv').append(meAvatar(36));
@@ -136,44 +136,90 @@ const plural = (n, a, b, c) => (n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n %
 function renderSims() {
   const el = $('sims');
   el.innerHTML = '';
-  for (const b of app.bots) {
+  for (const b of app.allBots()) {
     const btn = document.createElement('button'); btn.className = 'sim-av' + (app.page === 'sim' && app.pageArg === b.name ? ' active' : ''); btn.title = `@${b.name}${b.description ? ' — ' + b.description : ''}`;
-    btn.append(makeAvatar({ ...cfgOf(b.look), id: b.name }, 34));
+    btn.append(makeAvatar({ ...cfgOf(b.look), id: b.name }, 31));
     btn.onclick = () => { showSim(b.name); if (!isDesktop()) nav.set(false); };
     el.append(btn);
+    if (b === app.sima) { const cut = document.createElement('i'); cut.className = 'sims__cut'; el.append(cut); } // domyślna osobno
   }
   const add = document.createElement('button'); add.className = 'sim-av sim-av--add'; add.title = 'Dodaj sima'; add.innerHTML = icon('plus', 16); add.onclick = () => app.addSim(); el.append(add);
 }
 
-function renderSessions() {
-  const q = app.filter.trim().toLowerCase();
-  const list = app.sessions.filter(s => !q || s.title.toLowerCase().includes(q) || (s.snip || '').toLowerCase().includes(q) || s.members.some(m => m.includes(q)));
-  $('searchWrap').hidden = app.sessions.length < 6;
-  $('convs').innerHTML = list.map((s, i) => {
-    const { emoji, text } = splitTitle(s.title);
-    const snip = s.snip ? (s.snip.includes(': ') ? `<b>${esc(s.snip.split(': ')[0])}:</b> ${esc(s.snip.slice(s.snip.indexOf(': ') + 2))}` : esc(s.snip)) : `<span style="color:var(--ink-3)">${s.members.map(m => '@' + esc(m)).join(', ') || 'bez simów'}</span>`;
-    const dot = s.state === 'working' ? '<span class="conv__dot" title="pracuje"></span>' : s.state === 'waiting_user' ? '<span class="conv__dot conv__dot--ask" title="czeka na Ciebie"></span>' : `<span class="conv__time">${timeAgo(s.updated_at)}</span>`;
-    return `<a class="conv${s.id === app.current && app.page === 'chat' ? ' on' : ''}" style="--i:${Math.min(i, 14)}" data-id="${s.id}" href="#${s.id}">
-      <div class="conv__av" id="cav-${s.id}"></div>
-      <div><div class="conv__name">${emoji ? `<span class="emoji">${emoji}</span>` : ''}<span>${esc(text || 'Nowa rozmowa')}</span></div><div class="conv__snip">${snip}</div></div>
-      <div class="conv__meta">${dot}${s.unread && s.id !== app.current ? `<span class="conv__badge">${s.unread}</span>` : ''}</div>
-      <button class="conv__del" title="Usuń rozmowę" data-del="${s.id}">${icon('x', 14)}</button></a>`;
-  }).join('');
-  $('navEmpty').hidden = !!app.sessions.length;
-  $('navEmpty').textContent = 'Jeszcze żadnej rozmowy. Kliknij „Nowa rozmowa” — zaczniesz z Simą, a innego sima dodasz w rozmowie.';
-  for (const s of list) { const h = mountGroup($(`cav-${s.id}`), s.members.map(m => botOf(m)).filter(Boolean).map(b => ({ ...cfgOf(b.look), id: b.name })), 44); h.setState(s.state === 'working' ? 'working' : s.state === 'waiting_user' ? 'confused' : s.state === 'thinking' ? 'thinking' : 'idle'); }
-  if (renderSessions.settled) $('convs').classList.add('settled'); else setTimeout(() => { renderSessions.settled = true; $('convs').classList.add('settled'); }, 900);
-  $('convs').querySelectorAll('[data-del]').forEach(b => b.onclick = async e => {
-    e.preventDefault(); e.stopPropagation();
-    if (!(await confirmBox('Usunąć rozmowę?', 'Historia i karty zadań znikną. Simy i ich pamięć zostają.'))) return;
-    await api.del(`/api/sessions/${b.dataset.del}`);
-    if (app.current === b.dataset.del) { app.current = null; location.hash = ''; }
-    await loadSessions();
-    if (!app.current) pickFirstOrEmpty();
-  });
-  $('convs').querySelectorAll('.conv').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.id === app.current && app.page === 'chat') return; openSession(a.dataset.id); peek.set(false); if (!isDesktop()) nav.set(false); });
+function convHtml(s, i) {
+  const title = splitTitle(s.title).text || 'Nowa rozmowa', one = layout.value === 'one';
+  const cls = `conv${one ? ' conv--one' : ''}${s.id === app.current && app.page === 'chat' ? ' on' : ''}`;
+  if (s.id === app.asking) return `<div class="${cls} conv--ask" data-id="${s.id}" role="group" aria-label="Usunąć rozmowę „${esc(title)}”?"><div class="conv__t"><div class="conv__name">Usunąć?</div>${one ? '' : `<div class="conv__snip">${esc(title)}</div>`}</div><button class="btn btn--sm" data-ask="no">Anuluj</button><button class="btn btn--sm btn--bad" data-ask="yes">Usuń</button></div>`;
+  // „sima: …” przy jednym simie niczego nie mówi — autor tylko w grupie
+  const at = (s.snip || '').indexOf(': '), who = at > 0 ? s.snip.slice(0, at) : '';
+  const snip = !s.snip ? s.members.map(m => '@' + esc(m)).join(', ') || 'bez simów' : !who ? esc(s.snip) : s.members.length === 1 && who === s.members[0] ? esc(s.snip.slice(at + 2)) : `<b>${esc(who)}:</b> ${esc(s.snip.slice(at + 2))}`;
+  const when = s.state === 'working' ? '<span class="conv__dot" title="pracuje"></span>' : s.state === 'waiting_user' ? '<span class="conv__dot conv__dot--ask" title="czeka na Ciebie"></span>' : `<span class="conv__time">${timeAgo(s.updated_at)}</span>`;
+  const solo = s.members.length === 1 && s.members[0] === app.sima?.name; // sama Sima = zwykła rozmowa, bez awatara
+  return `<a class="${cls}" style="--i:${Math.min(i, 14)}" data-id="${s.id}" href="#${s.id}">
+      <div class="conv__t"><div class="conv__name">${esc(title)}</div>${one ? '' : `<div class="conv__snip">${snip}</div>`}</div>
+      <div class="conv__meta"><span class="conv__when">${when}<button class="conv__del" title="Usuń rozmowę" aria-label="Usuń rozmowę „${esc(title)}”" data-del="${s.id}">${icon('x', 14)}</button></span>
+      <span class="conv__who">${solo ? '' : `<span class="conv__sims" title="${s.members.map(m => '@' + esc(m)).join(', ')}"></span>`}${s.unread && s.id !== app.current ? `<span class="conv__badge">${s.unread}</span>` : ''}</span></div></a>`;
 }
-$('search').oninput = () => { app.filter = $('search').value; renderSessions(); };
+function renderSessions() {
+  const el = $('convs'), list = app.sessions;
+  // lista przerysowuje się też z lobby (stan, snippet) — fokus w pytaniu „Usunąć?” ma to przeżyć
+  const focused = document.activeElement?.dataset.ask;
+  if (app.asking && !list.some(s => s.id === app.asking)) app.asking = null;
+  el.innerHTML = list.map(convHtml).join('');
+  if (focused) el.querySelector(`[data-ask="${focused}"]`)?.focus({ preventScroll: true });
+  $('navEmpty').hidden = !!list.length;
+  $('navEmpty').textContent = 'Jeszcze żadnej rozmowy. Kliknij „Nowa rozmowa” — zaczniesz z Simą, a innego sima dodasz w rozmowie.';
+  for (const s of list) {
+    const host = el.querySelector(`[data-id="${s.id}"] .conv__sims`); if (!host) continue;
+    const state = s.state === 'working' ? 'working' : s.state === 'waiting_user' ? 'confused' : s.state === 'thinking' ? 'thinking' : 'idle';
+    s.members.slice(0, 3).forEach(m => { const a = avatarOf(m, 20, state); if (a) host.append(a); });
+    if (s.members.length > 3) { const more = document.createElement('i'); more.textContent = `+${s.members.length - 3}`; host.append(more); }
+  }
+  if (renderSessions.settled) el.classList.add('settled'); else setTimeout(() => { renderSessions.settled = true; el.classList.add('settled'); }, 900);
+}
+/** Pytanie „Usunąć?” w wierszu rozmowy zamiast okna na środku: widać, której rozmowy dotyczy. */
+function askDelete(id) { meMenu(false); app.asking = id; renderSessions(); $('convs').querySelector('[data-ask="no"]')?.focus({ preventScroll: true }); }
+function cancelDelete() { const id = app.asking; app.asking = null; renderSessions(); return id; }
+async function removeSession(id) {
+  try { await api.del(`/api/sessions/${id}`); } catch (e) { toast(e.message); return; }
+  app.asking = null;
+  const here = app.current === id;
+  if (here) app.current = null;
+  await loadSessions();
+  if (here && app.page !== 'sim') pickFirstOrEmpty();
+}
+$('convs').addEventListener('click', e => {
+  const row = e.target.closest('.conv'); if (!row) return;
+  e.preventDefault();
+  const del = e.target.closest('[data-del]'), ask = e.target.closest('[data-ask]');
+  if (del) { e.stopPropagation(); askDelete(del.dataset.del); return; }
+  if (ask) { e.stopPropagation(); if (ask.dataset.ask === 'yes') { ask.disabled = true; removeSession(app.asking); } else cancelDelete(); return; }
+  if (row.dataset.id === app.asking) return;
+  app.asking = null;
+  if (row.dataset.id === app.current && app.page === 'chat') { renderSessions(); return; }
+  openSession(row.dataset.id); peek.set(false); if (!isDesktop()) nav.set(false);
+});
+document.addEventListener('click', e => { if (app.asking && !e.target.closest('.conv--ask')) cancelDelete(); });
+// capture: Esc ma tu tylko odwołać pytanie, a nie uciszyć sima
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !app.asking || document.querySelector('.modal')) return; e.stopImmediatePropagation(); const id = cancelDelete(); $('convs').querySelector(`a[data-id="${id}"]`)?.focus({ preventScroll: true }); }, true);
+
+// ───────── szukanie (⌘K) i ustawienia (⌘,) ─────────
+const closeDrawer = () => { peek.set(false); if (!isDesktop()) nav.set(false); };
+const search = () => openSearch(app, {
+  avatar: avatarOf,
+  go: {
+    session: id => { closeDrawer(); if (id !== app.current || app.page !== 'chat') openSession(id); },
+    sim: name => { closeDrawer(); showSim(name); },
+    settings: tab => openSettings(app, tab),
+    start: async text => { await app.newSession([]); editor.value = editor.empty ? text : `${editor.value}\n${text}`; }, // szkic w polu zostaje
+  },
+});
+$('searchBtn').onclick = search;
+document.addEventListener('keydown', e => {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+  if (e.key === 'k') { e.preventDefault(); search(); }
+  if (e.key === ',') { e.preventDefault(); if (!document.querySelector('.modal')) openSettings(app); }
+});
 
 app.newSession = async (bots, workflowId = null) => {
   try {
@@ -208,12 +254,10 @@ function showPage(p, arg) {
   $('jumpBtn').hidden = true;
   if (!chat) { work.open(false); if (app.net) { app.net.close(); app.net = null; } if (p !== 'sim' || arg !== app.current) { /* rozmowa zostaje w hashu tylko na czacie */ } }
   if (p === 'sim') { location.hash = `sim/${arg}`; renderSimPage(app, arg); }
-  if (p === 'workflows') { location.hash = 'workflows'; renderWorkflowsPage(app); }
-  if (p === 'mcp') { location.hash = 'mcp'; renderMcpPage(app); }
   if (p === 'empty') { location.hash = ''; renderEmpty(app, arg); }
   renderSims(); renderSessions();
 }
-async function showSim(name) { await app.loadBots(); if (!app.bots.some(b => b.name === name)) return pickFirstOrEmpty(); showPage('sim', name); }
+async function showSim(name) { await app.loadBots(); if (!app.allBots().some(b => b.name === name)) return pickFirstOrEmpty(); showPage('sim', name); }
 
 // ───────── otwarcie rozmowy ─────────
 async function openSession(id) {
@@ -237,7 +281,7 @@ async function openSession(id) {
   renderHead(); setTitle(data.session.title, false);
   const items = [
     ...data.messages.filter(m => m.role !== 'tool').map(m => ({ at: m.at, msg: m })),
-    ...data.events.map(e => ({ at: e.at, ev: e })),
+    ...data.events.filter(e => e.type !== 'session.reset').map(e => ({ at: e.at, ev: e })),
   ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   for (const it of items) {
     if (it.msg) {
@@ -271,51 +315,20 @@ function renderThreadEmpty() {
 }
 
 // ───────── nagłówek ─────────
-let headAv = null;
-function renderHead() {
-  $('headAv').innerHTML = '';
-  headAv = mountGroup($('headAv'), app.members.map(n => botOf(n)).filter(Boolean).map(b => ({ ...cfgOf(b.look), id: b.name })), 40);
-  const mem = app.members.map(n => `@${esc(n)}`).join(' · ');
-  renderLead();
-  $('headSub').innerHTML = `<span class="st" data-state="${app.state}"><i></i><span id="stateText">${STATE_PL[app.state] || app.state}</span></span>${mem ? `<span>·</span><span style="overflow:hidden;text-overflow:ellipsis">${mem}</span>` : ''}${app.workflow ? `<span>·</span><span class="wf" title="workflow">${icon('workflow', 13)} ${esc(app.workflow.name)}</span>` : ''}`;
-}
+const head = initHead(app, {
+  showSim, openSession, onRename: () => loadSessions(),
+  afterDelete: async id => { if (app.current === id) app.current = null; await loadSessions(); if (!app.current) pickFirstOrEmpty(); },
+});
+function renderHead() { renderLead(); head.render(); }
 function setTitle(title, pending) {
-  $('titleWrap').classList.toggle('loading', !!pending);
-  $('titleSk').hidden = !pending;
-  if (!pending) $('titleInput').value = title || 'Nowa rozmowa';
+  head.setTitle(title, pending);
   const s = app.sessions.find(s => s.id === app.current);
   if (s && !pending && title) { s.title = title; renderSessions(); }
 }
-$('titleInput').onchange = async () => { if (!app.current) return; await api.patch(`/api/sessions/${app.current}`, { title: $('titleInput').value }); loadSessions(); };
-$('ddBtn').onclick = () => { if ($('dd').hidden) renderDd(); $('dd').hidden = !$('dd').hidden; };
-$('meBtn').onclick = () => { if ($('meMenu').hidden) renderMeMenu(); $('meMenu').hidden = !$('meMenu').hidden; };
-document.addEventListener('click', e => { if (!e.target.closest('#dd,#ddBtn')) $('dd').hidden = true; if (!e.target.closest('#meMenu,#meBtn')) $('meMenu').hidden = true; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('dd').hidden = true; $('meMenu').hidden = true; } }, true);
-function renderDd() {
-  const others = app.allBots().filter(b => !app.members.includes(b.name));
-  $('dd').innerHTML = `<div class="k">w tej rozmowie</div>${app.members.map(n => { const b = botOf(n); return `<div class="mem" data-m="${esc(n)}"><span class="av"></span>@${esc(n)}<small>${esc(b?.description || '')}</small>${app.members.length > 1 ? `<button class="x" data-rm="${esc(n)}" title="Usuń z rozmowy">${icon('x', 14)}</button>` : ''}</div>`; }).join('')}<div class="mem"><span class="av" id="ddMe"></span>${esc(app.config.me.name)}<small>Ty · @${esc(app.config.me.slug)}</small></div>
-    ${others.length ? `<hr/><div class="k">dodaj sima</div>${others.map(b => `<button data-add="${esc(b.name)}"><span class="av"></span>@${esc(b.name)}<small style="color:var(--ink-3);margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px">${esc(b.description)}</small></button>`).join('')}` : ''}
-    <hr/><div class="k">workflow</div><div class="row"><select class="input" id="ddWf" style="padding:8px 10px;font-size:13px"><option value="">bez workflow</option>${app.config.workflows.map(w => `<option value="${esc(w.id)}"${app.workflow && w.id === app.workflow.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}<option value="__new">+ nowy…</option></select>${app.workflow ? `<button class="ib" id="ddWfEdit" title="Edytuj workflow">${icon('pencil', 16)}</button>` : ''}</div>
-    <hr/><button id="ddFiles">${icon('folder-open')}Otwórz folder plików</button><button id="ddClear">${icon('brush')}Wyczyść historię</button><button id="ddDel" style="color:var(--bad)">${icon('trash-2')}Usuń rozmowę</button>`;
-  $('dd').querySelectorAll('.mem[data-m]').forEach(el => { const a = avatarOf(el.dataset.m, 22); if (a) el.querySelector('.av').append(a); });
-  $('ddMe').append(meAvatar(22));
-  $('dd').querySelectorAll('[data-add]').forEach(b => { const a = avatarOf(b.dataset.add, 22); if (a) b.querySelector('.av').append(a); b.onclick = () => { app.net && app.net.send({ t: 'member.add', bot: b.dataset.add }); $('dd').hidden = true; }; });
-  $('dd').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { app.net && app.net.send({ t: 'member.remove', bot: b.dataset.rm }); $('dd').hidden = true; });
-  $('ddWf').onchange = async e => { if (e.target.value === '__new') { $('dd').hidden = true; const w = await workflowEditor(app); if (w) app.net && app.net.send({ t: 'workflow', workflowId: w.id }); } else app.net && app.net.send({ t: 'workflow', workflowId: e.target.value || null }); };
-  const ed = $('ddWfEdit'); if (ed) ed.onclick = async () => { $('dd').hidden = true; const w = app.config.workflows.find(x => x.id === app.workflow.id); const full = (await api.get('/api/workflows')).workflows.find(x => x.id === w.id); const r = await workflowEditor(app, full); if (r === null) app.workflow = null; else if (r) app.workflow = { id: r.id, name: r.name }; renderHead(); };
-  $('ddFiles').onclick = async () => { $('dd').hidden = true; try { await api.post(`/api/sessions/${app.current}/files/open`); } catch (e) { toast(e.message); } };
-  $('ddClear').onclick = async () => { $('dd').hidden = true; if (!(await confirmBox('Wyczyścić historię?', 'Wiadomości i karty tej rozmowy znikną.', 'Wyczyść'))) return; app.net && app.net.reset(); openSession(app.current); };
-  $('ddDel').onclick = async () => { $('dd').hidden = true; if (!(await confirmBox('Usunąć rozmowę?', 'Historia i karty zadań znikną. Simy i ich pamięć zostają.'))) return; await api.del(`/api/sessions/${app.current}`); app.current = null; await loadSessions(); pickFirstOrEmpty(); };
-}
-function renderMeMenu() {
-  $('meMenu').innerHTML = `<button id="mmProfile">${icon('user')}Profil: imię i awatar</button><button id="mmWf">${icon('workflow')}Workflowy</button><button id="mmMcp">${icon('plug')}Serwery MCP</button><button id="mmCam">${icon('camera')}Kamera z telefonu</button>${window.qwe?.secrets ? `<button id="mmKeys">${icon('key')}Klucze API</button>` : ''}<hr/><a href="${esc(app.config.agent.url)}/dashboard/" target="_blank" rel="noopener">${icon('activity')}Dashboard agenta<span class="sp"></span>${icon('external-link', 14)}</a><button id="mmTheme">${icon(theme.get() === 'dark' ? 'sun' : 'moon')}Motyw: ${theme.get() === 'dark' ? 'ciemny' : 'jasny'}</button>`;
-  $('mmProfile').onclick = async () => { $('meMenu').hidden = true; if (await profileDialog(app)) { renderMe(); if (app.page === 'chat' && app.current) openSession(app.current); } };
-  $('mmWf').onclick = () => { $('meMenu').hidden = true; showPage('workflows'); if (!isDesktop()) nav.set(false); };
-  $('mmMcp').onclick = () => { $('meMenu').hidden = true; showPage('mcp'); if (!isDesktop()) nav.set(false); };
-  $('mmCam').onclick = () => { $('meMenu').hidden = true; cameraDialog(); };
-  if ($('mmKeys')) $('mmKeys').onclick = () => { $('meMenu').hidden = true; keysDialog(app); };
-  $('mmTheme').onclick = () => { theme.apply(theme.get() === 'dark' ? 'light' : 'dark'); renderMeMenu(); };
-}
+const meMenu = open => { if (open) renderMeMenu(app, $('meMenu'), () => meMenu(false)); $('meMenu').hidden = !open; $('meBtn').setAttribute('aria-expanded', open); };
+$('meBtn').onclick = () => meMenu($('meMenu').hidden);
+document.addEventListener('click', e => { if (!e.target.closest('#meMenu,#meBtn')) meMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') meMenu(false); }, true);
 
 // ───────── wątek ─────────
 let stick = true;
@@ -491,11 +504,10 @@ function onEvent(t, m) {
         else if (m.lead && !m.joined) leadLine(m.prev, m.lead);
         if (m.joined && !m.left && !m.lead) addSys(`@${esc(m.joined)} dołącza do rozmowy${m.by && m.by !== app.config.me.slug ? ` (zawołany przez @${esc(m.by)})` : ''}`, m.joined);
       }
-      if (!$('dd').hidden) renderDd();
       loadSessions();
       break;
     }
-    case 'session.workflow': app.workflow = m.workflowId ? { id: m.workflowId, name: m.name } : null; renderHead(); if (!$('dd').hidden) renderDd(); if (!$('empty')) addSys(m.workflowId ? `workflow: ${esc(m.name)}` : 'workflow odpięty'); else { $('empty').remove(); renderThreadEmpty(); } break;
+    case 'session.workflow': app.workflow = m.workflowId ? { id: m.workflowId, name: m.name } : null; renderHead(); if (!$('empty')) addSys(m.workflowId ? `workflow: ${esc(m.name)}` : 'workflow odpięty'); else { $('empty').remove(); renderThreadEmpty(); } break;
     case 'memory.saved': memoryMemo(m); if (app.page === 'sim') app.loadBots().then(() => renderSimPage(app, app.pageArg)); break;
     case 'skill.saved': skillMemo(m); app.cards.handle(t, m); app.loadBots(); break;
     case 'files.changed': if (m.reset) { files && files.setSession(app.current); terminal && terminal.refresh(); } else filesSoon(); break; // reset = inne miejsce pracy (także z innej karty)
@@ -565,13 +577,12 @@ tl.addEventListener('click', async e => {
 function setState(s, bot) {
   app.state = s;
   if (s === 'thinking' && bot && app.page === 'chat') showThinking(bot); else if (s !== 'speaking') hideThinking();
-  const st = $('headSub').querySelector('.st'); if (st) { st.dataset.state = s; st.querySelector('span').textContent = bot && s !== 'idle' && s !== 'listening' ? `@${bot} ${STATE_PL[s] || s}` : STATE_PL[s] || s; }
+  head.setState(s, bot);
   $('voiceState').textContent = STATE_PL[s] || s;
   syncSend();
   app.kropka && app.kropka.setState(s);
   $('voicePanel').dataset.state = s;
   if (app.stage && (s === 'idle' || s === 'listening')) app.stage.rest();
-  headAv && headAv.setState(AV_STATE[s] || 'idle');
   if (bot) document.querySelectorAll(`.sims .avatar[data-bot="${bot}"]`).forEach(a => setAvatarState(a, AV_STATE[s] || 'idle'));
   if (s === 'idle' || s === 'listening') document.querySelectorAll('.sims .avatar').forEach(a => setAvatarState(a, 'idle'));
   $('voiceHint').textContent = s === 'waiting_user' ? 'zrób, o co prosi, i powiedz „zrobione, leć dalej”' : s === 'working' ? 'możesz powiedzieć „zatrzymaj” albo „przejmuję kontrolę”' : voiceUi.hintsLeft() ? 'mów · Esc przerywa' : '';
@@ -592,7 +603,7 @@ function openLobby() {
       if (t === 'session.updated') { const i = app.sessions.findIndex(s => s.id === m.session.id); const row = { ...m.session, state: m.state }; if (i === -1) app.sessions.unshift(row); else app.sessions[i] = row; app.sessions.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)); renderSessions(); }
       else if (t === 'session.removed') { app.sessions = app.sessions.filter(s => s.id !== m.id); renderSessions(); }
       else if (t === 'notify') toast({ title: `@${m.bot} woła Cię`, text: `${m.title ? m.title + ' — ' : ''}${m.text}`, avatar: avatarOf(m.bot, 36, 'confused'), onClick: () => openSession(m.sessionId) });
-      else if (t === 'mcp.status') { if (app.page === 'mcp') { clearTimeout(app.mcpT); app.mcpT = setTimeout(() => app.page === 'mcp' && !document.querySelector('.modal') && renderMcpPage(app), 400); } }
+      else if (t === 'mcp.status') { clearTimeout(app.mcpT); app.mcpT = setTimeout(() => refreshMcp(app), 400); }
       else if (t === 'agent.status' || t === 'hello') agentLamp(m.status === 'up' || m.agent === 'up' ? '[agent] online' : m.status === 'starting' ? '[agent] startuję' : '[agent] zakończony');
     },
   });
@@ -808,12 +819,12 @@ if (shell) {
   desk.onmousedown = e => e.preventDefault(); // fokus zostaje w polu
   desk.onclick = toDesktop;
   shell.on('qwe:new', () => $('newBtn').click());
-  shell.on('qwe:keys', () => keysDialog(app));
-  shell.on('qwe:find', () => { if (!nav.open) nav.set(true); $('searchWrap').hidden = false; $('search').focus(); });
+  shell.on('qwe:keys', () => openSettings(app, 'keys'));
+  shell.on('qwe:find', search);
   // handoff z widgetu: dokładnie ta rozmowa i to zadanie (panel komputera otwarty na nim), nie strona główna
-  // Apka schowana za widgetem: mikrofon i głośnik przejmuje widget (jedno naraz); po powrocie apka bierze je z powrotem.
+  // Apka schowana: za widgetem mikrofon i głośnik przejmuje widget, w pasku menu — nikt; po powrocie apka bierze je z powrotem.
   shell.on('qwe:mode', ({ mode } = {}) => {
-    const away = mode === 'widget';
+    const away = mode !== 'app';
     if (away === !!app.away) return;
     app.away = away;
     if (!app.voiceOn) return;
@@ -836,13 +847,12 @@ if (shell) {
   openLobby();
   // Simbot.app bez modelu: klucz Anthropic (pęk kluczy) + zgody macOS; zapis restartuje chat i przeładowuje stronę
   if (needsWelcome(app)) await keysDialog(app, { mode: 'welcome' });
-  if (!app.config.me.name) { await profileDialog(app, { locked: true }); renderMe(); }
+  if (!app.config.me.name) { await profileDialog(app); renderMe(); }
   await loadSessions();
   const wanted = location.hash.slice(1);
   if (wanted.startsWith('sim/')) showSim(wanted.slice(4));
-  else if (wanted === 'workflows') showPage('workflows');
-  else if (wanted === 'mcp') showPage('mcp');
   else if (wanted && app.sessions.some(s => s.id === wanted)) openSession(wanted);
   else pickFirstOrEmpty();
+  if (settingsTabs().some(t => t.id === wanted)) openSettings(app, wanted); // #mcp, #workflows… = zakładka ustawień
   setInterval(() => app.sessions.length && renderSessions(), 60000);
 })();

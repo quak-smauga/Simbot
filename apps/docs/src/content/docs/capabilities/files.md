@@ -34,7 +34,7 @@ Granice korzenia:
 
 ## Panel plików
 
-Przełącznik w nagłówku rozmowy (ikona folderu obok ⋮, licznik plików, ⇧⌘F). Na desktopie panel zajmuje prawą kolumnę (tę samą co panel komputera — gdy otwiera się zadanie, panel plików czeka pod spodem). Na telefonie wysuwa się z prawej.
+Przełącznik w nagłówku rozmowy (ikona folderu między awatarami simów a ⋮, licznik plików, ⇧⌘F). Na desktopie panel zajmuje prawą kolumnę (tę samą co panel komputera — gdy otwiera się zadanie, panel plików czeka pod spodem). Na telefonie wysuwa się z prawej.
 
 | Co | Jak |
 |---|---|

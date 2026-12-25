@@ -452,4 +452,59 @@ await test("kolorowanie: treść co do znaku ta sama, HTML bezpieczny, heredok w
   assert.deepEqual(["src/a.TS", "Dockerfile", ".env.local", "Makefile", "rysunek.svg", "LICENSE", "a.xyz"].map(langOf), ["ts", "dockerfile", "ini", "makefile", "svg", "", ""]);
 });
 
+await test("mcp: zapis odpowiada od razu stanem „connecting”, wynik przychodzi z agenta; agent nie wstał → błąd z powodem", async () => {
+  const { registerMcpRoutes } = await import("./mcp.js");
+  const { EventBus, Router } = await import("@qwe/core");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  type Lobby = Parameters<typeof registerMcpRoutes>[1]["lobby"];
+  const dataDir = mkdtempSync(join(tmpdir(), "qwe-chat-mcp-"));
+  const lobby = new EventBus() as Lobby;
+  let release = () => {};
+  const agent = new Router();
+  agent.post("/api/mcp/reload", (_q, res) => void (release = () => res.end("{}")));
+  agent.get("/api/mcp", (_q, res) => void res.end(JSON.stringify({ servers: [{ name: "x", state: "connected" }] })));
+  agent.post("/api/mcp/check", (_q, res) => void res.end(JSON.stringify({ servers: [{ name: "x", state: "error", error: "HTTP 401", denied: true }] })));
+  const agentSrv = agent.listen(0, "127.0.0.1");
+  await new Promise<void>((r) => (agentSrv.listening ? r() : agentSrv.once("listening", r)));
+  const portOf = (s: typeof agentSrv) => (s.address() as { port: number }).port;
+  let broken = false;
+  const link = { get status() { return broken ? ("down" as const) : ("up" as const); }, url: `http://127.0.0.1:${portOf(agentSrv)}`, ensure: async () => { if (broken) throw new Error("agent nie wstał"); } };
+  let access: unknown[] = [];
+  const bots = { list: () => [], invalidatePrompts() {}, setMcpAccess(...a: unknown[]) { access = a; } } as unknown as Parameters<typeof registerMcpRoutes>[1]["bots"];
+  const chat = new Router();
+  registerMcpRoutes(chat, { dataDir, bots, link, lobby, log() {} });
+  const srv = chat.listen(0, "127.0.0.1");
+  await new Promise<void>((r) => (srv.listening ? r() : srv.once("listening", r)));
+  const url = `http://127.0.0.1:${portOf(srv)}/api/mcp`;
+  type S = { state: string; error?: string };
+  const get = async () => ((await (await fetch(url)).json()) as { servers: S[] }).servers[0]!;
+  const put = async () => ((await (await fetch(`${url}/x`, { method: "PUT", body: JSON.stringify({ config: { url: "http://127.0.0.1:9/mcp" } }) })).json()) as { server: S }).server;
+  try {
+    assert.equal((await put()).state, "connecting"); // agent jeszcze nie odpowiedział na reload
+    assert.equal((await get()).state, "connecting"); // „connected” od agenta to stan sprzed zmiany
+    lobby.emit("mcp.status", { name: "x", state: "connected" });
+    assert.equal((await get()).state, "connected");
+    release();
+    // samo { sims }: zmienia dostęp, nie łączy od nowa i nie rusza konfiguracji
+    const only = (await (await fetch(`${url}/x`, { method: "PUT", body: JSON.stringify({ sims: ["sima"] }) })).json()) as { server: S };
+    assert.deepEqual([only.server.state, access], ["connected", ["x", ["sima"]]]);
+    assert.equal((await fetch(`${url}/brak`, { method: "PUT", body: JSON.stringify({ sims: [] }) })).status, 404);
+    // check: pyta agenta o żywe serwery; stan i „denied” idą do UI
+    const checked = (await (await fetch(`${url}/check`, { method: "POST" })).json()) as { servers: (S & { denied: boolean })[] };
+    assert.deepEqual([checked.servers[0]!.state, checked.servers[0]!.denied], ["error", true]);
+    broken = true;
+    const done = new Promise<{ state: string }>((r) => lobby.on("mcp.status", r));
+    assert.equal((await put()).state, "connecting");
+    assert.equal((await done).state, "error");
+    assert.deepEqual([(await get()).state, (await get()).error], ["error", "agent nie wstał"]);
+  } finally {
+    release();
+    srv.close(); srv.closeAllConnections();
+    agentSrv.close(); agentSrv.closeAllConnections();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 console.log(`chat: ${passed} testów OK`);
