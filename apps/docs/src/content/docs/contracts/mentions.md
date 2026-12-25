@@ -45,7 +45,7 @@ resolveTargets(text, { members: ["ksiegowy", "audytor"], known: [...], user: "ka
 
 ## Prowadzący
 
-Prowadzący to `members[0]` i jest „przyklejony”: zmienia go tylko user — `@sim` w wiadomości (`Session.setLead()`), chip „Odpowiada: @sim” nad polem (WS `{ t: "lead", bot }`), dodanie sima albo przejęcie rozmowy. Zmiana idzie eventem `session.members` z `lead` i `prev`; UI rysuje w wątku linię „@sima → @ksiegowy · prowadzi”. `resolveTargets()` zwraca `defaulted: true`, gdy nikt nie był zawołany wprost — wtedy prowadzący się nie zmienia.
+Prowadzący to `members[0]` i jest „przyklejony”: zmienia go tylko user — `@sim` w wiadomości (`Session.setLead()`), chip „Prowadzi: @sim” nad polem (WS `{ t: "lead", bot }`), dodanie sima albo przejęcie rozmowy. Zmiana idzie eventem `session.members` z `lead` i `prev`; UI rysuje w wątku linię „@sima → @ksiegowy · prowadzi”. `resolveTargets()` zwraca `defaulted: true`, gdy nikt nie był zawołany wprost — wtedy prowadzący się nie zmienia.
 
 Sim w prompcie dostaje regułę: żeby zawołać sima, zaczyna zdanie od `@nazwa`; wspominając kogoś, pisze nazwę bez `@`.
 

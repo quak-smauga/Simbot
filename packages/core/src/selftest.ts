@@ -179,7 +179,7 @@ await test("mentions: @sim, @sim.task, @user, nieznany, spoza rozmowy, bez @ →
   assert.deepEqual(resolveTargets("Robię. @simson sprawdź", { ...o, members: ["ksiegowy", "simson"], from: "ksiegowy" }).bots, [{ name: "simson", action: "ask", joined: false }]);
   assert.deepEqual(parseMentions("@audytor: sprawdziłem. @kacper potwierdzasz?").map((m) => m.name), ["kacper"]);
   // omawianie funkcji nie woła: `@sim` w kodzie, blok ```, cytat >
-  const talk = "Chip `Odpowiada: @ksiegowy` nad polem.\n```\n@audytor sprawdź\n```\n> @simson pisał wcześniej\nA wołam @ksiegowy.task wprost";
+  const talk = "Chip `Prowadzi: @ksiegowy` nad polem.\n```\n@audytor sprawdź\n```\n> @simson pisał wcześniej\nA wołam @ksiegowy.task wprost";
   assert.deepEqual(parseMentions(talk).map((m) => [m.name, m.action]), [["ksiegowy", "task"]]);
   assert.equal(talk.slice(parseMentions(talk)[0].index, parseMentions(talk)[0].index + 9), "@ksiegowy");
   assert.deepEqual(resolveTargets("dyskusja o `@audytor` i tyle", { ...o, from: "ksiegowy" }).bots, []);

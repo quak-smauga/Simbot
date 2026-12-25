@@ -609,7 +609,7 @@ function openLobby() {
   });
 }
 
-// ───────── „Odpowiada: @sim” nad polem ─────────
+// ───────── „Prowadzi: @sim” nad polem ─────────
 // Kto usłyszy następną wiadomość: prowadzący (members[0]); gdy w polu jest @sim — podgląd, kto odpowie po wysłaniu
 // (sim spoza rozmowy: „przejmie rozmowę”). Klik = wybór prowadzącego z listy, × = z powrotem Sima.
 // jak maskQuoted w @qwe/core: kod, cytat „>”, tekst w cudzysłowie — to omawianie, nie wołanie
@@ -635,7 +635,7 @@ function renderLead() {
   const sima = app.sima?.name;
   const canReset = !soon && sima && app.members.includes(sima) && lead !== sima;
   el.className = `lead${soon ? ' soon' : ''}`;
-  el.innerHTML = `<button class="lead__b" id="leadPick" type="button" title="${soon ? 'po wysłaniu' : 'Kto odpowie na wiadomość bez @ — kliknij, żeby zmienić'}"><span class="lead__av"></span><span>${absent ? `<b>@${esc(who)}</b> przejmie rozmowę` : `${soon ? 'Odpowie' : 'Odpowiada'}: <b>@${esc(who)}</b>`}</span>${!soon && app.members.length > 1 ? icon('chevron-down', 13) : ''}</button>${canReset ? `<button class="lead__x" id="leadReset" type="button" title="Z powrotem @${esc(sima)}">${icon('x', 12)}</button>` : ''}`;
+  el.innerHTML = `<button class="lead__b" id="leadPick" type="button" title="${soon ? 'po wysłaniu' : 'Kto odpowie na wiadomość bez @ — kliknij, żeby zmienić'}"><span class="lead__av"></span><span>${absent ? `<b>@${esc(who)}</b> przejmie rozmowę` : `${soon ? 'Odpowie' : 'Prowadzi'}: <b>@${esc(who)}</b>`}</span>${!soon && app.members.length > 1 ? icon('chevron-down', 13) : ''}</button>${canReset ? `<button class="lead__x" id="leadReset" type="button" title="Z powrotem @${esc(sima)}">${icon('x', 12)}</button>` : ''}`;
   const a = avatarOf(who, 18); if (a) el.querySelector('.lead__av').append(a);
   const b = botOf(who); if (b) el.style.setProperty('--lc', cfgOf(b.look).color || 'var(--ink-3)');
   const r = $('leadReset'); if (r) r.onclick = () => app.net && app.net.send({ t: 'lead', bot: sima });

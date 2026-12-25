@@ -1386,7 +1386,7 @@ body:not([data-page="chat"]) .fpanel { visibility: hidden; }
 .mpop__i.f .av { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--soft); color: var(--ink-2); flex: none; }
 .mpop__i.f b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 
-/* ───────── „Odpowiada: @sim” nad polem (kto usłyszy wiadomość bez @) ───────── */
+/* ───────── „Prowadzi: @sim” nad polem (kto usłyszy wiadomość bez @) ───────── */
 /* chip unosi się nad polem (bez tła pod spodem — wątek przewija się za nim, widać tylko pigułkę); klikalne są tylko przyciski */
 .lead { position: absolute; left: 12px; right: 12px; bottom: calc(100% - 6px); max-width: 780px; margin: 0 auto 3px; display: flex; align-items: center; gap: 2px; pointer-events: none; z-index: 4; --lc: var(--ink-3); animation: up 0.25s var(--ease); }
 .lead > * { pointer-events: auto; }

@@ -252,7 +252,7 @@ Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: n
 
 - `public/ui/editor.js`: `textarea` zastąpione edytorem `contenteditable` z atomowymi plakietkami (sim z awatarem, Ty, plik, folder). Format wysyłki (WS `text`) bez zmian — edytor serializuje plakietki do `@nazwa` / `@[ścieżka]`.
 - `mentions.js` wstawia plakietki; ręcznie wpisane i wklejone wzmianki też się zamieniają; kopiowanie daje tekst.
-- Przycisk wysyłania chowa się przy pustym, nieaktywnym polu; chip „Odpowiada” bliżej ramki; pod polem krótka podpowiedź bez składni.
+- Przycisk wysyłania chowa się przy pustym, nieaktywnym polu; chip „Prowadzi” bliżej ramki; pod polem krótka podpowiedź bez składni.
 - Strony docsów: [UI](/components/ui/), [Mentions](/contracts/mentions/). Analiza: `design/composer-ux.md`.
 
 ## 2026-11-28 — wzmianki jako dane (`meta.mentions`, `<mention>`)
@@ -312,7 +312,7 @@ Tu trafiają zmiany, po których **ktoś musiałby inaczej rozumieć system**: n
 - **Prowadzący przyklejony**: `@sim` od usera zmienia prowadzącego (`members[0]`, `Session.setLead()`), kolejne wiadomości bez @ idą do niego. Sim wołający sima go nie zmienia. Dodany przez usera sim od razu prowadzi.
 - WS `{ t: "lead", bot }`; `session.members` niesie `lead` i `prev`; `Targets.defaulted`.
 - **`@` w `kodzie`, bloku ``` i cytacie `>` nie woła** (`maskQuoted()` w `packages/core/src/mentions.ts`, test regresji w selftest). Prompt rozmowy: `@nazwa` tylko, gdy sim ma odpowiedzieć.
-- UI: chip „Odpowiada: @sim” nad polem (podgląd przed wysłaniem, wybór, ×), linie „@sima → @ksiegowy · prowadzi” w wątku, wzmianki w kolorze sima.
+- UI: chip „Prowadzi: @sim” nad polem (podgląd przed wysłaniem, wybór, ×), linie „@sima → @ksiegowy · prowadzi” w wątku, wzmianki w kolorze sima.
 - Strony docsów: [Mentions](/contracts/mentions/), [WS](/api/chat-ws/), [UI](/components/ui/).
 
 ## 2026-11-27 — panel plików, @[ścieżka], @sim przejmuje rozmowę

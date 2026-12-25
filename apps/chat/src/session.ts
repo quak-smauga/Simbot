@@ -155,7 +155,7 @@ export class ChatSession {
     this.d.onListChange?.(this.id);
   }
   /**
-   * Prowadzący (odpowiada na wiadomości bez @) = pierwszy członek. Zmienia go user: @sim w wiadomości, chip „Odpowiada”
+   * Prowadzący (odpowiada na wiadomości bez @) = pierwszy członek. Zmienia go user: @sim w wiadomości, chip „Prowadzi”
    * nad polem albo dodanie sima. Sim wołający innego sima prowadzącego nie zmienia.
    */
   setLead(name: string, by = this.d.bots.getUser().slug) {
