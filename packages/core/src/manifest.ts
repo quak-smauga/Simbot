@@ -129,6 +129,9 @@ export function readSkills(dir: string): Skill[] {
   return out;
 }
 
+/** Zgłoszone już braki (folder sima + capability): sim wczytuje się po każdej zmianie, a ostrzeżenie wystarczy raz na proces. */
+const warnedCaps = new Set<string>();
+
 /** Cała specyfikacja agenta — bez instancjonowania capability (to robi agent server przez loader). */
 export function loadAgentSpec(agentDir: string): AgentSpec {
   const dir = resolve(agentDir);
@@ -137,7 +140,9 @@ export function loadAgentSpec(agentDir: string): AgentSpec {
   for (const name of manifest.capabilities.builtin ?? []) {
     // sim może mieć w manifeście capability, której już nie ma (np. usunięty "computer") — pomijamy, zamiast wywracać start
     if (!existsSync(resolve(import.meta.dirname, "..", "..", "..", "plugins", name))) {
-      console.warn(`[manifest] ${manifest.name}: pomijam nieznaną wbudowaną capability "${name}"`);
+      const key = `${dir}:${name}`;
+      if (!warnedCaps.has(key)) console.warn(`[manifest] ${manifest.name}: pomijam nieznaną wbudowaną capability "${name}"`);
+      warnedCaps.add(key);
       continue;
     }
     const d = builtinPluginDir(name);

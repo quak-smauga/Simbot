@@ -271,4 +271,26 @@ await test("subagentContext: od sima, understand (bez pytań do usera) i wcześn
   assert.equal(subagentContext({}), "");
 });
 
+await test("manifest: nieznana wbudowana capability jest pomijana, ostrzeżenie raz na sima", async () => {
+  const { createAgent, loadAgentSpec } = await import("./manifest.js");
+  const { mkdtempSync, readFileSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "qwe-manifest-"));
+  const warn = console.warn, seen: string[] = [];
+  try {
+    for (const name of ["ala", "ola"]) {
+      createAgent(root, name, { builtin: ["web"] });
+      const f = join(root, name, "AgentManifest.yaml");
+      writeFileSync(f, readFileSync(f, "utf8").replace("- web", "- web\n    - zniknieta"));
+    }
+    console.warn = (m: string) => void seen.push(m);
+    for (const name of ["ala", "ala", "ola", "ala"]) assert.deepEqual(loadAgentSpec(join(root, name)).capabilities.map((c) => c.ref), ["web"]);
+    assert.deepEqual(seen.map((m) => /\] (\w+):.*"(\w+)"/.exec(m)!.slice(1)), [["ala", "zniknieta"], ["ola", "zniknieta"]]);
+  } finally {
+    console.warn = warn;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 console.log(`core: ${n} testów OK`);
