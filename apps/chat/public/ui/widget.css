@@ -24,6 +24,26 @@ html[data-theme="dark"] .w { --card: rgba(26, 27, 26, 0.97); }
 .wdot .wkropka { width: 104px; height: 104px; margin: -26px; }
 .wcmd .wkropka { width: 76px; height: 76px; margin: -21px -24px; }
 .wcmd .ib.on { color: var(--q-green); }
+/* kropka + „Apka ⌘⇧W” po najechaniu; przy prawej krawędzi ekranu treść trzyma się prawej strony okna, więc kropka stoi, gdy okno rośnie */
+body.wbody[data-side="right"] { display: flex; justify-content: flex-end; }
+.wdotwrap { display: flex; align-items: center; gap: 8px; }
+.w[data-side="left"] .wdotwrap { flex-direction: row-reverse; }
+.wback { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; border-radius: 9px; background: var(--soft); color: var(--ink-2); font-size: 13px; font-weight: 600; flex: none; white-space: nowrap; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.wback:hover { background: var(--soft-2); color: var(--ink); }
+.wback .keys, .wbtns .keys { margin-left: 4px; gap: 2px; }
+.wback .keys kbd, .wbtns .keys kbd { min-width: 19px; height: 19px; padding: 0 4px; border-radius: 5px; font-size: 11.5px; }
+.wbtns .btn--primary .keys kbd { background: color-mix(in srgb, var(--bg) 16%, transparent); color: inherit; }
+/* pole polecenia przy włączonym głosie: słupki nad pustym polem (wave.js); fokus zostaje w polu, więc pisanie działa od razu */
+.wedit { flex: 1; min-width: 0; position: relative; display: flex; }
+.wwave { position: absolute; left: 0; right: 0; top: 1px; width: 100%; height: 36px; pointer-events: none; animation: w-fade var(--pop) var(--ease); }
+.wcmd textarea.is-wave { caret-color: transparent; }
+.wcmd .ib.on { position: relative; }
+.wcmd .ib.on::after { content: ''; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 1.5px solid var(--q-green); opacity: 0.5; animation: w-mic 1.3s ease-in-out infinite; pointer-events: none; }
+@keyframes w-mic { 50% { transform: scale(1.25); opacity: 0.15; } }
+.wpill { display: none; height: 34px; border-radius: 17px; padding: 0 12px 0 10px; background: var(--card); border: 1px solid var(--edge); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28); animation: w-fade var(--pop) var(--ease); }
+.w.hovered .wpill { display: inline-flex; }
+@keyframes w-fade { from { opacity: 0; } }
+.wsp { flex: 1; }
 .wdot:hover { transform: scale(1.06); }
 .wdot:active { transform: scale(0.95); }
 .wdot .qlogo { --s: 26px; }
@@ -113,7 +133,7 @@ html[data-theme="dark"] .w { --card: rgba(26, 27, 26, 0.97); }
 .wsend { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); flex: none; transition: opacity 0.2s, transform 0.15s var(--ease); }
 .wsend:disabled { opacity: 0.35; cursor: default; }
 .wsend:not(:disabled):active { transform: scale(0.92); }
-.wchips { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 34px; }
+.wchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 34px; }
 .wchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--soft); font-size: 13px; color: var(--ink-2); }
 .wchip .avatar { --s: 16px; }
 .wchip--off { opacity: 0.45; }

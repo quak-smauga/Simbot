@@ -296,7 +296,21 @@ body[data-nav="open"] .nav { transform: none; }
 .voice.multi .voice__state { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .tile__ring { animation: none !important; } .tile, .tile__badge { transition: none; animation: none; } }
 @media (max-width: 560px) { .voice.full .tile { flex-basis: 42%; padding: 12px 12px 34px; } .voice.full .tile .avatar { --s: 84px !important; } .voice.full .stage__cap { font-size: 16px; } }
-.cbox .ib.on { color: var(--ink); background: var(--soft); }
+.cbox .ib.on { color: var(--q-green); background: none; position: relative; }
+/* mikrofon słucha: zielony znak z pulsującym pierścieniem; wyciszony: czerwony, bez ruchu */
+.cbox .ib.on::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; border: 1.5px solid var(--q-green); opacity: 0.5; animation: miclive 1.3s ease-in-out infinite; pointer-events: none; }
+.cbox .ib.on.muted { color: var(--bad); } .cbox .ib.on.muted::after { display: none; }
+@keyframes miclive { 50% { inset: 1px; opacity: 0.15; } }
+.voice__row { display: flex; gap: 8px; }
+.voice__mute .ic { color: var(--ink-2); } .voice__mute[aria-pressed="true"] .ic { color: var(--bad); }
+/* głos włączony i puste pole: linia kropek zamiast pola (wave.js) */
+.edwave { flex: 1; min-width: 0; height: 36px; align-self: center; display: block; cursor: text; outline: 0; animation: fade var(--pop) var(--ease); }
+.cbox.is-wave .ed { display: none; }
+.cmeta kbd { font: 11.5px var(--mono); color: var(--ink-2); }
+/* dymek własny (tips.js): tylko przenikanie */
+.tip { position: fixed; z-index: 200; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12.5px; line-height: 1.35; pointer-events: none; animation: fade var(--pop) var(--ease); }
+.tip kbd { font: 12px var(--mono); opacity: 0.6; margin-left: 8px; }
+@media (prefers-reduced-motion: reduce) { .cbox .ib.on::after { animation: none; } }
 
 /* ───────── timeline ───────── */
 .timeline { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }

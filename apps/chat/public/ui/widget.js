@@ -1,5 +1,6 @@
-// WIDGET — tryb pulpitu. Jedno naraz: albo okno główne (apka), albo widget; przejście robi „Na pulpicie ⌘↵” w polu
-// wiadomości apki (wysyła polecenie i chowa okno), powrót — ↗ w karcie albo „Otwórz w apce” przy wyniku.
+// WIDGET — tryb pulpitu. Jedno naraz: albo okno główne (apka), albo widget; przejście robi przycisk widgetu w polu
+// wiadomości apki (⌘↵ wysyła polecenie i chowa okno, ⌘⇧W tylko przełącza), powrót — podpisane „Apka” w każdym stanie:
+// w nagłówku karty, w polu polecenia, przy kropce po najechaniu, i „Otwórz w apce” przy wyniku. Ten sam skrót w obie strony: ⌘⇧W.
 //   compact   kropka przy krawędzi: logo (nic się nie dzieje) albo awatar sima pracującego w tej rozmowie;
 //             kolor plakietki = stan: niebieski pracuje · żółty czeka na Ciebie · czerwony błąd / ktoś Cię woła · szary wstrzymane
 //   expanded  karta: polecenie · pracuje · czeka na Ciebie · gotowe / błąd
@@ -10,6 +11,7 @@
 import { connect } from './net.js';
 import { createKropka } from './kropka.js';
 import { makePlayer, openMic } from './audio.js';
+import { createWave } from './wave.js';
 import { makeAvatar, startBlinking } from './avatar.js';
 import { makeLogo, blinkLogos } from './logo.js';
 import { cfgOf } from './builder.js';
@@ -72,11 +74,14 @@ function reduce(t, m) {
 }
 
 // ───────── widoki ─────────
+/** Powrót do apki: zawsze ten sam znak i podpis (ikona okna + „Apka”), żeby nie mylił się z „otwórz link”. */
+const KEYS_APP = '<span class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>W</kbd></span>'; // klawisze jak w menu apki (.keys z app.css)
+const backHtml = (cls = '', keys = false) => `<button class="wback${cls}" data-act="open" title="Wróć do apki, do tej rozmowy (⌘⇧W)">${icon('app-window', 15)}Apka${keys ? KEYS_APP : ''}</button>`;
 /** Nagłówek karty = uchwyt do przeciągania. Przyciski: zwiń do kropki · wróć do apki (widget znika, okno wraca na tym zadaniu). */
 function headHtml(task, sub, s) {
   return `<div class="whead" data-drag><span data-av></span>
     <div class="whead__t"><div class="whead__name">@${esc(task?.bot || lead())}</div><div class="whead__sub" data-s="${s}"><i></i><span data-sub>${sub}</span></div></div>
-    <button class="ib" data-act="collapse" title="Zwiń do kropki (Esc)">${icon('minimize-2', 15)}</button><button class="ib" data-act="open" title="Otwórz apkę na tym zadaniu (⌘⇧W)">${icon('external-link', 15)}</button></div>`;
+    <button class="ib" data-act="collapse" title="Zwiń do kropki (Esc)">${icon('minimize-2', 15)}</button>${backHtml()}</div>`;
 }
 function stepOf(t) { return t.kind === 'plan' ? `${t.steps.filter(s => ['completed', 'failed', 'skipped'].includes(s.status)).length + (t.steps.some(s => s.status === 'running') ? 1 : 0)}/${t.steps.length}` : t.maxSteps ? `${t.step || 0}/${t.maxSteps}` : ''; }
 function subOf(t) {
@@ -116,13 +121,13 @@ const VIEWS = {
     const c = t && botOf(t.bot)?.look?.color;
     const b = badge();
     const tip = { waiting: 'czeka na Ciebie', error: 'błąd — kliknij, żeby zobaczyć', call: 'ktoś Cię woła', paused: 'wstrzymane', working: 'pracuje' }[b] || 'polecenie (⌥Space)';
-    return `<button class="wdot${t ? ' wdot--sim' : ''}" data-drag data-act="${t || W.error ? 'expand' : 'command'}" data-badge="${b}" title="simbot — ${tip} · przeciągnij, żeby przesunąć · prawy klik: menu" style="${c ? `--c:${esc(c)}` : ''}">${t ? '<span data-av></span>' : '<span data-logo></span>'}${t?.state === 'running' || t?.state === 'queued' ? '<i class="wdot__ring"></i>' : ''}<i class="wdot__badge"></i></button>`;
+    return `<div class="wdotwrap">${backHtml(' wpill', true)}<button class="wdot${t ? ' wdot--sim' : ''}" data-drag data-act="${t || W.error ? 'expand' : 'command'}" data-badge="${b}" title="simbot — ${tip} · przeciągnij, żeby przesunąć · prawy klik: menu" style="${c ? `--c:${esc(c)}` : ''}">${t ? '<span data-av></span>' : '<span data-logo></span>'}${t?.state === 'running' || t?.state === 'queued' ? '<i class="wdot__ring"></i>' : ''}<i class="wdot__badge"></i></button></div>`;
   },
   command() {
     const target = W.target || lead();
     const others = W.members.length > 1;
-    return `<div class="wcard wcard--cmd"><div class="wcmd" data-drag><span data-logo></span><textarea id="cmd" rows="1" placeholder="Co zrobić? Enter wysyła" spellcheck="false"></textarea>${W.session ? `<button class="ib${W.voice ? ' on' : ''}" data-act="voice" title="${W.voice ? 'Zakończ głos' : 'Głos: mów do sima, on widzi ekran'}">${icon('mic', 16)}</button>` : ''}<button class="ib" data-act="open" title="Otwórz apkę (⌘⇧W)">${icon('external-link', 16)}</button><button class="wsend" data-act="send" title="Wyślij (Enter)" disabled>${icon('arrow-up', 18)}</button></div>
-      <div class="wchips">${others ? `<button class="wchip" data-act="target" title="Zmień sima"><span data-chipav></span>@${esc(target)}</button>` : `<span class="wchip"><span data-chipav></span>@${esc(target)}</span>`}${W.session ? '' : '<span class="wchip">nowa rozmowa</span>'}<span class="wchip" title="Tryb pulpitu: sim dostaje zrzut ekranu przed każdym krokiem i może na nim działać">${icon('app-window', 14)}widzi ekran</span></div></div>`;
+    return `<div class="wcard wcard--cmd"><div class="wcmd" data-drag><span data-logo></span><div class="wedit"><textarea id="cmd" rows="1" placeholder="Co zrobić? Enter wysyła" spellcheck="false"></textarea></div>${W.session ? `<button class="ib${W.voice ? ' on' : ''}" data-act="voice" title="${W.voice ? 'Zakończ głos' : 'Głos: mów do sima, on widzi ekran'}">${icon('mic', 16)}</button>` : ''}<button class="wsend" data-act="send" title="Wyślij (Enter)" disabled>${icon('arrow-up', 18)}</button></div>
+      <div class="wchips">${others ? `<button class="wchip" data-act="target" title="Zmień sima"><span data-chipav></span>@${esc(target)}</button>` : `<span class="wchip"><span data-chipav></span>@${esc(target)}</span>`}${W.session ? '' : '<span class="wchip">nowa rozmowa</span>'}<span class="wchip" title="Tryb pulpitu: sim dostaje zrzut ekranu przed każdym krokiem i może na nim działać">${icon('app-window', 14)}widzi ekran</span><span class="wsp"></span>${backHtml('', true)}</div></div>`;
   },
   working() {
     const t = W.task;
@@ -157,7 +162,7 @@ const VIEWS = {
   done() {
     const d = W.done || {};
     return `<div class="wcard wcard--done${d.bad ? ' bad' : ''}"><div class="wdone__top" data-drag><span data-av></span><div class="wdone"><div class="wdone__t">${esc(d.title || 'Gotowe')}</div>${d.text ? `<div class="wdone__p">${esc(d.text)}</div>` : ''}${d.sticky ? '' : '<div class="wdone__hint" data-hint>zwija się za chwilę · najedź, żeby zatrzymać</div>'}</div><button class="ib" data-act="collapse" title="Zwiń do kropki (Esc)">${icon('minimize-2', 15)}</button></div>
-      <div class="wbtns"><button class="btn" data-act="command">Następne polecenie</button><button class="btn btn--primary" data-act="open">${icon('external-link', 15)}Otwórz w apce</button></div></div>`;
+      <div class="wbtns"><button class="btn" data-act="command">Następne polecenie</button><button class="btn btn--primary" data-act="open">${icon('app-window', 15)}Otwórz w apce${KEYS_APP}</button></div></div>`;
   },
 };
 
@@ -197,6 +202,8 @@ async function applyVoice() {
 if (shell) shell.on('qwe:mode', ({ mode } = {}) => { const on = mode === 'widget'; if (on !== !!W.active) { W.active = on; syncVoice(); } });
 
 function render(enter = false) {
+  // przebudowa karty polecenia (np. zmiana stanu głosu) nie gubi wpisanego tekstu ani fokusu
+  const old = root.querySelector('#cmd'), keep = old && W.view === 'command' ? { v: old.value, f: document.activeElement === old } : null;
   root.dataset.view = W.view;
   root.dataset.voice = voiceLive() && V.canvas ? 'on' : 'off';
   root.innerHTML = VIEWS[W.view]();
@@ -209,7 +216,8 @@ function render(enter = false) {
   root.querySelectorAll('[data-chipav]').forEach(el => el.replaceWith(avatar(W.target || lead(), 16)));
   root.querySelectorAll('[data-otherav]').forEach(el => el.replaceWith(avatar(el.getAttribute('data-otherav'), 18, 'working')));
   if (enter) { root.classList.remove('enter'); void root.offsetWidth; root.classList.add('enter'); }
-  if (W.view === 'command') wireCommand();
+  if (W.view === 'command') { wireCommand(); if (keep) { const ta = root.querySelector('#cmd'); ta.value = keep.v; ta.dispatchEvent(new Event('input')); if (keep.f) ta.focus(); } }
+  else V.wave && V.wave.stop();
   wireCode();
   fit();
 }
@@ -249,6 +257,13 @@ function armDone(ms = 5000) {
   clearTimeout(doneT);
   doneT = setTimeout(() => { if (W.hover) return armDone(1500); W.done = null; collapse(); }, ms);
 }
+// Kropka: po najechaniu obok wysuwa się „Apka ⌘⇧W”. Okno rośnie od strony, przy której stoi (jak w resizeWidget w main),
+// więc pigułka staje po przeciwnej, a kropka nie rusza się spod kursora.
+let pillT = 0;
+const setSide = () => { const s = window.screen; root.dataset.side = document.body.dataset.side = window.screenX + window.outerWidth / 2 > (s.availLeft || 0) + s.availWidth / 2 ? 'right' : 'left'; };
+setSide();
+root.addEventListener('mouseenter', () => { clearTimeout(pillT); if (!drag.from) setSide(); root.classList.add('hovered'); });
+root.addEventListener('mouseleave', () => { clearTimeout(pillT); pillT = setTimeout(() => root.classList.remove('hovered'), 280); });
 root.addEventListener('mouseenter', () => { W.hover = true; const h = root.querySelector('[data-hint]'); if (h && !W.done?.sticky) h.textContent = 'zatrzymane · zwinie się, gdy zjedziesz'; });
 root.addEventListener('mouseleave', () => { W.hover = false; });
 
@@ -337,6 +352,20 @@ function openCommand() {
 function wireCommand() {
   const ta = root.querySelector('#cmd'), btn = root.querySelector('[data-act="send"]');
   const size = () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; btn.disabled = !ta.value.trim(); fit(); };
+  // głos włączony i puste pole → zamiast zachęty linia kropek, które rosną w słupki od głosu (jak w apce); wpisany tekst ją zdejmuje,
+  // tekst zostaje, a o tym, że mikrofon słucha, mówi dalej pulsująca ikona
+  const wave = () => {
+    const on = voiceLive() && !ta.value;
+    ta.placeholder = on ? '' : 'Co zrobić? Enter wysyła';
+    ta.classList.toggle('is-wave', on);
+    if (!on) { V.waveEl && V.waveEl.remove(); V.wave && V.wave.stop(); return; }
+    if (!V.waveEl) {
+      V.waveEl = document.createElement('canvas'); V.waveEl.className = 'wwave';
+      V.wave = createWave(V.waveEl, { getState: () => W.chatState, getLevel: st => (st === 'speaking' ? (V.player ? V.player.level() : 0) : V.level * 6), getColor: () => botOf(W.target || lead())?.look?.color || '' });
+    }
+    ta.parentElement.append(V.waveEl); V.wave.start();
+  };
+  ta.addEventListener('input', wave); wave();
   ta.addEventListener('input', size);
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 }

@@ -26,6 +26,8 @@ import { cutNote, initTokens, setUsage } from './tokens.js';
 import { filesHtml, initAttach } from './attach.js';
 import { initFiles } from './files.js';
 import { initTerminal } from './terminal.js';
+import { initTips } from './tips.js';
+import { createWave } from './wave.js';
 
 // ikony z data-icon (Lucide) — raz na start, potem w szablonach przez icon()
 const hydrateIcons = root => root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon, el.dataset.size ? Number(el.dataset.size) : undefined); el.removeAttribute('data-icon'); });
@@ -471,7 +473,7 @@ function onEvent(t, m) {
   if (TOUCHES_FILES.has(t)) filesSoon();
   switch (t) {
     case 'hello':
-      app.hello = m; $('metaLeft').textContent = m.mock ? 'mock' : '';
+      app.hello = m; syncSend();
       if (m.members) { app.members = m.members; app.workflow = m.workflow; renderHead(); syncSolo(); syncStage(); }
       setState(m.state); setVoiceUi(!!m.voice);
       break;
@@ -578,7 +580,7 @@ function setState(s, bot) {
   app.state = s;
   if (s === 'thinking' && bot && app.page === 'chat') showThinking(bot); else if (s !== 'speaking') hideThinking();
   head.setState(s, bot);
-  $('voiceState').textContent = STATE_PL[s] || s;
+  paintVoiceState();
   syncSend();
   app.kropka && app.kropka.setState(s);
   $('voicePanel').dataset.state = s;
@@ -736,7 +738,30 @@ function syncSend() {
   if (b.classList.contains('send--stop') !== stop || !b.firstElementChild) { b.classList.toggle('send--stop', stop); b.innerHTML = icon(stop ? 'square' : 'arrow-up', stop ? 14 : undefined); }
   b.disabled = !stop && !has;
   b.title = stop ? (runningTask() ? 'Zatrzymaj zadanie' : 'Zatrzymaj simy (Esc)') : 'Wyślij (Enter)';
+  // głos włączony, pole puste i bez fokusu → linia kropek zamiast pola (mówisz, więc nie piszesz); klik w nią wraca do pisania
+  const wav = app.voiceOn && !has && app.page === 'chat' && !$('cbox').contains(document.activeElement);
+  $('cbox').classList.toggle('is-wave', wav);
+  $('edWave').hidden = !wav;
+  if (wav) { if (!app.wave) app.wave = createWave($('edWave'), { getState: () => (app.micMuted ? 'muted' : app.state), getLevel: st => (st === 'speaking' ? (app.player ? app.player.level() : 0) : (app.micLevel || 0) * 6), getColor: () => { const b = botOf((app.streaming && app.streaming.bot) || app.members[0]); return b ? cfgOf(b.look).color || '' : ''; } }); app.wave.start(); }
+  else app.wave && app.wave.stop();
+  // przycisk widgetu: dymek mówi, co się stanie w tym stanie pola
+  if (shell) {
+    const d = $('deskBtn');
+    d.dataset.tip = has ? 'Wyśle wiadomość i schowa okno. Pracę sima zobaczysz w widgecie.' : isBusy() ? 'Schowa okno. Widget pokaże, co sim teraz robi.' : 'Schowa okno. Widget otworzy się na polu polecenia.';
+    d.dataset.tipKey = has ? '⌘↵' : '⌘⇧W';
+    d.setAttribute('aria-label', has ? 'Wyślij i zwiń do widgetu' : 'Zwiń do widgetu');
+  }
+  // podpowiedź pod polem idzie za stanem, zamiast wisieć na stałe
+  const hint = has ? `<kbd>↵</kbd> wyślij${shell ? ' · <kbd>⌘↵</kbd> wyślij i zwiń do widgetu' : ''} · <kbd>⇧↵</kbd> nowa linia`
+    : stop ? '<kbd>Esc</kbd> ucisza sima · Stop kończy całą turę'
+    : wav ? 'mów · kliknij linię, żeby pisać · <kbd>Esc</kbd> przerywa simowi'
+    : '<kbd>@</kbd> zawoła sima albo plik';
+  $('metaLeft').innerHTML = (app.hello && app.hello.mock ? 'mock · ' : '') + hint;
 }
+// linia kropek → pisanie: najpierw wraca pole (ukrytego nie da się sfokusować), potem kursor
+const waveToText = () => { $('cbox').classList.remove('is-wave'); $('edWave').hidden = true; editor.focus(); };
+$('edWave').addEventListener('mousedown', e => { e.preventDefault(); waveToText(); });
+$('edWave').addEventListener('focus', waveToText);
 $('sendBtn').onclick = () => {
   if (!$('sendBtn').classList.contains('send--stop')) return send();
   // Stop = koniec całej tury: myślenie, mówienie, łańcuch simów i zadanie w toku (Esc dalej tylko ucisza)
@@ -755,18 +780,19 @@ const voiceUi = {
   consumeHint() { localStorage.setItem('qwe.voicehints', String(Number(localStorage.getItem('qwe.voicehints') || 0) + 1)); },
 };
 const replay = el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; };
-function setVoiceFull(full) { $('voicePanel').classList.toggle('full', full); replay($('voicePanel')); $('voicePanel').querySelector('canvas').style.animation = 'none'; }
+function setVoiceFull(full) { if (full) voiceUi.consumeHint(); $('voicePanel').classList.toggle('full', full); replay($('voicePanel')); $('voicePanel').querySelector('canvas').style.animation = 'none'; }
 async function setVoice(on, quiet = false) {
   if (on) {
-    if (!quiet) { $('voicePanel').classList.add('full'); voiceUi.consumeHint(); } // głos zaczyna się na pełnym ekranie; „zmniejsz” dokuje kropkę nad wątkiem
+    // głos zaczyna się jako panel nad wątkiem (pole i rozmowa zostają na widoku); pełny ekran na życzenie (F)
+    if (!quiet) app.micMuted = false;
     if (!app.player) app.player = makePlayer({ onPlayed: sayId => app.net && app.net.played(sayId) });
     app.player.ensure();
     if (!app.mic) {
       try { app.mic = await openMic({ onFrame: buf => app.net && app.net.audio(buf), onLevel: l => (app.micLevel = l), targetRate: (app.hello && app.hello.sampleRate) || 16000 }); }
       catch (e) { toast(`mikrofon: ${e.message}`); }
     }
-    app.mic && app.mic.setMuted(false);
-  } else { app.mic && app.mic.setMuted(true); app.player && app.player.abort(); }
+    app.mic && app.mic.setMuted(!!app.micMuted);
+  } else { app.micMuted = false; app.mic && app.mic.setMuted(true); app.player && app.player.abort(); }
   app.net && app.net.voice(on);
   setVoiceUi(on);
 }
@@ -785,12 +811,25 @@ function setVoiceUi(on) {
   $('voiceBtn').classList.toggle('on', on);
   $('voicePanel').hidden = !on || app.page !== 'chat';
   if (on) {
-    if (!app.kropka) app.kropka = createKropka($('kropka'), { getLevel: state => (state === 'speaking' && app.player ? Math.max(0, app.player.level()) : state === 'listening' ? Math.min(1, (app.micLevel || 0) * 6) : 0) });
+    if (!app.kropka) app.kropka = createKropka($('kropka'), { getLevel: state => (state === 'speaking' && app.player ? Math.max(0, app.player.level()) : state === 'listening' && !app.micMuted ? Math.min(1, (app.micLevel || 0) * 6) : 0) });
     app.kropka.setState(app.state); app.kropka.start();
   } else { app.kropka && app.kropka.stop(); $('voicePanel').classList.remove('full'); }
   syncStage();
-  $('voiceBtn').innerHTML = icon(on ? 'mic' : 'mic'); $('voiceBtn').title = on ? 'Zakończ głos (M)' : 'Głos (M)';
+  $('voiceBtn').title = on ? 'Zakończ głos (M)' : 'Głos (M)';
+  paintVoiceState(); syncSend();
 }
+/** Wyciszenie ≠ zakończenie: mikrofon przestaje wysyłać, rozmowa głosowa trwa (sim dalej mówi, można pisać). */
+function paintVoiceState() {
+  const muted = app.voiceOn && !!app.micMuted;
+  $('voiceState').textContent = muted ? 'mikrofon wyciszony' : STATE_PL[app.state] || app.state;
+  $('voiceBtn').classList.toggle('muted', muted);
+  $('voiceBtn').innerHTML = icon(muted ? 'mic-off' : 'mic');
+  const m = $('voiceMute');
+  m.innerHTML = `${icon(muted ? 'mic-off' : 'mic', 15)}<span>${muted ? 'włącz mikrofon' : 'wycisz'}</span>`;
+  m.setAttribute('aria-pressed', String(muted));
+  m.title = muted ? 'Włącz mikrofon' : 'Wycisz mikrofon — rozmowa głosowa trwa dalej';
+}
+$('voiceMute').onclick = () => { app.micMuted = !app.micMuted; app.mic && app.mic.setMuted(app.micMuted); paintVoiceState(); };
 $('voiceMin').onclick = () => setVoiceFull(false);
 $('voiceMax').onclick = () => setVoiceFull(true);
 $('voiceStop').onclick = () => setVoice(false);
@@ -815,7 +854,7 @@ document.addEventListener('keydown', e => {
 if (shell) {
   const desk = $('deskBtn');
   desk.hidden = false;
-  desk.title = 'Otwórz widget (⌘↵) Powrót do aplikacji (⌘⇧W)';
+  initTips(); // bez title: systemowy dymek wyskakiwał sam po powrocie z widgetu — własny czeka na ruch kursora (tips.js)
   desk.onmousedown = e => e.preventDefault(); // fokus zostaje w polu
   desk.onclick = toDesktop;
   shell.on('qwe:new', () => $('newBtn').click());

@@ -40,15 +40,15 @@ Pokazanie jednego okna chowa drugie (`showMain()` woła `hideWidget()`, `showWid
 
 | Skąd | Co | Efekt |
 |---|---|---|
-| apka: **„Na pulpicie ⌘↵”** przy strzałce wysyłki, z treścią | wysyła wiadomość jak zwykle i chowa okno | widget od razu na karcie „pracuje” w tej rozmowie |
+| apka: **przycisk widgetu** (ikona przy strzałce wysyłki) albo `⌘↵`, z treścią | wysyła wiadomość jak zwykle i chowa okno | widget od razu na karcie „pracuje” w tej rozmowie |
 | apka: to samo przy pustym polu | chowa okno | sim pracuje → karta „pracuje”; spoczynek → pole polecenia w widgecie |
 | apka: zamknięcie okna (`⌘W`, czerwone światło) | chowa okno, runtime pracuje dalej | nic na ekranie; zostaje ikona w pasku menu i Dock (klik otwiera apkę) |
-| widget: **↗** w karcie i w polu polecenia, **„Otwórz w apce”** przy wyniku | `openMain(sessionId, taskId)` | apka na tej rozmowie, widget znika; zadanie w panelu bocznym tylko, gdy jeszcze trwa albo nie wyszło |
+| widget: **„Apka”** w nagłówku karty, w polu polecenia i przy kropce (po najechaniu), **„Otwórz w apce ⌘⇧W”** przy wyniku | `openMain(sessionId, taskId)` | apka na tej rozmowie, widget znika; zadanie w panelu bocznym tylko, gdy jeszcze trwa albo nie wyszło |
 | sim: `<desktop.enter/>` / `<desktop.exit/>` | event `desktop.mode` | apka → widget na karcie „pracuje” / widget → apka ([szczegóły](/capabilities/desktop/#desktopenter--desktopexit)) |
 | gdziekolwiek: `⌘⇧W`, tray, klik w Docku | przełączenie | apka ⇄ widget (Dock zawsze otwiera apkę) |
 | gdziekolwiek: `⌥Space` | polecenie w widgecie | apka się chowa |
 
-Przycisk „Na pulpicie” jest tylko w Electronie (`#deskBtn`, `desktop.css`); w przeglądarce go nie ma. Wiadomość wysłana tym przyciskiem albo z widgetu idzie w [trybie pulpitu](/capabilities/desktop/#tryb-pulpitu): sim dostaje zrzut ekranu przed każdym krokiem i narzędzia `desktop.*`.
+Przycisk widgetu jest tylko w Electronie (`#deskBtn`, sama ikona); w przeglądarce go nie ma. Co zrobi w danym stanie pola, mówi jego dymek (`tips.js`: własny, pokazuje się dopiero po ruchu kursora i 0,5 s, więc nie wyskakuje sam po powrocie z widgetu) oraz podpowiedź pod polem, która zmienia się ze stanem (pusto / treść / sim pracuje / głos). Wiadomość wysłana tym przyciskiem albo z widgetu idzie w [trybie pulpitu](/capabilities/desktop/#tryb-pulpitu): sim dostaje zrzut ekranu przed każdym krokiem i narzędzia `desktop.*`.
 
 ## Widget
 
@@ -68,14 +68,15 @@ stateDiagram-v2
 ```
 
 - **Kolor plakietki** = stan: niebieski pracuje · żółty czeka na Ciebie · czerwony błąd / ktoś woła · szary wstrzymane.
-- Polecenie wysłane z apki („Na pulpicie”) albo z widgetu → karta „pracuje”. Gdy agent czeka na Ciebie, widget rozwija się według ustawienia: rozwiń / tylko plakietka / tylko ikona w trayu. Przy otwartej apce nie pojawia się wcale — prośba jest w wątku.
+- Polecenie wysłane z apki (przyciskiem widgetu albo `⌘↵`) albo z widgetu → karta „pracuje”. Gdy agent czeka na Ciebie, widget rozwija się według ustawienia: rozwiń / tylko plakietka / tylko ikona w trayu. Przy otwartej apce nie pojawia się wcale — prośba jest w wątku.
 - **Wynik zostaje na ekranie**, aż go zamkniesz: karta „gotowe” ma „Następne polecenie” i „Otwórz w apce”. Błąd zadania, którego nie zlecałeś z widgetu, zostaje na plakietce, aż go obejrzysz.
 - Karta „pracuje” ma zawsze **Stop** (cała tura, także gdy sim akurat myśli między krokami). Po Stopie — z widgetu, apki albo `⌃⌥Esc` — widget pokazuje kartę „Zatrzymane” (event `session.stopped`) z „Następne polecenie” i „Otwórz w apce”; Wstrzymaj / Wznów dotyczą zadania w toku. Widzi też inne rozmowy, w których simy pracują.
 - **Przeciąganie** za kropkę albo nagłówek; przykleja się do krawędzi, nie wyjeżdża poza ekran; pozycja i monitor zapamiętane, odłączony monitor → wraca na dostępny.
 - **Schowany widget ≠ zatrzymany agent.** Schować go można z menu kontekstowego (zostaje tray).
 - **Zgoda w widgecie** (prośby z „Odrzuć”: polecenie terminala, akcja w aplikacji chronionej, `desktop.enter confirm`): nagłówek z pytaniem, zdanie o tym, co sim chce zrobić, a treść do zatwierdzenia (polecenie, wpisywany tekst) w ramce pismem maszynowym — w całości, zawijana, bez wielokropka; powyżej 8 linii ramka się przewija i pokazuje „jeszcze N linii ↓”. Przyciski „Zezwól ↵” i „Odrzuć” (`control` `resume` / `deny`); przy poleceniu kasującym pliki czerwone ostrzeżenie.
-- **Głos w widgecie**: gdy rozmowa ma włączony głos, kropkę (i awatar w nagłówku kart) zastępuje torus z `kropka.js` — reaguje na mikrofon, myślenie i mowę sima. Mikrofon i głośnik trzyma tylko okno na ekranie (`qwe:mode`): po przejściu do widgetu apka wycisza swój mikrofon (po zamknięciu okna też), widget otwiera własny i zgłasza się przez WS `voice` z `desktop: true`, więc każda wypowiedź idzie w trybie pulpitu; po powrocie do apki widget zwalnia mikrofon, a apka bierze głos z powrotem. Głos włącza / wyłącza przycisk mikrofonu w polu polecenia.
-- ↗ / „Popraw” / „Otwórz w apce” otwiera okno główne dokładnie na tej rozmowie; panel boczny z zadaniem tylko, gdy zadanie jeszcze trwa albo nie wyszło — po skończonej robocie powrót wygląda jak z traya.
+- **Głos w widgecie**: gdy rozmowa ma włączony głos, kropkę (i awatar w nagłówku kart) zastępuje torus z `kropka.js` — reaguje na mikrofon, myślenie i mowę sima. Mikrofon i głośnik trzyma tylko okno na ekranie (`qwe:mode`): po przejściu do widgetu apka wycisza swój mikrofon (po zamknięciu okna też), widget otwiera własny i zgłasza się przez WS `voice` z `desktop: true`, więc każda wypowiedź idzie w trybie pulpitu; po powrocie do apki widget zwalnia mikrofon, a apka bierze głos z powrotem. Głos włącza / wyłącza przycisk mikrofonu w polu polecenia; przy włączonym głosie ikona pulsuje, a puste pole polecenia pokazuje te same słupki głosu co apka (`wave.js`) — wpisany tekst je zdejmuje i zostaje w polu.
+- **Głos w apce**: zaczyna się jako panel nad wątkiem (pełny ekran na życzenie, `F`); panel ma „wycisz” (mikrofon przestaje wysyłać, rozmowa głosowa trwa) obok „zakończ”. Gdy głos jest włączony, a pole wiadomości puste i bez fokusu, zamiast pola widać linię kropek, które rosną w słupki od poziomu głosu (`wave.js`); klik w linię wraca do pisania.
+- „Apka” / „Popraw” / „Otwórz w apce” otwiera okno główne dokładnie na tej rozmowie; panel boczny z zadaniem tylko, gdy zadanie jeszcze trwa albo nie wyszło — po skończonej robocie powrót wygląda jak z traya.
 
 ## Tray i menu
 
@@ -124,7 +125,7 @@ Dom usera (`QWE_HOME`): w repo korzeń repo, w spakowanej aplikacji `~/Library/A
 | `⌥Space` | polecenie w widgecie z dowolnego miejsca | `QWE_SHORTCUT_WIDGET` |
 | `⌃⌥Esc` | zatrzymaj wszystko: `stop` w każdej rozmowie, która nie jest w spoczynku | `QWE_SHORTCUT_STOP` |
 | `⌘⇧W` | przełącz apka ⇄ widget | — |
-| `⌘↵` (w polu wiadomości) | wyślij i przejdź do widgetu („Na pulpicie”) | — |
+| `⌘↵` (w polu wiadomości) | wyślij i przejdź do widgetu (przycisk widgetu) | — |
 | `⌘N` / `⌘K` | nowa rozmowa / szukaj rozmowy | — |
 
 ## Helper Swift i tryb desktop

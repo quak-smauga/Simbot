@@ -23,7 +23,7 @@ Plugin `desktop` daje simowi ręce i oczy na pulpicie usera. To zwykłe narzędz
 
 Tryb włącza się na dwa sposoby:
 
-- **User**: wiadomość z widgetu albo przez „Na pulpicie ⌘↵” (WS `{ t: "text", desktop: true }` → `meta.desktop` wiadomości). Zwykła wiadomość z apki go wyłącza. Głos idzie za oknem, które trzyma mikrofon: wypowiedź z widgetu (WS `voice` z `desktop: true`) włącza tryb, z apki — wyłącza.
+- **User**: wiadomość z widgetu albo przez przycisk widgetu w polu wiadomości (`⌘↵`) (WS `{ t: "text", desktop: true }` → `meta.desktop` wiadomości). Zwykła wiadomość z apki go wyłącza. Głos idzie za oknem, które trzyma mikrofon: wypowiedź z widgetu (WS `voice` z `desktop: true`) włącza tryb, z apki — wyłącza.
 - **Sim**: `<desktop.enter/>` w trakcie tury. Apka zwija się do widgetu, a od następnego kroku sim dostaje zrzuty i narzędzia. `<desktop.exit/>` wraca do apki.
 
 ### desktop.enter / desktop.exit

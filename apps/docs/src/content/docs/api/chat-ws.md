@@ -42,7 +42,7 @@ Payloady eventów busa: `apps/chat/src/events.ts` (`ChatEvents`) i [Eventy](/eve
 
 | Wiadomość | Działanie |
 |---|---|
-| `{ t: "text", text, files?, desktop? }` | wiadomość usera (dispatch `@`). `desktop: true` = [tryb pulpitu](/capabilities/desktop/#tryb-pulpitu) (wysyła widget i „Na pulpicie”); brak flagi go wyłącza. `files` = ścieżki względne w korzeniu plików rozmowy (najpierw `POST /api/sessions/:id/files`), maks. 50; sam `files` bez tekstu też przechodzi |
+| `{ t: "text", text, files?, desktop? }` | wiadomość usera (dispatch `@`). `desktop: true` = [tryb pulpitu](/capabilities/desktop/#tryb-pulpitu) (wysyła widget i przycisk widgetu w apce); brak flagi go wyłącza. `files` = ścieżki względne w korzeniu plików rozmowy (najpierw `POST /api/sessions/:id/files`), maks. 50; sam `files` bez tekstu też przechodzi |
 | `{ t: "voice", on, desktop? }` | włącz / wyłącz głos; `desktop: true` wysyła widget, gdy trzyma mikrofon — wypowiedzi usera idą wtedy w trybie pulpitu (bez niego: zwykła rozmowa) |
 | `{ t: "played", sayId }` | klient odtworzył kwestię |
 | `{ t: "interrupt" }` | Esc: przerwij mowę i myślenie, zakończ łańcuch sim→sim (zadanie agenta w toku trwa) |

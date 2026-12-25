@@ -65,7 +65,10 @@
         </div>
         <div class="voice__bottom">
           <span class="voice__hint" id="voiceHint"></span>
-          <button class="voice__stop" id="voiceStop" title="Zakończ rozmowę głosową (M)"><span data-icon="square" data-size="14"></span><span>zakończ</span></button>
+          <div class="voice__row">
+            <button class="voice__stop voice__mute" id="voiceMute" title="Wycisz mikrofon — rozmowa głosowa trwa dalej" aria-pressed="false"></button>
+            <button class="voice__stop" id="voiceStop" title="Zakończ rozmowę głosową (M)"><span data-icon="square" data-size="14"></span><span>zakończ</span></button>
+          </div>
         </div>
       </section>
 
@@ -80,12 +83,14 @@
         <button class="jump" id="jumpBtn" hidden data-icon="arrow-down" title="Na dół"></button>
         <div class="cbox" id="cbox">
           <div class="ed" id="input" data-placeholder="Napisz… @ woła sima albo plik" enterkeyhint="send" aria-label="Wiadomość"></div>
+          <!-- głos włączony i puste pole: zamiast zachęty do pisania linia kropek, która rośnie w słupki od głosu (wave.js); klik wraca do pisania -->
+          <canvas class="edwave" id="edWave" tabindex="0" role="button" aria-label="Głos jest włączony. Kliknij, żeby pisać." hidden></canvas>
           <button class="ib" id="voiceBtn" title="Głos (M)" data-icon="mic"></button>
-          <!-- tylko w aplikacji (Electron): wyślij i przejdź do widgetu — apka się chowa, sim pracuje na pulpicie -->
-          <button class="deskbtn" id="deskBtn" type="button" hidden><span data-icon="picture-in-picture-2" data-size="24"></span><span class="deskbtn__t">Widget</span><kbd>⌘↵</kbd></button>
+          <!-- tylko w aplikacji (Electron): przejdź do widgetu (z treścią: wyślij i przejdź) — apka się chowa, sim pracuje na pulpicie -->
+          <button class="ib" id="deskBtn" type="button" hidden data-icon="picture-in-picture-2" data-size="20"></button>
           <button class="send" id="sendBtn" title="Wyślij (Enter)" data-icon="arrow-up" disabled></button>
         </div>
-        <div class="cmeta"><button class="where" id="whereBtn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"></button><span id="metaLeft">@ zawoła sima albo plik · Shift+Enter nowa linia</span><span class="cmeta__r"><span id="metaRight"></span><button class="mpick" id="tokBtn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"></button><button class="mpick" id="modelBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Model"></button></span></div>
+        <div class="cmeta"><button class="where" id="whereBtn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"></button><span id="metaLeft"></span><span class="cmeta__r"><span id="metaRight"></span><button class="mpick" id="tokBtn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"></button><button class="mpick" id="modelBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Model"></button></span></div>
       </footer>
     </main>
 
