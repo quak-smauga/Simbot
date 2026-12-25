@@ -815,7 +815,7 @@ document.addEventListener('keydown', e => {
 if (shell) {
   const desk = $('deskBtn');
   desk.hidden = false;
-  desk.title = 'Wyślij i zrób na pulpicie: okno się chowa, zostaje widget (⌘↵). Puste pole = samo przejście do widgetu (⌘⇧W)';
+  desk.title = 'Otwórz widget (⌘↵) Powrót do aplikacji (⌘⇧W)';
   desk.onmousedown = e => e.preventDefault(); // fokus zostaje w polu
   desk.onclick = toDesktop;
   shell.on('qwe:new', () => $('newBtn').click());

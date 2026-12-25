@@ -1,0 +1,78 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "poc-browser",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "poc/server.mjs"
+      ],
+      "port": 3340
+    },
+    {
+      "name": "chat-test",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "QWE_CAM_PORT=3444",
+        "QWE_DATA_DIR=./data-test",
+        "QWE_CHAT_PORT=3199",
+        "QWE_AGENT_PORT=7799",
+        "QWE_AGENT_URL=http://127.0.0.1:7799",
+        "QWE_AGENT_MODE=spawn",
+        "pnpm",
+        "--filter",
+        "@qwe/chat",
+        "dev"
+      ],
+      "port": 3199
+    },
+    {
+      "name": "chat-mock",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "QWE_MOCK=1",
+        "QWE_CAM_PORT=3445",
+        "QWE_DATA_DIR=./data-test",
+        "QWE_CHAT_PORT=3198",
+        "QWE_AGENT_PORT=7798",
+        "QWE_AGENT_URL=http://127.0.0.1:7798",
+        "QWE_AGENT_MODE=spawn",
+        "pnpm",
+        "--filter",
+        "@qwe/chat",
+        "dev"
+      ],
+      "port": 3198
+    },
+    {
+      "name": "chat-mock-terminal",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "QWE_MOCK=1",
+        "QWE_CAM_PORT=3446",
+        "QWE_DATA_DIR=./data-test",
+        "QWE_AGENTS_DIR=./data-test/agents",
+        "QWE_CHAT_PORT=3197",
+        "QWE_AGENT_PORT=7797",
+        "QWE_AGENT_URL=http://127.0.0.1:7797",
+        "QWE_AGENT_MODE=spawn",
+        "pnpm",
+        "--filter",
+        "@qwe/chat",
+        "dev"
+      ],
+      "port": 3197
+    },
+    {
+      "name": "poc3-drive-fake",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DRIVE_FAKE=1",
+        "DRIVE_CAM_TOKEN=test",
+        "node",
+        "poc3-drive/server.mjs"
+      ],
+      "port": 3336
+    }
+  ]
+}

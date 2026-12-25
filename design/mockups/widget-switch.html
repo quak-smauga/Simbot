@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Simbot — apka ⇄ widget (makieta)</title>
+<style>
+  :root {
+    --q-red: #E8453C; --q-green: #3BB273; --q-blue: #3A7BD5; --q-yellow: #F2C94C; --q-violet: #8B5CF6;
+    --bg: #111211; --panel: #191a19; --soft: #222321; --soft-2: #2a2b29; --line: #2a2b29;
+    --ink: #f1f1ec; --ink-2: #b7b7b0; --ink-3: #6c6c66;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0b0c0b; color: var(--ink); font: 14px/1.45 var(--sans); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  textarea { font: inherit; color: inherit; overflow: hidden; white-space: nowrap; }
+  svg { display: block; flex: none; }
+
+  /* ── strona ── */
+  .page { max-width: 1280px; margin: 0 auto; padding: 28px 20px 60px; }
+  .top h1 { margin: 0 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+  .top p { margin: 0; color: var(--ink-2); max-width: 70ch; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
+  .tab { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); text-align: left; min-width: 200px; }
+  .tab b { font-weight: 650; font-size: 13.5px; }
+  .tab span { font-size: 12px; color: var(--ink-3); }
+  .tab:hover { border-color: #3a3b39; }
+  .tab.on { border-color: var(--ink); background: var(--soft); }
+  .tab.on span { color: var(--ink-2); }
+  .tab:focus-visible, .btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--q-blue); outline-offset: 2px; }
+
+  /* ── scena: pulpit ── */
+  .scroll { overflow-x: auto; border-radius: 16px; border: 1px solid var(--line); }
+  .stage { position: relative; width: 100%; min-width: 1040px; height: 680px; overflow: hidden; background: radial-gradient(120% 90% at 20% 10%, #2b3350 0%, #1a1d2b 45%, #101116 100%); }
+  .menubar { position: absolute; inset: 0 0 auto 0; height: 24px; background: rgba(0,0,0,.35); display: flex; align-items: center; gap: 16px; padding: 0 14px; font-size: 12px; color: #ddd; z-index: 1; }
+  .menubar b { font-weight: 650; }
+  .menubar .sp { flex: 1; }
+  .dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 8px; padding: 7px 9px; border-radius: 16px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.12); z-index: 1; }
+  .dock i, .dock button { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; }
+  .dock i:nth-child(1) { background: #d9652b; } .dock i:nth-child(2) { background: #3478f6; } .dock i:nth-child(3) { background: #3a3d44; }
+  .dock button { background: #1b1b1a; position: relative; transition: transform .15s var(--ease); }
+  .dock button:hover { transform: translateY(-3px); }
+  .dock button::after { content: ""; position: absolute; bottom: -6px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #ddd; }
+  .dock__tip { position: absolute; bottom: 62px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11.5px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.7); color: #eee; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .stage[data-mode="widget"] .dock:hover .dock__tip { opacity: 1; }
+
+  /* cudze okno pod spodem — to na nim sim klika w trybie pulpitu */
+  .other { position: absolute; left: 90px; top: 64px; width: 640px; height: 440px; border-radius: 12px; background: #f4f3ef; color: #222; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .other__bar { height: 36px; background: #e2e0da; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+  .other__bar u { width: 11px; height: 11px; border-radius: 50%; background: #c9c6bd; }
+  .other__bar span { margin-left: 14px; flex: 1; height: 22px; border-radius: 7px; background: #f4f3ef; font: 11.5px var(--mono); color: #777; display: flex; align-items: center; padding: 0 10px; }
+  .other__body { padding: 22px 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .other__body h4 { grid-column: 1 / -1; margin: 0; font-size: 18px; }
+  .prod { border-radius: 10px; background: #fff; border: 1px solid #e4e2db; padding: 10px; font-size: 12px; }
+  .prod::before { content: ""; display: block; height: 78px; border-radius: 7px; background: linear-gradient(135deg, #7a4a2b, #c08a52); margin-bottom: 8px; }
+  .prod b { display: block; } .prod em { font-style: normal; color: #777; }
+  .prod s { display: block; margin-top: 8px; text-decoration: none; text-align: center; padding: 5px; border-radius: 7px; background: #222; color: #fff; }
+  .cursor { position: absolute; left: 250px; top: 330px; z-index: 2; display: none; align-items: flex-start; gap: 2px; pointer-events: none; }
+  .cursor span { margin-top: 14px; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 8px; background: var(--q-violet); color: #fff; }
+  .stage[data-w="work"][data-mode="widget"] .cursor { display: flex; animation: cur 2.8s var(--ease) both; }
+  @keyframes cur { 0% { transform: translate(260px, 120px); opacity: 0; } 15% { opacity: 1; } 55%, 100% { transform: none; } 62% { transform: scale(.88); } 70% { transform: none; } }
+
+  /* ── okno Simbota ── */
+  .app { position: absolute; left: 36px; right: 36px; top: 40px; bottom: 76px; border-radius: 14px; background: var(--bg); border: 1px solid #2f302e; box-shadow: 0 30px 80px rgba(0,0,0,.6); display: flex; overflow: hidden; z-index: 3;
+    transform-origin: calc(100% - 170px) calc(100% + 10px); transition: transform .42s var(--ease), opacity .28s ease; }
+  .stage[data-mode="widget"] .app { transform: scale(.18); opacity: 0; pointer-events: none; }
+  .nav { width: 232px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 14px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .lights { display: flex; gap: 7px; } .lights u { width: 11px; height: 11px; border-radius: 50%; background: #3a3b39; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15px; margin-top: 6px; }
+  .qlogo { width: var(--s, 18px); height: var(--s, 18px); border-radius: 50%; border: calc(var(--s, 18px) * .19) solid currentColor; flex: none; }
+  .newc { height: 36px; border-radius: 10px; background: var(--soft); display: grid; place-items: center; font-weight: 600; font-size: 13px; }
+  .conv { display: flex; gap: 9px; align-items: center; padding: 7px 6px; border-radius: 10px; font-size: 12.5px; }
+  .conv.on { background: var(--soft); }
+  .conv div { min-width: 0; } .conv b, .conv em { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv em { font-style: normal; color: var(--ink-3); font-size: 11.5px; }
+  .avatar { width: var(--s, 28px); height: var(--s, 28px); border-radius: 50%; background: var(--q-violet); flex: none; display: flex; align-items: center; justify-content: center; gap: 12%; }
+  .avatar::before, .avatar::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 calc(var(--s, 28px) * .06) #fff, inset 0 0 0 1em #111; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .hdr { height: 54px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+  .hdr__t { flex: 1; min-width: 0; } .hdr__t b { display: block; font-size: 14.5px; } .hdr__t em { font-style: normal; font-size: 11.5px; color: var(--ink-3); }
+  .ib { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--ink-3); }
+  .ib:hover { background: var(--soft); color: var(--ink); }
+  .msgs { flex: 1; min-height: 0; padding: 14px 0; display: flex; flex-direction: column; gap: 18px; width: min(640px, 100% - 48px); margin: 0 auto; }
+  .bub { align-self: flex-end; max-width: 78%; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 13px; }
+  .ans { color: var(--ink); max-width: 92%; }
+  .composer { width: min(680px, 100% - 48px); margin: 0 auto 14px; }
+  .cbox { display: flex; align-items: flex-end; gap: 8px; min-height: 46px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); padding: 6px 8px 6px 14px; }
+  .cbox textarea { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; resize: none; height: 32px; padding: 6px 0; }
+  .cbox textarea::placeholder, .wcmd textarea::placeholder { color: var(--ink-3); }
+  .cfoot { display: flex; align-items: center; gap: 12px; padding: 7px 6px 0; font-size: 11.5px; color: var(--ink-3); }
+  .cfoot b { color: var(--ink-2); font-weight: 600; } .cfoot .sp { flex: 1; }
+
+  /* ── kontrolki przełączania (to, o co chodzi w makiecie) ── */
+  .btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; font-weight: 600; white-space: nowrap; transition: background .15s, transform .12s var(--ease); }
+  .btn:hover { background: var(--soft); }
+  .btn:active { transform: scale(.96); }
+  .btn kbd, .seg kbd { font: 11px var(--mono); color: var(--ink-3); }
+  .btn--solid { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .btn--solid:hover { background: #fff; } .btn--solid kbd { color: #6c6c66; }
+  .btn--sm { height: 28px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; }
+  .seg { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); }
+  .seg button { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+  .seg button:hover { color: var(--ink); }
+  .seg button.on { background: var(--ink); color: var(--bg); }
+  .send { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); flex: none; }
+  .pulse { animation: pulse 1.6s ease-in-out 3; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--q-blue) 35%, transparent); } }
+
+  /* ── widget ── */
+  .wid { position: absolute; right: 28px; bottom: 84px; z-index: 4; display: flex; justify-content: flex-end; align-items: flex-end;
+    transition: transform .36s var(--ease) .08s, opacity .22s ease .08s; transform-origin: bottom right; }
+  .stage[data-mode="app"] .wid { transform: scale(.6); opacity: 0; pointer-events: none; transition-delay: 0s; }
+  .wcard { width: 400px; background: rgba(26,27,26,.97); border: 1px solid rgba(241,241,236,.09); border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.25); padding: 12px; display: flex; flex-direction: column; gap: 10px; animation: w-in .3s var(--ease) both; }
+  @keyframes w-in { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+  .wcmd { display: flex; align-items: center; gap: 10px; }
+  .wcmd .qlogo { --s: 22px; }
+  .wcmd textarea { flex: 1; min-width: 0; height: 34px; border: 0; outline: 0; background: transparent; resize: none; font-size: 14.5px; padding: 7px 0; }
+  .wchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 32px; }
+  .wchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--soft); font-size: 12.5px; color: var(--ink-2); }
+  .wchip .avatar { --s: 15px; }
+  .wchip i { width: 7px; height: 7px; border-radius: 50%; background: var(--q-green); }
+  .wchips .sp { flex: 1; }
+  .whead { display: flex; align-items: center; gap: 10px; }
+  .whead .avatar { --s: 34px; }
+  .whead div { flex: 1; min-width: 0; } .whead b { display: block; } .whead em { font-style: normal; font-size: 12.5px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
+  .whead em i { width: 6px; height: 6px; border-radius: 50%; background: var(--q-blue); }
+  .whead em[data-s="done"] i { background: var(--q-green); }
+  .wprog { display: flex; gap: 4px; } .wprog span { flex: 1; height: 4px; border-radius: 4px; background: var(--soft-2); }
+  .wprog .done { background: var(--q-green); } .wprog .cur { background: var(--q-blue); }
+  .wstep { font-size: 13.5px; color: var(--ink-2); }
+  .wbtns { display: flex; gap: 8px; } .wbtns .btn { flex: 1; justify-content: center; height: 36px; }
+  .wbtns .stop { color: var(--q-red); }
+  .wdotwrap { position: relative; }
+  .wdot { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgba(26,27,26,.97); border: 1px solid rgba(241,241,236,.09); box-shadow: 0 8px 24px rgba(0,0,0,.4); animation: w-in .3s var(--ease) both; transition: transform .2s var(--ease); }
+  .wdot:hover { transform: scale(1.06); } .wdot .qlogo { --s: 24px; }
+  .wdot__back { position: absolute; right: 58px; top: 10px; opacity: 0; transform: translateX(6px); transition: opacity .18s, transform .18s var(--ease); }
+  .wdotwrap:hover .wdot__back, .wdot__back:focus-visible { opacity: 1; transform: none; }
+
+  /* ── pod sceną ── */
+  .below { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; margin-top: 14px; }
+  @media (max-width: 860px) { .below { grid-template-columns: 1fr; } }
+  .box { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 14px 16px; }
+  .box h3 { margin: 0 0 10px; font-size: 12px; font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+  .notes { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 0; }
+  .notes dt { color: var(--ink-3); white-space: nowrap; } .notes dd { margin: 0; color: var(--ink-2); }
+  .notes dd b { color: var(--ink); font-weight: 600; }
+  .ctx { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ctx span { height: 28px; padding: 0 10px; border-radius: 8px; background: var(--soft); display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); transition: opacity .3s, background .3s; }
+  .ctx .desk { background: color-mix(in srgb, var(--q-blue) 22%, var(--soft)); color: var(--ink); }
+  .ctx[data-mode="app"] .desk { opacity: .28; background: var(--soft); text-decoration: line-through; }
+  .frames { display: flex; align-items: flex-end; gap: 6px; margin-top: 12px; transition: opacity .3s; }
+  .ctx[data-mode="app"] + .frames { opacity: .25; }
+  .frames u { display: block; border-radius: 5px; background: linear-gradient(135deg, #2b3350, #3a4a7a); border: 1px solid #44507a; text-decoration: none; }
+  .frames u.s { width: 54px; height: 34px; opacity: .75; } .frames u.l { width: 112px; height: 70px; border-color: var(--q-blue); }
+  .frames em { font-style: normal; font-size: 11.5px; color: var(--ink-3); margin-left: 6px; }
+  .hint { margin-top: 10px; font-size: 12px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1>Apka ⇄ widget</h1>
+    <p>Jedno naraz: albo pełne okno, albo sam widget. Widget = tryb pulpitu (sim dostaje ekran i może klikać). Trzy warianty przejścia — wszystko poniżej jest klikalne.</p>
+    <div class="tabs" id="tabs" role="tablist"></div>
+  </header>
+
+  <div class="scroll">
+    <div class="stage" id="stage" data-mode="app" data-w="cmd">
+      <div class="menubar"><b>Brave</b><span>Plik</span><span>Edycja</span><span>Widok</span><span class="sp"></span><span>Czw. 24 gru 10:12</span></div>
+      <div class="other">
+        <div class="other__bar"><u></u><u></u><u></u><span>kawa-sklep.example/brazylia</span></div>
+        <div class="other__body">
+          <h4>Kawa z Brazylii</h4>
+          <div class="prod"><b>Santos 250 g</b><em>39 zł</em><s>Do koszyka</s></div>
+          <div class="prod"><b>Cerrado 250 g</b><em>44 zł</em><s>Do koszyka</s></div>
+          <div class="prod"><b>Mogiana 1 kg</b><em>129 zł</em><s>Do koszyka</s></div>
+        </div>
+      </div>
+      <div class="cursor"><svg width="18" height="18" viewBox="0 0 24 24" fill="#8B5CF6" stroke="#fff" stroke-width="1.5"><path d="M4 3l7 17 2.5-7L20 10.5z"/></svg><span>sima</span></div>
+
+      <div class="app" id="app">
+        <aside class="nav">
+          <div class="lights"><u></u><u></u><u></u></div>
+          <div class="brand"><span class="qlogo"></span>simbot</div>
+          <div class="newc">+ Nowa rozmowa</div>
+          <div class="conv on"><span class="avatar"></span><div><b>Plan testów widgetu jutro</b><em>sima: Brzmi super. Z aktualn…</em></div></div>
+          <div class="conv"><span class="avatar"></span><div><b>Docker a terminal simy</b><em>sima: Tak, potwierdzone…</em></div></div>
+          <div class="conv"><span class="avatar"></span><div><b>Oferty kawy brazylijskiej</b><em>sima: Kamera działa…</em></div></div>
+          <div class="conv"><span class="avatar"></span><div><b>Kalibracja obrotów robota</b><em>sima: Jeśli dobrze łapię…</em></div></div>
+        </aside>
+        <section class="main">
+          <div class="hdr">
+            <span class="avatar"></span>
+            <div class="hdr__t"><b>Plan testów widgetu jutro</b><em>● gotowy · @sima</em></div>
+            <span id="hdrSlot"></span>
+            <button class="ib" aria-label="Pliki" data-ic="folder"></button>
+            <button class="ib" aria-label="Więcej" data-ic="more"></button>
+          </div>
+          <div class="msgs">
+            <div class="bub">Jutro testujemy nowe podejście: albo apka, albo widget — a widget dokleja ekran i toole do klikania.</div>
+            <div class="ans">Brzmi super. Z aktualnym screenem i kilkoma poprzednimi w niższej rozdzielczości od razu widzę, co się zmieniło po kliknięciu.</div>
+          </div>
+          <div class="composer">
+            <div class="cbox">
+              <textarea id="appInput" placeholder="Napisz… @ woła sima albo plik" aria-label="Wiadomość"></textarea>
+              <span id="sendSlot" style="display:flex;gap:6px;align-items:center"></span>
+            </div>
+            <div class="cfoot">
+              <b>Folder rozmowy ⌄</b>
+              <span id="footSlot"></span>
+              <span class="sp"></span>
+              <span><b>29,6k</b> · limit 124k</span>
+              <span><b>opus 5.5</b> + haiku 5.5</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="wid" id="wid"></div>
+
+      <div class="dock"><i></i><i></i><i></i><button data-act="app" aria-label="Simbot w Docku — otwórz apkę"><span class="qlogo" style="--s:20px"></span></button><span class="dock__tip">klik w Docku też wraca do apki</span></div>
+    </div>
+  </div>
+
+  <div class="below">
+    <div class="box">
+      <h3 id="notesTitle">Wariant</h3>
+      <dl class="notes" id="notes"></dl>
+    </div>
+    <div class="box">
+      <h3>Co idzie do prompta — <span id="ctxMode">apka</span></h3>
+      <div class="ctx" id="ctx" data-mode="app">
+        <span>rozmowa</span><span>toole simów</span>
+        <span class="desk">+ ekran teraz</span><span class="desk">+ kilka poprzednich klatek</span><span class="desk">+ toole pulpitu: klik · pisanie · klawisze · scroll</span>
+      </div>
+      <div class="frames"><u class="s"></u><u class="s"></u><u class="s"></u><u class="l"></u><em>poprzednie mniejsze · aktualna pełna</em></div>
+      <div class="hint">Przełączenie widoku = przełączenie trybu. Bez osobnego togla „desktop”.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const IC = {
+  pip: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
+  expand: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  win: '<rect width="18" height="16" x="3" y="4" rx="2"/><path d="M3 9h18"/>',
+  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  more: '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  min: '<path d="M5 12h14"/>',
+  stop: '<rect width="12" height="12" x="6" y="6" rx="2"/>',
+};
+const ic = (n, s = 15) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+document.querySelectorAll('[data-ic]').forEach((el) => (el.innerHTML = ic(el.dataset.ic, 16)));
+
+const VARIANTS = {
+  a: {
+    name: 'A · Przycisk w nagłówku', sub: 'tam, gdzie dziś jest toggle',
+    notes: [
+      ['Do widgetu', '<b>„Na pulpit”</b> w nagłówku rozmowy (⌘⇧W). Okno się zwija, zostaje widget.'],
+      ['Powrót', 'Ikona <b>↗</b> w karcie widgetu, „Apka” przy kropce po najechaniu, klik w Docku.'],
+      ['Plus', 'Najmniejsza zmiana względem dziś — toggle zamienia się w przycisk w tym samym miejscu.'],
+      ['Minus', 'Wejście i wyjście są w dwóch różnych miejscach; z inputu trzeba sięgnąć myszą na górę okna.'],
+    ],
+  },
+  b: {
+    name: 'B · Przełącznik w inpucie', sub: 'ten sam „Apka | Pulpit” po obu stronach',
+    notes: [
+      ['Do widgetu', 'Segment <b>Apka | Pulpit</b> pod polem tekstowym, obok folderu rozmowy.'],
+      ['Powrót', 'Ten sam segment w widgecie, w tym samym rzędzie co @sim. Jedna kontrolka, dwa miejsca.'],
+      ['Plus', 'Czytelne jako tryb rozmowy (bo zmienia też prompt i toole). Zawsze pod ręką przy pisaniu.'],
+      ['Minus', 'Stopka inputu robi się gęstsza; w zwiniętej kropce segmentu nie widać — trzeba ją rozwinąć.'],
+    ],
+  },
+  c: {
+    name: 'C · Wyślij na pulpit', sub: 'przycisk przy wysyłce, powrót z wyniku',
+    notes: [
+      ['Do widgetu', '<b>„Na pulpicie ⌘↵”</b> obok strzałki wysyłki: wysyła polecenie i od razu zwija apkę. Pusty input = samo przejście.'],
+      ['Powrót', '<b>„Otwórz w apce”</b> na karcie „gotowe” — wracasz tam, gdzie jest wynik. W trakcie: ↗ w karcie.'],
+      ['Plus', 'Jeden gest na cały przepływ: piszę → sim robi na ekranie → wracam do rozmowy z wynikiem.'],
+      ['Minus', 'Dwa przyciski wysyłki do rozróżnienia; samo „przejdź do widgetu” mniej oczywiste.'],
+    ],
+  },
+};
+
+const S = { variant: 'a', mode: 'app', w: 'cmd' };
+const $ = (id) => document.getElementById(id);
+let timer;
+
+const seg = (active) => `<span class="seg" role="group" aria-label="Tryb">
+  <button class="${active === 'app' ? 'on' : ''}" data-act="app" aria-pressed="${active === 'app'}">${ic('win', 13)}Apka</button>
+  <button class="${active === 'widget' ? 'on' : ''}" data-act="widget" aria-pressed="${active === 'widget'}">${ic('pip', 13)}Pulpit</button></span>`;
+
+function widgetHTML() {
+  const v = S.variant;
+  if (S.w === 'dot') return `<div class="wdotwrap"><button class="btn btn--sm wdot__back" data-act="app">${ic('expand', 13)}Apka</button><button class="wdot" data-act="cmd" aria-label="Rozwiń widget"><span class="qlogo"></span></button></div>`;
+  if (S.w === 'work') return `<div class="wcard">
+    <div class="whead"><span class="avatar"></span><div><b>sima</b><em><i></i>pracuje na pulpicie · krok 2 z 3</em></div><button class="ib" data-act="app" aria-label="Otwórz apkę">${ic('expand', 16)}</button></div>
+    <div class="wprog"><span class="done"></span><span class="cur"></span><span></span></div>
+    <div class="wstep">Klikam „Do koszyka” przy Santos 250 g</div>
+    <div class="wbtns"><button class="btn stop" data-act="cmd">${ic('stop', 13)}Stop</button></div></div>`;
+  if (S.w === 'done') return `<div class="wcard">
+    <div class="whead"><span class="avatar"></span><div><b>Gotowe</b><em data-s="done"><i></i>Santos 250 g jest w koszyku</em></div><button class="ib" data-act="dot" aria-label="Zwiń">${ic('min', 16)}</button></div>
+    <div class="wbtns"><button class="btn" data-act="cmd">Następne polecenie</button><button class="btn btn--solid" data-act="app">${ic('expand', 14)}Otwórz w apce</button></div></div>`;
+  return `<div class="wcard">
+    <div class="wcmd"><span class="qlogo"></span><textarea placeholder="Co zrobić? Enter wysyła, Esc zwija" aria-label="Polecenie"></textarea>
+      ${v !== 'b' ? `<button class="ib" data-act="app" aria-label="Otwórz apkę" title="Otwórz apkę (⌘⇧W)">${ic('expand', 16)}</button>` : ''}
+      <button class="send" data-act="run" aria-label="Wyślij">${ic('up', 16)}</button></div>
+    <div class="wchips"><span class="wchip"><span class="avatar"></span>@sima</span><span class="wchip"><i></i>widzę ekran</span><span class="sp"></span>
+      ${v === 'b' ? seg('widget') : `<button class="ib" data-act="dot" aria-label="Zwiń do kropki">${ic('min', 16)}</button>`}</div></div>`;
+}
+
+function render() {
+  const v = S.variant, st = $('stage');
+  st.dataset.mode = S.mode; st.dataset.w = S.w;
+  $('tabs').innerHTML = Object.entries(VARIANTS).map(([k, x]) => `<button class="tab ${k === v ? 'on' : ''}" role="tab" aria-selected="${k === v}" data-variant="${k}"><b>${x.name}</b><span>${x.sub}</span></button>`).join('');
+  $('hdrSlot').innerHTML = v === 'a' ? `<button class="btn pulse" data-act="widget">${ic('pip')}Na pulpit <kbd>⌘⇧W</kbd></button>` : '';
+  $('footSlot').innerHTML = v === 'b' ? `<span class="pulse" style="display:inline-flex;border-radius:10px">${seg('app')}</span>` : '';
+  $('sendSlot').innerHTML = `<button class="ib" aria-label="Dyktuj">${ic('mic', 16)}</button>` +
+    (v === 'c' ? `<button class="btn btn--sm pulse" data-act="run">${ic('pip', 13)}Na pulpicie <kbd>⌘↵</kbd></button><button class="send" aria-label="Wyślij w apce">${ic('up', 16)}</button>` : '');
+  $('appInput').value = v === 'c' ? 'Dodaj Santos 250 g do koszyka w Brave' : '';
+  $('wid').innerHTML = widgetHTML();
+  $('notesTitle').textContent = VARIANTS[v].name;
+  $('notes').innerHTML = VARIANTS[v].notes.map(([k, t]) => `<dt>${k}</dt><dd>${t}</dd>`).join('');
+  $('ctx').dataset.mode = S.mode;
+  $('ctxMode').textContent = S.mode === 'app' ? 'apka' : 'widget (tryb pulpitu)';
+}
+
+function act(a) {
+  clearTimeout(timer);
+  if (a === 'app') S.mode = 'app';
+  else if (a === 'widget') { S.mode = 'widget'; S.w = 'cmd'; }
+  else if (a === 'dot' || a === 'cmd') { S.mode = 'widget'; S.w = a; }
+  else if (a === 'run') { S.mode = 'widget'; S.w = 'work'; timer = setTimeout(() => { S.w = 'done'; render(); }, 3200); }
+  render();
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-variant]');
+  if (t) { clearTimeout(timer); Object.assign(S, { variant: t.dataset.variant, mode: 'app', w: 'cmd' }); return render(); }
+  const b = e.target.closest('[data-act]');
+  if (b) act(b.dataset.act);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.mode === 'widget' && S.w === 'cmd') act('dot');
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && S.variant === 'c' && S.mode === 'app') act('run');
+});
+render();
+</script>
+</body>
+</html>
